@@ -116,11 +116,12 @@ describe("enchantments in the price check", () => {
     expect(row).toMatchObject({ value: 12, target: { id: "enchant.stat_3372524247" } });
     expect(tradeRows(enchanted(["Glows in the dark"]), data).unknown).toContain("Glows in the dark");
   });
-  it("Exact ticks them, Similar leaves them to the user", () => {
+  it("Exact and Similar tick enchantments right away; Base leaves them unticked", () => {
     const found = tradeRows(enchanted(["+12(10-15)% to Fire Resistance"]), data);
     expect(presetPicks(found, "exact", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
-    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
+    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
     expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.min).toBe(12);
+    expect(presetPicks(found, "base", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
   });
   it("the gear comparison counts each once", () => {
     const here = enchanted(["+10 to maximum Life"]), mine = enchanted([]);

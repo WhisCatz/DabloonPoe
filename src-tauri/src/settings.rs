@@ -563,7 +563,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
     }
 }
 
@@ -586,6 +586,9 @@ pub struct Settings {
     /// Important stats (defences, Total DPS, Elemental DPS) became ticked by default once, after which any choice stays.
     #[serde(default)]
     pub always_tick_migrated: bool,
+    /// Resistances and life totals joined the default always-ticked stats in 0.3.47: applied once, after which any choice stays.
+    #[serde(default)]
+    pub always_tick_v2_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -634,6 +637,7 @@ impl Default for Settings {
             midnight_migrated: true,
             slate_migrated: true,
             always_tick_migrated: true,
+            always_tick_v2_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -775,17 +779,23 @@ impl Settings {
         self.slate_migrated = true;
         before != (self.theme.clone(), true, true, true, true)
     }
-    /// True when something changed. Important stats (defences, Total DPS, Elemental DPS) become ticked by default once; afterwards any choice stays.
+    /// True when something changed. Important stats (defences, resistances, life, Total DPS, Elemental DPS) become ticked by default once; afterwards any choice stays.
     fn migrate_always_tick(&mut self) -> bool {
-        if self.always_tick_migrated {
+        if self.always_tick_migrated && self.always_tick_v2_migrated {
             return false;
         }
-        for kind in ["defences", "dps", "edps"] {
+        let defaults: &[&str] = if !self.always_tick_migrated {
+            &["defences", "resistances", "life", "dps", "edps"]
+        } else {
+            &["resistances", "life"]
+        };
+        for kind in defaults {
             if !self.trade.always_tick.iter().any(|k| k == kind) {
-                self.trade.always_tick.push(kind.into());
+                self.trade.always_tick.push((*kind).into());
             }
         }
         self.always_tick_migrated = true;
+        self.always_tick_v2_migrated = true;
         true
     }
 }

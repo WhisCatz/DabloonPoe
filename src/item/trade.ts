@@ -107,7 +107,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   listings: 10,
   totals: "both",
   uniqueTicks: "rolled",
-  alwaysTick: ["defences", "dps", "edps"],
+  alwaysTick: ["defences", "resistances", "life", "dps", "edps"],
   startTicks: "settings",
   account: "",
   bestTiers: 2,
@@ -712,20 +712,19 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       checked = r.key === "t-pseudo_number_of_affix_mods";
     } else if (preset !== "base") {
       if (r.parts) {
-        checked = totalTicked(r, (part) => isMod(part) && wanted(part));
+        checked = preset === "exact" ? totalTicked(r, (part) => isMod(part) && wanted(part)) : false;
       } else if (isMod(r)) {
-        checked = ownRow(r) && wanted(r);
+        checked = preset === "exact" && ownRow(r);
       } else if (r.group === "skill" && r.target.id.includes("|")) {
         checked = true;
       } else if (r.group === "enchant") {
-        // Added to the item after it dropped, and few share it: up to the user, unless everything is asked.
-        checked = preset === "exact" && ownRow(r);
+        checked = true;
       } else if (r.group === "implicit") {
-        // With any base of its kind, the implicit tells items apart (Immune to Bleeding…).
-        checked = ownRow(r) && !options.sameBase;
+        checked = preset === "exact" && ownRow(r) && !options.sameBase;
       }
     }
     if (preset !== "base") {
+      if (r.group === "enchant") checked = true;
       if (alwaysTicked(r, options.alwaysTick ?? [])) checked = true;
       // "All" or "none" overrides every other setting (Similar and Exact; Base only stays the base).
       if (options.startTicks === "all") checked = true;

@@ -101,7 +101,7 @@ const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
 /** Collapsible groups: start uncollapsed whenever any stat in the group is checked, otherwise collapsed. */
-const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["weapon", "defence", "total", "socket", "rune", "prefix", "suffix"];
+const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix"];
 const groupOpen = ref<Record<string, boolean>>({});
 const isCollapsible = (id: RowGroup) => COLLAPSIBLE_GROUPS.includes(id);
 const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];

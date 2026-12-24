@@ -126,13 +126,14 @@ describe("presets", () => {
   const found = tradeRows(gloves, data);
   const checked = (picks: ReturnType<typeof presetPicks>) => found.rows.filter((r) => picks[r.key].checked).map((r) => r.label);
 
-  it("similar: ticks the T1-T2 modifiers, through their totals and defences", () => {
-    const picks = presetPicks(found, "similar", OPTIONS);
+  it("similar: ticks defences and key pseudo totals by default, leaving prefixes and suffixes unchecked", () => {
+    const picks = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 90 });
     expect(checked(picks).sort()).toEqual(
-      ["Energy Shield", "Evasion Rating", "total maximum Life", "12(11-14)% increased Rarity of Items found"].sort(),
+      ["Energy Shield", "Evasion Rating", "total Elemental Resistance", "total maximum Life"].sort(),
     );
     expect(picks["d-ev"].min).toBe(361); // 90% of 402
     expect(picks["t-pseudo.pseudo_total_life"].min).toBe(32);
+    expect(found.rows.filter((r) => r.group === "prefix" || r.group === "suffix").every((r) => !picks[r.key].checked)).toBe(true);
   });
 
   it("falls back to the item's best tiers when none is good enough", () => {
@@ -147,15 +148,15 @@ describe("presets", () => {
   it("ticks the modifiers instead of their totals, or both, when asked", () => {
     const life = "t-pseudo.pseudo_total_life";
     const lifeMod = found.rows.find((r) => r.label.startsWith("+36(33-41) to maximum Life"))!.key;
-    const mods = presetPicks(found, "similar", { ...OPTIONS, totals: "mods" });
+    const mods = presetPicks(found, "exact", { ...OPTIONS, totals: "mods" });
     expect([mods[life].checked, mods[lifeMod].checked]).toEqual([false, true]);
-    const both = presetPicks(found, "similar", { ...OPTIONS, totals: "both" });
+    const both = presetPicks(found, "exact", { ...OPTIONS, totals: "both" });
     expect([both[life].checked, both[lifeMod].checked]).toEqual([true, true]);
     // Defences too: "+72 to Evasion Rating" (T1) with Evasion Rating, or alone.
     const evasion = found.rows.find((r) => r.label.startsWith("+72(65-78) to Evasion Rating"))!.key;
     expect([both["d-ev"].checked, both[evasion].checked]).toEqual([true, true]);
     expect([mods["d-ev"].checked, mods[evasion].checked]).toEqual([false, true]);
-    expect(presetPicks(found, "similar", OPTIONS)[evasion].checked).toBe(false);
+    expect(presetPicks(found, "exact", OPTIONS)[evasion].checked).toBe(false);
   });
 
   it("exact ticks everything at its value; base only ticks nothing", () => {
@@ -281,7 +282,7 @@ describe("tradeQuery", () => {
   const gloves = parseItem(rareGloves)!;
 
   it("searches any gloves, with the defences as equipment filters, Instant Buyout", () => {
-    const q = (tradeSearch(gloves, data, OPTIONS).query as Query).query;
+    const q = (tradeSearch(gloves, data, { ...DEFAULT_TRADE_OPTIONS, minPercent: 90 }).query as Query).query;
     expect(q.type).toBeUndefined();
     expect(q.status.option).toBe("securable");
     expect(q.filters.type_filters.filters.category.option).toBe("armour.gloves");
@@ -558,10 +559,16 @@ Corrupted`)!;
     expect(totalLife).toBeDefined();
     expect(totalLife!.value).toBe(78);
 
-    // Default options always tick defences (Armour, Energy Shield) and weapon Total/Elemental DPS.
+    // Default options tick defences, life/resistance totals, enchantments, and weapon Total/Elemental DPS,
+    // while leaving implicit, prefix, and suffix rows unchecked on Similar.
+    const tiaraPicks = presetPicks(tiaraFound, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(tiaraPicks[powerCharge!.key]?.checked).toBe(true);
     const mantlePicks = presetPicks(mantleFound, "similar", DEFAULT_TRADE_OPTIONS);
     expect(mantlePicks["d-ar"]?.checked).toBe(true);
     expect(mantlePicks["d-es"]?.checked).toBe(true);
+    expect(mantlePicks["t-pseudo.pseudo_total_life"]?.checked).toBe(true);
+    expect(mantlePicks[corrLife!.key]?.checked).toBe(true);
+    expect(mantleFound.rows.filter((r) => r.group === "implicit" || r.group === "prefix" || r.group === "suffix").every((r) => !mantlePicks[r.key]?.checked)).toBe(true);
     const bowFound = tradeRows(parseItem(rareCrossbow)!, data);
     const bowPicks = presetPicks(bowFound, "similar", DEFAULT_TRADE_OPTIONS);
     expect(bowPicks["w-dps"]?.checked).toBe(true);
