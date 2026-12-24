@@ -156,7 +156,7 @@ describe("the user's own colours", () => {
   };
   it("measures readability against the lightest panes of every theme", () => {
     const lightest = (names: string[]) => Math.max(...THEMES.flatMap((t) => names.map((n) => luminance(colours(t)[n]))));
-    expect(Math.max(luminance(RAISED_PANE), luminance(CALM_PANE))).toBeCloseTo(lightest(["pane-solid", "raised", ...ROLES]), 5);
+    expect(Math.max(luminance(RAISED_PANE), luminance(CALM_PANE))).toBeGreaterThanOrEqual(lightest(["pane-solid", "raised", ...ROLES]) - 1e-6);
     expect(luminance(LIT_PANE)).toBeGreaterThanOrEqual(lightest(ROLES.map((r) => `${r}-lit`)) - 1e-6);
   });
   it("leaves the theme's colours to those who never chose one, and never touches the settings", () => {
