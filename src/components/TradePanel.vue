@@ -100,9 +100,28 @@ const states = ref<ItemStates>(startStates());
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
+/** Collapsible groups: start uncollapsed whenever any stat in the group is checked, otherwise collapsed. */
+const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["weapon", "defence", "total", "socket", "rune", "prefix", "suffix"];
+const groupOpen = ref<Record<string, boolean>>({});
+const isCollapsible = (id: RowGroup) => COLLAPSIBLE_GROUPS.includes(id);
+const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
+function syncGroupOpen() {
+  const next: Record<string, boolean> = {};
+  for (const id of COLLAPSIBLE_GROUPS) {
+    next[id] = found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
+  }
+  groupOpen.value = next;
+}
+function toggleGroup(id: RowGroup) {
+  groupOpen.value[id] = !groupOpen.value[id];
+  nextTick(() => emit("layout"));
+}
+const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
+
 function apply(p: Preset) {
   preset.value = p;
   picks.value = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
+  syncGroupOpen();
 }
 // A new item: back to the options' defaults.
 watch(
@@ -140,24 +159,6 @@ const GROUPS: { id: RowGroup; title: string }[] = [
 ];
 const groups = computed(() =>
   GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
-);
-/** Collapsible groups: Sockets & Runes start closed; Defences & Pseudo Filters open automatically only when a row is pre-ticked. */
-const groupOpen = ref<Record<string, boolean>>({});
-const isCollapsible = (id: RowGroup) => id === "defence" || id === "total" || id === "socket" || id === "rune";
-const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
-function toggleGroup(id: RowGroup) {
-  groupOpen.value[id] = !groupOpen.value[id];
-  nextTick(() => emit("layout"));
-}
-const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
-watch(
-  found,
-  () => {
-    const defenceTicked = found.value.rows.some((r) => r.group === "defence" && picks.value[r.key]?.checked);
-    const pseudoTicked = found.value.rows.some((r) => r.group === "total" && picks.value[r.key]?.checked);
-    groupOpen.value = { defence: defenceTicked, total: pseudoTicked, socket: false, rune: false };
-  },
-  { immediate: true },
 );
 /** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
@@ -217,6 +218,7 @@ function tickAll(on: boolean) {
   const next: Picks = {};
   for (const r of found.value.rows) next[r.key] = { ...picks.value[r.key], checked: on };
   picks.value = next;
+  syncGroupOpen();
 }
 
 const checkedCount = computed(() => found.value.rows.filter((r) => picks.value[r.key]?.checked).length);

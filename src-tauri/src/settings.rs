@@ -563,7 +563,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
     }
 }
 
@@ -583,6 +583,9 @@ pub struct Settings {
     /// Slate and gold became DabloonPoe's default look in 0.3.45: applied once, after which any choice stays.
     #[serde(default)]
     pub slate_migrated: bool,
+    /// Important stats (defences, Total DPS, Elemental DPS) became ticked by default once, after which any choice stays.
+    #[serde(default)]
+    pub always_tick_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -630,6 +633,7 @@ impl Default for Settings {
             glass_migrated: true,
             midnight_migrated: true,
             slate_migrated: true,
+            always_tick_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -771,6 +775,19 @@ impl Settings {
         self.slate_migrated = true;
         before != (self.theme.clone(), true, true, true, true)
     }
+    /// True when something changed. Important stats (defences, Total DPS, Elemental DPS) become ticked by default once; afterwards any choice stays.
+    fn migrate_always_tick(&mut self) -> bool {
+        if self.always_tick_migrated {
+            return false;
+        }
+        for kind in ["defences", "dps", "edps"] {
+            if !self.trade.always_tick.iter().any(|k| k == kind) {
+                self.trade.always_tick.push(kind.into());
+            }
+        }
+        self.always_tick_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -797,11 +814,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
             Ok(text) => {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
                 let theme_changed = settings.migrate_theme();
+                let always_tick_changed = settings.migrate_always_tick();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);

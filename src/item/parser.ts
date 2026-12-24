@@ -107,8 +107,10 @@ export const SECTION_SEPARATOR = "--------";
 
 const MOD_HEADER =
   /^\{ (?:(.+?) )?(Prefix|Suffix|Implicit|Unique) Modifier(?: "([^"]*)")?(?: \((?:Tier|Rank): (\d+)\))?(?: [—–-] (.+?))? \}$/;
-const CORRUPTED_HEADER = /^\{ Corrupted (?:Implicit|Modifier)\b[^}]* \}$/i;
-const ENCHANT_HEADER = /^\{ (?:Enchant(?:ment)? Modifier|Enchantment)\b[^}]* \}$/i;
+const CORRUPTED_HEADER =
+  /^\{ (?:Corruption Enhancement|Corrupted (?:Implicit|Modifier)|Am[ée]lioration de Corruption|Mejor[íi]a de corrupci[óo]n)\b[^}]* \}$/i;
+const ENCHANT_HEADER =
+  /^\{ (?:Enhancement|Enchant(?:ment)? Modifier|Enchantment|Am[ée]lioration|Mejor[íi]a)\b[^}]* \}$/i;
 
 /** Words of the copied text, per game language. */
 interface Labels {
@@ -267,7 +269,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
     const sockets = /^(?:Sockets|Engarces|Ch[âa]sses)\s*:\s*(.*?)\s*$/.exec(line);
     if (sockets && /^(?:S\s*)*$/.test(sockets[1])) item.augmentSockets = (sockets[1].match(/S/g) ?? []).length;
-    if (line === labels.corrupted || line === "Twice Corrupted") item.corrupted = true;
+    if (line === labels.corrupted || line === "Twice Corrupted" || line === "Double Corruption" || line === "Doblemente corrupto") item.corrupted = true;
     if (line === labels.sanctified) item.sanctified = true;
     if (line === labels.mirrored) item.mirrored = true;
     if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {
@@ -315,8 +317,8 @@ function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: st
   let target: "mod" | "corrupted" | "enchant" | undefined;
   const stripSpecial = (l: string) =>
     l
-      .replace(/\s*[—–-]\s*Unscalable Value$/i, "")
-      .replace(/\s*\((?:enchant|implicit)\)$/i, "");
+      .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+      .replace(/\s*\((?:enchant|implicit|corrupted)\)$/i, "");
   for (const line of section) {
     if (CORRUPTED_HEADER.test(line)) {
       mod = undefined;
@@ -413,7 +415,7 @@ const CRAFTED_LINES = [
 ];
 /** Crafted modifiers the item can have: one (GGG, 0.5.0), and what its own lines add. */
 export const craftedLimit = (item: ParsedItem) =>
-  [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants].reduce((n, line) => n + Number(CRAFTED_LINES.map((re) => re.exec(line)?.[1]).find(Boolean) ?? 0), 1);
+  [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants, ...(item.corruptedEnchants ?? [])].reduce((n, line) => n + Number(CRAFTED_LINES.map((re) => re.exec(line)?.[1]).find(Boolean) ?? 0), 1);
 export const craftedCount = (item: ParsedItem) => item.mods.filter((m) => m.qualifier?.includes("Crafted")).length;
 
 /** A modifier that changes how many prefixes or suffixes the item can have. */
