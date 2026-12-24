@@ -34,4 +34,12 @@ describe("listing item", () => {
     ]);
     expect(item.corrupted).toBe(true);
   });
+
+  it("extracts item rarity from frameType or rarity field", () => {
+    expect(listingItem({ typeLine: "Iron Ring", frameType: 0 })!.rarity).toBe("Normal");
+    expect(listingItem({ typeLine: "Iron Ring", frameType: 1 })!.rarity).toBe("Magic");
+    expect(listingItem({ typeLine: "Iron Ring", frameType: 2 })!.rarity).toBe("Rare");
+    expect(listingItem({ typeLine: "Iron Ring", frameType: 3 })!.rarity).toBe("Unique");
+    expect(listingItem({ typeLine: "Iron Ring", rarity: "Rare" })!.rarity).toBe("Rare");
+  });
 });

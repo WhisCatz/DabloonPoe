@@ -559,11 +559,13 @@ pub struct TradeSettings {
     pub show_estimate: bool,
     /// Automatically run a trade search when opening the price check overlay (off = manual Search).
     pub auto_search: bool,
+    /// Automatically tick premium stats from the active build profile when price checking.
+    pub auto_tick_premium: bool,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: false }
     }
 }
 
@@ -768,7 +770,7 @@ impl Settings {
 
     /// True when something changed. Slate and gold becomes the default once; afterwards any choice stays.
     fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "slate" | "midnight" | "glass" | "amethyst" | "minimal");
+        let known = matches!(self.theme.as_str(), "slate" | "midnight" | "minimal");
         let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated, self.midnight_migrated, self.slate_migrated);
         if !self.theme_migrated || !known || !self.slate_migrated {
             self.theme = "slate".into();

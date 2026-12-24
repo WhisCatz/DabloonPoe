@@ -54,6 +54,8 @@ export interface TradeOptions {
   showEstimate?: boolean;
   /** Automatically search when opening the price check (off = manual Search). */
   autoSearch?: boolean;
+  /** Automatically tick premium stats from the active build profile on Similar price checks. */
+  autoTickPremium?: boolean;
 }
 
 export type TotalsMode = "total" | "mods" | "both";
@@ -115,6 +117,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   relaxStep: 5,
   showEstimate: true,
   autoSearch: true,
+  autoTickPremium: false,
 };
 
 /** The listing types, in the trade site's order, with its names. */

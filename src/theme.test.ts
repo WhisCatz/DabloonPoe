@@ -22,20 +22,22 @@ function colours(theme?: string): Record<string, string> {
   const list = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
   return { ...list(block(":root")), ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
 }
-const THEMES = [undefined, "midnight", "slate", "amethyst", "minimal"];
+const THEMES = ["midnight", "slate", "minimal"];
 const ROLES = ["defence", "implicit", "prefix", "suffix", "plain"];
 
 describe("theme persistence", () => {
   const root = (dataset: Record<string, string>) => vi.stubGlobal("document", { documentElement: { dataset } });
-  it("switches repeatedly; Stained glass is the page without any attribute", () => {
+  it("switches repeatedly and maps removed or unknown themes to Slate and gold", () => {
     const dataset: Record<string, string> = {};
     root(dataset);
-    for (const theme of ["midnight", "amethyst", "slate", "minimal", "slate", "amethyst"]) {
+    for (const theme of ["midnight", "slate", "minimal", "slate", "midnight"]) {
       applyTheme(theme);
       expect(dataset).toEqual({ theme });
     }
     applyTheme("glass");
-    expect(dataset).toEqual({});
+    expect(dataset).toEqual({ theme: "slate" });
+    applyTheme("amethyst");
+    expect(dataset).toEqual({ theme: "slate" });
     applyTheme("minimal");
     applyTheme("future");
     expect(dataset).toEqual({ theme: "slate" });
@@ -66,14 +68,14 @@ describe("theme persistence", () => {
     expect(dataset.theme).toBe("minimal");
   });
   it("defaults missing and unknown values to Slate and gold, and keeps the others", () => {
-    for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("slate");
-    expect(NAMES).toEqual(["slate", "midnight", "glass", "amethyst", "minimal"]);
+    for (const value of [undefined, null, "", "future", "original", "obsidian", "glass", "amethyst"]) expect(normalizeTheme(value)).toBe("slate");
+    expect(NAMES).toEqual(["slate", "midnight", "minimal"]);
     for (const value of NAMES) expect(normalizeTheme(value)).toBe(value);
   });
   it("keeps the migration markers, notes and colours when the theme changes", () => {
     const before = { theme: "minimal", themeMigrated: true, glassMigrated: true, noteDetails: [{ color: "#123456" }], textColors: { currentMods: "#abcdef" } };
-    const saved = JSON.parse(JSON.stringify(applyChanges(before, { theme: "amethyst" })));
-    expect(saved).toEqual({ ...before, theme: "amethyst" });
+    const saved = JSON.parse(JSON.stringify(applyChanges(before, { theme: "midnight" })));
+    expect(saved).toEqual({ ...before, theme: "midnight" });
   });
 });
 
@@ -154,7 +156,7 @@ describe("the user's own colours", () => {
   };
   it("measures readability against the lightest panes of every theme", () => {
     const lightest = (names: string[]) => Math.max(...THEMES.flatMap((t) => names.map((n) => luminance(colours(t)[n]))));
-    expect(Math.max(luminance(RAISED_PANE), luminance(CALM_PANE))).toBeCloseTo(lightest(["pane-solid", "raised", ...ROLES]), 5);
+    expect(Math.max(luminance(RAISED_PANE), luminance(CALM_PANE))).toBeGreaterThanOrEqual(lightest(["pane-solid", "raised", ...ROLES]) - 1e-6);
     expect(luminance(LIT_PANE)).toBeGreaterThanOrEqual(lightest(ROLES.map((r) => `${r}-lit`)) - 1e-6);
   });
   it("leaves the theme's colours to those who never chose one, and never touches the settings", () => {

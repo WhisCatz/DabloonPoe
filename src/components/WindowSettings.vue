@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Startup and how to open the LazyPoe2 window: hot corner (the shortcut is in the Shortcuts section).
+// Startup and how to open the DabloonPoe window: hot corner (the shortcut is in the Shortcuts section).
 import { onMounted, onUnmounted, ref } from "vue";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -61,22 +61,22 @@ onUnmounted(() => unlisten?.());
       <input type="checkbox" :checked="autostart" :disabled="devBuild && !autostart" @change="toggleAutostart" />
       <span>
         <span class="name">{{ t("Start with Windows") }}</span>
-        <span class="help">{{ t("LazyPoe2 waits in the tray, ready when you start the game.") }}</span>
-        <span v-if="devBuild" class="help">{{ t("Development build: set it in the installed LazyPoe2, or this build would start with Windows.") }}</span>
+        <span class="help">{{ t("DabloonPoe waits in the tray, ready when you start the game.") }}</span>
+        <span v-if="devBuild" class="help">{{ t("Development build: set it in the installed DabloonPoe, or this build would start with Windows.") }}</span>
       </span>
     </label>
     <label class="check">
       <input type="checkbox" :checked="settings.quitWithGame" @change="toggleQuitWithGame" />
       <span>
-        <span class="name">{{ t("Quit LazyPoe2 when Path of Exile 2 closes") }}</span>
-        <span class="help">{{ t("After the game has run, LazyPoe2 quits once it stays closed for 10 seconds, so a restart doesn't count.") }}</span>
+        <span class="name">{{ t("Quit DabloonPoe when Path of Exile 2 closes") }}</span>
+        <span class="help">{{ t("After the game has run, DabloonPoe quits once it stays closed for 10 seconds, so a restart doesn't count.") }}</span>
       </span>
     </label>
     <label class="check">
       <input type="checkbox" :checked="settings.hotCorner.enabled" @change="update({ enabled: !settings.hotCorner.enabled })" />
       <span>
         <span class="name">{{ t("Hot corner") }}</span>
-        <span class="help">{{ t("Keep the mouse in a corner of any screen to open LazyPoe2.") }}</span>
+        <span class="help">{{ t("Keep the mouse in a corner of any screen to open DabloonPoe.") }}</span>
       </span>
     </label>
     <div class="options" :class="{ off: !settings.hotCorner.enabled }">

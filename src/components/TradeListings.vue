@@ -8,7 +8,8 @@ import { readable } from "../readable-color";
 import { t } from "../i18n";
 import { hasScores, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { age, currencyIcon, currencyName } from "../item/listing";
-import type { ListingItem } from "../item/listing-item";
+import type { ListingItem, ListingLine, ListingRarity, ListingSection } from "../item/listing-item";
+import { statKey } from "../item/stat-key";
 import { shownAmount, type Listing } from "../item/trade-listing";
 
 const props = defineProps<{
@@ -23,8 +24,72 @@ const props = defineProps<{
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
   /** User's PoE account name ("WhisCatz" or "WhisCatz#1234"): highlighted in the list. */
   account?: string;
+  /** Normalized stat keys of the user's own item, to highlight comparable stats on listed items. */
+  compareStats?: string[];
 }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
+
+const compareSet = computed(() => new Set(props.compareStats ?? []));
+const isSimilarStat = (text: string) => compareSet.value.size > 0 && compareSet.value.has(statKey(text));
+
+const RARITY_SHORT: Record<ListingRarity, string> = { Normal: "N", Magic: "M", Rare: "R", Unique: "U" };
+const rarityClass = (r?: ListingRarity) => (r ? `rar-${r.toLowerCase()}` : "");
+
+interface GroupedListingLine {
+  text: string;
+  tier?: string;
+  kind: ListingSection["kind"];
+  pts?: number;
+  similar: boolean;
+}
+interface ListingGroup {
+  id: string;
+  title: string;
+  lines: GroupedListingLine[];
+}
+
+/** Groups a listed item's modifiers into Enchantments, Runes, Implicit, Prefixes, Suffixes, and Other. */
+function groupedMods(l: { item?: ListingItem }): ListingGroup[] {
+  if (!l.item) return [];
+  const pts = linePoints(l);
+  const buckets: Record<string, GroupedListingLine[]> = {
+    enchant: [],
+    rune: [],
+    implicit: [],
+    prefix: [],
+    suffix: [],
+    other: [],
+  };
+  l.item.sections.forEach((s, si) => {
+    let lastSide: "prefix" | "suffix" | "other" = "other";
+    s.lines.forEach((m: ListingLine, i: number) => {
+      const entry: GroupedListingLine = {
+        text: m.text,
+        tier: m.tier,
+        kind: s.kind,
+        pts: pts[si]?.[i] ?? undefined,
+        similar: isSimilarStat(m.text),
+      };
+      if (s.kind === "enchant" || s.kind === "rune" || s.kind === "implicit") {
+        buckets[s.kind].push(entry);
+      } else {
+        if (m.tier && /^P/i.test(m.tier)) lastSide = "prefix";
+        else if (m.tier && /^S/i.test(m.tier)) lastSide = "suffix";
+        else if (m.tier) lastSide = "other";
+        buckets[lastSide].push(entry);
+      }
+    });
+  });
+  const order: [string, string][] = [
+    ["enchant", "Enchantments"],
+    ["rune", "Runes"],
+    ["implicit", "Implicit"],
+    ["prefix", "Prefixes"],
+    ["suffix", "Suffixes"],
+    ["other", "Modifiers"],
+  ];
+  return order.filter(([id]) => buckets[id].length).map(([id, title]) => ({ id, title, lines: buckets[id] }));
+}
 
 /** True when a listing belongs to the user's configured account. */
 function isMine(l: Listing): boolean {
@@ -76,7 +141,7 @@ function toggleItem(l: Listing) {
       </td>
       <td class="age">{{ age(l.indexed) }}</td>
       <td class="seller" :title="l.seller">
-        <span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
+        <span v-if="l.item?.rarity" class="rarity-pill mini" :class="rarityClass(l.item.rarity)" :title="t(l.item.rarity)">{{ RARITY_SHORT[l.item.rarity] }}</span><span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
       </td>
       <td class="go">
         <button
@@ -94,6 +159,7 @@ function toggleItem(l: Listing) {
       <td :colspan="showScores ? 6 : 5">
         <div class="listed">
           <p class="title">
+            <span v-if="l.item.rarity" class="rarity-pill" :class="rarityClass(l.item.rarity)">{{ t(l.item.rarity) }}</span>
             <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
             <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
           </p>
@@ -102,10 +168,12 @@ function toggleItem(l: Listing) {
           <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
             {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
           </p>
-          <div v-for="(s, si) in l.item.sections" :key="s.kind" class="mods" :class="s.kind">
-            <p v-for="(m, i) in s.lines" :key="i">
-              <span v-if="m.tier" class="tier" :class="tierClass(m.tier)">{{ m.tier }}</span>{{ m.text }}
-              <span v-if="linePoints(l)[si]?.[i] != null" class="pts">+{{ linePoints(l)[si][i] }}</span>
+          <div v-for="g in groupedMods(l)" :key="g.id" class="mods">
+            <p class="mod-group-head">{{ t(g.title) }}</p>
+            <p v-for="(m, i) in g.lines" :key="i" :class="[m.kind, { 'same-stat': m.similar }]" :title="m.similar ? t('Comparable stat to your item') : undefined">
+              <span v-if="m.tier" class="tier" :class="tierClass(m.tier)">{{ m.tier }}</span>
+              <span class="mod-text">{{ m.text }}</span>
+              <span v-if="m.pts != null" class="pts">+{{ m.pts }}</span>
             </p>
           </div>
           <p v-if="l.item.corrupted" class="corrupted">{{ t("Corrupted") }}</p>
@@ -126,6 +194,12 @@ tr > td:last-child { border-radius: 0 5px 5px 0; }
 .currency img { width: 1.3em; height: 1.3em; vertical-align: -0.28em; margin-right: 0.2em; }
 .age { color: var(--muted); white-space: nowrap; font-size: calc(var(--u) * 0.84); width: 3.4em; }
 .seller { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rarity-pill { display: inline-block; margin-right: 0.32em; padding: 0.02em 0.38em; border-radius: 4px; border: 1px solid var(--line2); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.7); font-weight: 700; letter-spacing: 0.02em; vertical-align: 0.06em; }
+.rarity-pill.mini { padding: 0.01em 0.28em; margin-right: 0.24em; font-size: calc(var(--u) * 0.66); }
+.rarity-pill.rar-normal { color: var(--text2); border-color: var(--line2); }
+.rarity-pill.rar-magic { color: var(--current-mods); border-color: var(--current-mods); }
+.rarity-pill.rar-rare { color: var(--accent); border-color: var(--accent); }
+.rarity-pill.rar-unique { color: var(--warn); border-color: var(--warn); }
 .you-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; background: var(--accent); color: var(--main-ink); font-size: calc(var(--u) * 0.68); font-weight: 700; vertical-align: 0.06em; }
 .instant { margin-right: 0.15em; }
 .go { width: 2.3em; text-align: right; white-space: nowrap; }
@@ -143,10 +217,13 @@ tr.item > td { padding: 0; background: none; }
 .listed .title { font-size: calc(var(--u) * 1.04); font-weight: 600; color: var(--text); }
 .listed .ilvl { margin-left: 0.4em; font-weight: 400; font-size: 0.87em; }
 .listed .mods { margin-top: 0.38em; color: var(--current-mods); }
-.listed .mods p { display: flex; align-items: center; gap: 0.55em; }
-.listed .mods p + p { margin-top: 0.18em; }
-.listed .mods.fractured { color: var(--fractured); }
-.listed .mods.desecrated { color: var(--abyssal); }
+.listed .mod-group-head { font-size: calc(var(--u) * 0.72); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.14em; }
+.listed .mods p:not(.mod-group-head) { display: flex; align-items: center; gap: 0.5em; padding: 0.08em 0.28em; border-radius: 4px; }
+.listed .mods p + p { margin-top: 0.14em; }
+.listed .mods p.fractured { color: var(--fractured); }
+.listed .mods p.desecrated { color: var(--abyssal); }
+.listed .mods p.same-stat { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
+.listed .mod-text { flex: 1; min-width: 0; }
 .listed .tier { height: 1.75em; min-width: 1.75em; }
 .listed .tier.t1 { height: 1.48em; min-width: 1.48em; }
 .listed .corrupted { margin-top: 0.22em; color: var(--bad); font-weight: 600; }

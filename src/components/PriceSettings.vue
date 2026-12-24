@@ -70,10 +70,10 @@ onUnmounted(() => unlisten?.());
       <p class="help">
         <template v-if="prices.error && !prices.failed.length">{{ t("Couldn't get the prices:") }} {{ prices.error }}</template>
         <template v-else-if="prices.snapshot">{{ t("Prices of {league}, updated at {time}. Refreshed every hour.", { league: prices.snapshot.league, time: updated }) }}</template>
-        <template v-else-if="prices.failed.length">{{ t("poe.ninja didn't answer. LazyPoe2 asks again later.") }}</template>
+        <template v-else-if="prices.failed.length">{{ t("poe.ninja didn't answer. DabloonPoe asks again later.") }}</template>
       </p>
-      <p v-if="prices.snapshot?.missing?.length" class="help missing">{{ t("Missing for now: {list}. Items of these categories show no price. LazyPoe2 asks for them again later.", { list: names(prices.snapshot.missing) }) }}</p>
-      <p v-else-if="kept.length" class="help missing">{{ t("The last refresh was incomplete ({list}): the earlier prices stay. LazyPoe2 asks again later.", { list: names(kept) }) }}</p>
+      <p v-if="prices.snapshot?.missing?.length" class="help missing">{{ t("Missing for now: {list}. Items of these categories show no price. DabloonPoe asks for them again later.", { list: names(prices.snapshot.missing) }) }}</p>
+      <p v-else-if="kept.length" class="help missing">{{ t("The last refresh was incomplete ({list}): the earlier prices stay. DabloonPoe asks again later.", { list: names(kept) }) }}</p>
     </template>
   </section>
 </template>

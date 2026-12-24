@@ -14,14 +14,24 @@ export interface ListingSection {
   lines: ListingLine[];
 }
 
+export type ListingRarity = "Normal" | "Magic" | "Rare" | "Unique";
+
 export interface ListingItem {
   name: string;
   base: string;
+  rarity?: ListingRarity;
   ilvl?: number;
   corrupted: boolean;
   /** "Quality: +12%", "Evasion Rating: 422"… */
   properties: string[];
   sections: ListingSection[];
+}
+
+const FRAME_RARITY: Record<number, ListingRarity> = { 0: "Normal", 1: "Magic", 2: "Rare", 3: "Unique" };
+function readRarity(item: any): ListingRarity | undefined {
+  if (item?.rarity === "Normal" || item?.rarity === "Magic" || item?.rarity === "Rare" || item?.rarity === "Unique") return item.rarity;
+  if (typeof item?.frameType === "number") return FRAME_RARITY[item.frameType];
+  return undefined;
 }
 
 /** "[Evasion|Evasion] Rating" → "Evasion Rating", "[Physical] Damage" → "Physical Damage". */
@@ -63,9 +73,11 @@ function property(p: any): string | undefined {
 export function listingItem(item: any): ListingItem | undefined {
   if (!item || typeof item !== "object") return undefined;
   const base = plainText(String(item.typeLine || item.baseType || ""));
+  const rarity = readRarity(item);
   return {
     name: plainText(String(item.name || "")),
     base,
+    ...(rarity ? { rarity } : {}),
     ilvl: typeof item.ilvl === "number" ? item.ilvl : undefined,
     corrupted: !!item.corrupted,
     properties: (Array.isArray(item.properties) ? item.properties : []).map(property).filter((x: string | undefined): x is string => !!x),

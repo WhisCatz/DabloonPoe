@@ -88,6 +88,17 @@ export function tierScore(rule: ItemRule | undefined, tier: number | undefined):
   return autoScore(typeof rule?.score === "number" ? rule.score : DEFAULT_T1_POINTS, tier);
 }
 
+/** True when the user's build profile explicitly marks this modifier/tier as a premium stat ("Good" or ≥ 100 pts). */
+export function isPremiumMod(rule: ItemRule | undefined, tier: number | undefined): boolean {
+  if (!rule) return false;
+  if (gradeOf(rule, tier) === "good") return true;
+  if (tier && typeof rule.scores?.[tier - 1] === "number") return rule.scores[tier - 1]! >= 100;
+  if (typeof rule.score === "number" && rule.score >= 100) {
+    return tier ? (tierScore(rule, tier) ?? 0) >= 100 : true;
+  }
+  return false;
+}
+
 /** Whether any rule gives points (the score is shown only then). */
 /** Whether the score can be shown: every modifier has points (100 for T1 by default). */
 export const hasScores = (rules: ItemRules | undefined) => !!rules;

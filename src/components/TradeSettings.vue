@@ -139,7 +139,11 @@ onUnmounted(() => unlisten?.());
       <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
       {{ t(a.label) }}
     </label>
-    <p class="help">{{ t("Only these total rows, never the modifiers themselves. Unticked: a total is ticked when one of its modifiers is.") }}</p>
+    <label class="check">
+      <input type="checkbox" :checked="!!trade().autoTickPremium" @change="update({ autoTickPremium: ($event.target as HTMLInputElement).checked })" />
+      {{ t("Premium stats from your active build profile (★ Good or ≥ 100 pts)") }}
+    </label>
+    <p class="help">{{ t("Only these total rows, never the modifiers themselves (except premium stats when enabled). Unticked: a total is ticked when one of its modifiers is.") }}</p>
 
     <p class="name next">{{ t("A unique's lines ticked at first") }}</p>
     <label class="check">

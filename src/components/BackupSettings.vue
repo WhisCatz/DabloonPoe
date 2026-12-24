@@ -84,10 +84,10 @@ const apply = (yes: boolean) =>
 
     <div v-if="pending" class="note-warn pending">
       <p v-if="pending.kind === 'profiles'">
-        {{ t("Build profiles from LazyPoe2 {version}: {names}. They will be added next to yours.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}
+        {{ t("Build profiles from DabloonPoe {version}: {names}. They will be added next to yours.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}
       </p>
       <template v-else>
-        <p>{{ t("Settings from LazyPoe2 {version}, with the profiles {names}.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}</p>
+        <p>{{ t("Settings from DabloonPoe {version}, with the profiles {names}.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}</p>
         <p v-if="pending.saved">{{ t("Saved crafts and trades in the file: {n}. They are added to yours, which stay as they are.", { n: pending.saved }) }}</p>
         <p class="warning">{{ t("They replace all your current settings (shortcuts, overlay, profiles…).") }}</p>
         <p v-if="pending.account" class="help">
