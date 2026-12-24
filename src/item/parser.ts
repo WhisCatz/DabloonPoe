@@ -68,6 +68,8 @@ export interface ParsedItem {
   isAdvancedCopy: boolean;
   runes: string[];
   enchants: string[];
+  /** Corrupted implicits/enchantments from { Corrupted Implicit } / { Corrupted Modifier } headers. */
+  corruptedEnchants?: string[];
   /** "Grants Skill: Level 17 Withering Presence" lines (some uniques), outside the modifiers. */
   grantedSkills?: string[];
   grantedSkillLevels?: { name: string; level: number }[];
@@ -105,6 +107,8 @@ export const SECTION_SEPARATOR = "--------";
 
 const MOD_HEADER =
   /^\{ (?:(.+?) )?(Prefix|Suffix|Implicit|Unique) Modifier(?: "([^"]*)")?(?: \((?:Tier|Rank): (\d+)\))?(?: [—–-] (.+?))? \}$/;
+const CORRUPTED_HEADER = /^\{ Corrupted (?:Implicit|Modifier)\b[^}]* \}$/i;
+const ENCHANT_HEADER = /^\{ (?:Enchant(?:ment)? Modifier|Enchantment)\b[^}]* \}$/i;
 
 /** Words of the copied text, per game language. */
 interface Labels {
@@ -263,7 +267,7 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
     const sockets = /^(?:Sockets|Engarces|Ch[âa]sses)\s*:\s*(.*?)\s*$/.exec(line);
     if (sockets && /^(?:S\s*)*$/.test(sockets[1])) item.augmentSockets = (sockets[1].match(/S/g) ?? []).length;
-    if (line === labels.corrupted) item.corrupted = true;
+    if (line === labels.corrupted || line === "Twice Corrupted") item.corrupted = true;
     if (line === labels.sanctified) item.sanctified = true;
     if (line === labels.mirrored) item.mirrored = true;
     if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {
@@ -274,15 +278,16 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
   }
 
   const headerOf = (l: string) => (item.language !== "en" ? localizedModHeader(l) : MOD_HEADER.exec(l));
+  const isAnyHeader = (l: string) => !!headerOf(l) || CORRUPTED_HEADER.test(l) || ENCHANT_HEADER.test(l);
   // Lines under a modifier header belong to that modifier: only the ones before it are read here.
-  const firstHeader = section.findIndex((l) => headerOf(l));
+  const firstHeader = section.findIndex(isAnyHeader);
   const loose = (firstHeader < 0 ? section : section.slice(0, firstHeader)).filter((l) => /^Allocates .+/.test(l));
   const anointed = loose.filter((l) => l.endsWith(" (enchant)"));
   item.enchants.push(...anointed.map((l) => stripSuffix(l, " (enchant)")));
   const allocations = loose.filter((l) => !anointed.includes(l));
   if (allocations.length) item.allocations = [...new Set([...(item.allocations ?? []), ...allocations])];
 
-  if (section.some((l) => headerOf(l))) {
+  if (firstHeader >= 0) {
     item.isAdvancedCopy = true;
     parseAdvancedMods(section, item, headerOf);
     return;
@@ -307,7 +312,22 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
 
 function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: string) => RegExpExecArray | null): void {
   let mod: ParsedMod | undefined;
+  let target: "mod" | "corrupted" | "enchant" | undefined;
+  const stripSpecial = (l: string) =>
+    l
+      .replace(/\s*[—–-]\s*Unscalable Value$/i, "")
+      .replace(/\s*\((?:enchant|implicit)\)$/i, "");
   for (const line of section) {
+    if (CORRUPTED_HEADER.test(line)) {
+      mod = undefined;
+      target = "corrupted";
+      continue;
+    }
+    if (ENCHANT_HEADER.test(line)) {
+      mod = undefined;
+      target = "enchant";
+      continue;
+    }
     const header = headerOf(line);
     if (header) {
       const [, qualifier, kind, name, tier, tags] = header;
@@ -319,9 +339,12 @@ function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: st
         tags: tags ? tags.split(", ") : [],
         lines: [],
       };
+      target = "mod";
       item.mods.push(mod);
-    } else if (/\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i.test(line)) {
-      item.enchants.push(line.replace(/\s*\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i, ""));
+    } else if (target === "corrupted") {
+      (item.corruptedEnchants ??= []).push(stripSpecial(line));
+    } else if (target === "enchant" || /\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i.test(line)) {
+      item.enchants.push(stripSpecial(line));
     } else if (mod) {
       mod.lines.push(line);
     }

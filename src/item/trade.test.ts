@@ -455,11 +455,45 @@ Item Level: 82
 --------
 Corrupted`)!;
 
-  it("exposes corrupted enchantment stats as trade rows", () => {
+  it("exposes corrupted enchantment stats as trade rows with corrupted origin", () => {
     expect(helmet.enchants).toEqual(["21% increased Energy Shield", "+30 to Spirit"]);
     const found = tradeRows(helmet, data);
     const enchRows = found.rows.filter((r) => r.group === "enchant");
     expect(enchRows.length).toBe(2);
     expect(enchRows.map((r) => r.target.id)).toEqual(["enchant.stat_4015621042", "enchant.stat_3981240776"]);
+    expect(enchRows.every((r) => r.origin === "corrupted")).toBe(true);
+  });
+
+  it("parses { Corrupted Implicit } headers and Twice Corrupted items", () => {
+    const tiara = parseItem(`Item Class: Helmets
+Rarity: Rare
+Grim Visage
+Ancestral Tiara
+--------
+Energy Shield: 350
+--------
+Item Level: 82
+--------
+{ Corrupted Implicit }
++1 to Maximum Power Charges
+--------
+{ Prefix Modifier "Resplendent" (Tier: 1) }
+99(92-100)% increased Energy Shield
+--------
+Twice Corrupted`)!;
+
+    expect(tiara.corrupted).toBe(true);
+    expect(tiara.corruptedEnchants).toEqual(["+1 to Maximum Power Charges"]);
+    const found = tradeRows(tiara, data);
+    const corrRow = found.rows.find((r) => r.group === "enchant");
+    expect(corrRow).toBeDefined();
+    expect(corrRow!.origin).toBe("corrupted");
+    expect(corrRow!.target.id).toBe("enchant.stat_227523295");
+
+    const picks = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(picks[corrRow!.key]?.useOrigin).toBe(true);
+    picks[corrRow!.key] = { ...picks[corrRow!.key], checked: true };
+    const q = tradeQuery(found, picks, DEFAULT_TRADE_OPTIONS, tiara) as { query: { stats: { filters: { id: string }[] }[] } };
+    expect(q.query.stats[0].filters.map((f) => f.id)).toContain("enchant.stat_227523295");
   });
 });

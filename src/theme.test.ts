@@ -38,7 +38,7 @@ describe("theme persistence", () => {
     expect(dataset).toEqual({});
     applyTheme("minimal");
     applyTheme("future");
-    expect(dataset).toEqual({ theme: "midnight" });
+    expect(dataset).toEqual({ theme: "slate" });
   });
   it("paints a new window with the last saved theme before the settings load", () => {
     const dataset: Record<string, string> = {};
@@ -46,7 +46,7 @@ describe("theme persistence", () => {
     root(dataset);
     vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) });
     applyStartupTheme(); // Nothing remembered yet: the main theme, like the settings default.
-    expect(dataset).toEqual({ theme: "midnight" });
+    expect(dataset).toEqual({ theme: "slate" });
     applyTheme("minimal"); // Settings loaded in one window…
     expect(stored.get(THEME_CACHE_KEY)).toBe("minimal");
     delete dataset.theme; // …a window opened later starts on Minimal.
@@ -54,20 +54,20 @@ describe("theme persistence", () => {
     expect(dataset.theme).toBe("minimal");
     stored.set(THEME_CACHE_KEY, "future");
     applyStartupTheme();
-    expect(dataset).toEqual({ theme: "midnight" });
+    expect(dataset).toEqual({ theme: "slate" });
   });
   it("still applies the theme when local storage is unavailable", () => {
     const dataset: Record<string, string> = {};
     root(dataset);
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } });
     applyStartupTheme();
-    expect(dataset).toEqual({ theme: "midnight" });
+    expect(dataset).toEqual({ theme: "slate" });
     applyTheme("minimal");
     expect(dataset.theme).toBe("minimal");
   });
-  it("defaults missing and unknown values to Midnight copper, and keeps the others", () => {
-    for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("midnight");
-    expect(NAMES).toEqual(["midnight", "glass", "slate", "amethyst", "minimal"]);
+  it("defaults missing and unknown values to Slate and gold, and keeps the others", () => {
+    for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("slate");
+    expect(NAMES).toEqual(["slate", "midnight", "glass", "amethyst", "minimal"]);
     for (const value of NAMES) expect(normalizeTheme(value)).toBe(value);
   });
   it("keeps the migration markers, notes and colours when the theme changes", () => {

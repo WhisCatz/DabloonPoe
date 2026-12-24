@@ -175,7 +175,7 @@ const COPIED_CATEGORIES = new Map(Object.entries(CATEGORIES).map(([cls, category
 export const UNKNOWN_BASE = "DabloonPoe doesn't know this item's base type, so no search was sent.";
 
 export type RowGroup = "weapon" | "defence" | "total" | "socket" | "implicit" | "prefix" | "suffix" | "unique" | "enchant" | "skill" | "rune";
-export type ModOrigin = "fractured" | "desecrated" | "crafted";
+export type ModOrigin = "fractured" | "desecrated" | "crafted" | "corrupted";
 
 /** One thing the search can ask for. */
 export interface TradeRow {
@@ -187,8 +187,8 @@ export interface TradeRow {
   label: string;
   /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
   /** alts: the same text's other stat ids; weighted: combined stats (count in-overlay, weighted sum on site). */
-  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[] } | { kind: "equipment"; id: string };
-  /** Special mod origin (Fractured, Desecrated, Crafted) that can be searched specifically or as a generic explicit. */
+  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; explicitId?: string } | { kind: "equipment"; id: string };
+  /** Special mod origin (Fractured, Desecrated, Crafted, Corrupted) that can be searched specifically or as a generic explicit. */
   origin?: ModOrigin;
   /** The item's value (negative for a "reduced" line searched as "increased"). */
   value: number;
@@ -213,7 +213,7 @@ export interface RowPick {
   checked: boolean;
   min?: number;
   max?: number;
-  /** For fractured/desecrated/crafted mods: true searches that specific origin group, false searches any explicit. */
+  /** For fractured/desecrated/crafted/corrupted mods: true searches that specific origin group, false searches any explicit. */
   useOrigin?: boolean;
 }
 export type Picks = Record<string, RowPick>;
@@ -282,6 +282,7 @@ interface StatLine {
   group: RowGroup;
   id?: string;
   alts?: string[];
+  explicitId?: string;
   origin?: ModOrigin;
   value: number;
   flag: boolean;
@@ -498,17 +499,21 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 
   // Granted skills (their level) and socketed runes: shown with the modifiers, searched if ticked.
   // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
-  const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant") =>
+  const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant", forceOrigin?: ModOrigin) =>
     (list ?? []).forEach((line, l) => {
       const english = statKey(line).replace(/’/g, "'");
       const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
       const { value, range } = lineValue(line);
       if (!id) return unknown.push(line);
-      const more = kind === "enchant" ? { range, alts, reduced: sign < 0 } : {};
+      const isCorruptedEnchant = kind === "enchant" && (forceOrigin === "corrupted" || (item.corrupted && !readInstilled(line)));
+      const origin: ModOrigin | undefined = isCorruptedEnchant ? "corrupted" : forceOrigin;
+      const explicitId = isCorruptedEnchant ? statId(english, "explicit", localStat(english), data).id : undefined;
+      const more = kind === "enchant" ? { range, alts, reduced: sign < 0, origin, explicitId } : {};
       lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, ...more });
     });
   // Allocations use the official explicit stat with a discrete option, never an invented ID.
   extra("alloc", "skill", item.allocations, "explicit");
+  extra("corr", "enchant", item.corruptedEnchants, "enchant", "corrupted");
   extra("ench", "enchant", item.enchants, "enchant");
   extra("skill", "skill", item.grantedSkills, "explicit");
   extra("rune", "rune", item.runes, "rune");
@@ -521,7 +526,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       sourceKeys: x.sourceKeys ?? [x.key],
       group: x.group,
       label: x.line,
-      target: { kind: "stat", id: x.id!, ...(x.alts ? { alts: x.alts } : {}) },
+      target: { kind: "stat", id: x.id!, ...(x.alts ? { alts: x.alts } : {}), ...(x.explicitId ? { explicitId: x.explicitId } : {}) },
       ...(x.origin ? { origin: x.origin } : {}),
       value: x.value,
       range: x.range,
@@ -728,7 +733,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     }
     // Sockets: always up to the user, whatever the preset and the options tick.
     if (r.group === "socket") checked = false;
-    const originPick = r.origin ? { useOrigin: false } : {};
+    const originPick = r.origin ? { useOrigin: r.origin === "corrupted" } : {};
     if (r.flag) {
       picks[r.key] = { checked, ...originPick };
       continue;
@@ -750,8 +755,13 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     const [id, option] = target.split("|");
     return { id, value: option === undefined ? value : { option: Number(option) }, disabled: false };
   };
-  const resolveOrigin = (id: string, r: TradeRow, p: RowPick) =>
-    r.origin && p.useOrigin && id.startsWith("explicit.") ? `${r.origin}.${id.slice("explicit.".length)}` : id;
+  const resolveOrigin = (id: string, r: TradeRow, p: RowPick) => {
+    if (r.origin === "corrupted") {
+      if (!p.useOrigin && r.target.kind === "stat" && r.target.explicitId) return r.target.explicitId;
+      return id;
+    }
+    return r.origin && p.useOrigin && id.startsWith("explicit.") ? `${r.origin}.${id.slice("explicit.".length)}` : id;
+  };
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
   for (const r of found.rows) {

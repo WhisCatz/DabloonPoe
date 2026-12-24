@@ -130,20 +130,20 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "defence", title: "Defences" },
   { id: "total", title: "Pseudo Filters" },
   { id: "socket", title: "Sockets" },
+  { id: "rune", title: "Runes" },
   { id: "enchant", title: "Enchantments" },
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
   { id: "unique", title: "Modifiers" },
   { id: "skill", title: "Granted skills" },
-  { id: "rune", title: "Runes" },
 ];
 const groups = computed(() =>
   GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
 );
-/** Collapsible groups: Sockets starts closed; Pseudo Filters opens automatically only when a row is pre-ticked. */
+/** Collapsible groups: Sockets & Runes start closed; Defences & Pseudo Filters open automatically only when a row is pre-ticked. */
 const groupOpen = ref<Record<string, boolean>>({});
-const isCollapsible = (id: RowGroup) => id === "total" || id === "socket";
+const isCollapsible = (id: RowGroup) => id === "defence" || id === "total" || id === "socket" || id === "rune";
 const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
 function toggleGroup(id: RowGroup) {
   groupOpen.value[id] = !groupOpen.value[id];
@@ -153,8 +153,9 @@ const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r
 watch(
   found,
   () => {
+    const defenceTicked = found.value.rows.some((r) => r.group === "defence" && picks.value[r.key]?.checked);
     const pseudoTicked = found.value.rows.some((r) => r.group === "total" && picks.value[r.key]?.checked);
-    groupOpen.value = { total: pseudoTicked, socket: false };
+    groupOpen.value = { defence: defenceTicked, total: pseudoTicked, socket: false, rune: false };
   },
   { immediate: true },
 );
@@ -657,6 +658,7 @@ p { margin: 0; }
 .origin-tag.fractured.on { border-color: var(--fractured); color: var(--fractured); }
 .origin-tag.desecrated.on { border-color: var(--abyssal); color: var(--abyssal); }
 .origin-tag.crafted.on { border-color: var(--accent); color: var(--accent); }
+.origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
 .row .tier { height: 1.55em; min-width: 1.55em; font-size: calc(var(--u) * 0.76); font-weight: 600; }
 .row .tier.t1 { height: 1.42em; min-width: 1.42em; }
 .tier + .tier { margin-left: -0.15em; }
