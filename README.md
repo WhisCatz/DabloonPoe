@@ -9,7 +9,7 @@ A lightweight, compact Path of Exile 2 price-checking overlay for Windows.
 
 ## Features
 
-- **Fast in-game price checking** — compact 2-column overlay with live PoE2 trade listings, Estimated Value, Range, and Reliability.
+- **Fast in-game price checking** — compact 2-column overlay with live PoE2 trade listings, Estimated Value, and Range.
 - **Smart filters** — Pseudo Filters (resistances, life, attributes, added elemental attacks, Waystone `# Modifiers`), Fractured / Desecrated / Crafted mod toggles, and a configurable Relax (`-5%`) button.
 - **Gear scoring & seller highlight** — highlight your own account (`YOU`) in search results and score listings against your build rules.
 - **Local & unbloated** — English-only, no account login / `POESESSID`, no auto-updater, and rate-limit aware.
