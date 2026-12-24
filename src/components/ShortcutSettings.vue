@@ -74,7 +74,7 @@ const ROWS: ShortcutRow[] = [
   { id: "closeOverlay", name: "Close overlay", help: "Only active while the overlay is shown.", hold: false },
   {
     id: "showWindow",
-    name: "Open the LazyPoe2 window",
+    name: "Open the DabloonPoe window",
     help: "Works anywhere, even outside the game, and the key keeps working in other apps and in the game. Not set by default.",
     hold: false,
     optional: true,
@@ -189,12 +189,12 @@ function slotWarning(id: ShortcutId, b: Binding): string {
   const mods = [...b.modifiers].sort().join("+");
   if (mods === "Ctrl" && WINDOWS_KEYS[b.code]) {
     return t(
-      "{key} is Windows' own \"{action}\" shortcut: while the game is in front, LazyPoe2 would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.",
+      "{key} is Windows' own \"{action}\" shortcut: while the game is in front, DabloonPoe would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.",
       { key: b.label, action: t(WINDOWS_KEYS[b.code]) },
     );
   }
   if (mods === "Alt+Ctrl" && b.code === "KeyC") {
-    return t("{key} is the game's own item copy, which LazyPoe2 sends itself. Pick another key.", { key: b.label });
+    return t("{key} is the game's own item copy, which DabloonPoe sends itself. Pick another key.", { key: b.label });
   }
   if (!["modCheck", "modCheckSticky", "tradeSearch", "tradeSite", "compare"].includes(id)) return "";
   if (b.modifiers.length) return "";

@@ -72,13 +72,17 @@ impl Limiter {
             .iter()
             .filter_map(|rule| {
                 let used = self.effective_used(rule, now);
-                // One request of margin: avoids tripping GGG's 60s/600s 429 penalty even if the trade site is open too.
-                if used + 1 < rule.max.max(2) {
+                // Keep 2 requests of margin on >=60s buckets (1 on short burst buckets) so DabloonPoe pauses
+                // briefly before tripping GGG's 60s/600s 429 penalty even if another app or browser tab is open.
+                let margin = if rule.period.as_secs() >= 60 && rule.max >= 10 { 2 } else { 1 };
+                if used + margin < rule.max.max(2) {
                     return None;
                 }
                 let recent: Vec<_> = self.sent.iter().filter(|&&t| now.duration_since(t) < rule.period).collect();
                 if let Some(&&oldest) = recent.first() {
-                    Some((rule.period - now.duration_since(oldest)).as_secs() + 1)
+                    let wait = (rule.period - now.duration_since(oldest)).as_secs() + 1;
+                    // Never locally lock out longer than 60s on proactive throttling; re-evaluate as buckets drain.
+                    Some(wait.min(60))
                 } else if let Some(at) = rule.learned_at {
                     // Usage came from another tool / browser tab: pause briefly so the bucket can drain.
                     Some(((rule.period.saturating_sub(now.duration_since(at))).as_secs() + 1).min(10))
@@ -90,7 +94,7 @@ impl Limiter {
     }
 
     /// Reads the limits from a response: "X-Rate-Limit-Ip: 5:10:60,15:60:300" (max:period:penalty).
-    fn learn(&mut self, headers: &reqwest::header::HeaderMap, now: Instant) {
+    fn learn(&mut self, headers: &reqwest::header::HeaderMap, now: Instant, is_429: bool) {
         let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
         let Some(policies) = text("x-rate-limit-rules") else { return };
         let mut rules = Vec::new();
@@ -110,11 +114,12 @@ impl Limiter {
                     server_used,
                     learned_at: Some(now),
                 });
-                // Already restricted (state's third number): wait as long as the site says.
-                if let Some(&[_, _, restricted]) = state
+                // On 429, Retry-After is authoritative (avoid overwriting a 60s Retry-After with a 600s penalty).
+                if !is_429
+                    && let Some(&[_, _, restricted]) = state
                     && restricted > 0
                 {
-                    let until = now + Duration::from_secs(restricted);
+                    let until = now + Duration::from_secs(restricted.min(60));
                     self.blocked_until = Some(self.blocked_until.map_or(until, |cur| cur.max(until)));
                 }
             }
@@ -124,14 +129,14 @@ impl Limiter {
         }
     }
 
-    /// Current usage of the tightest/longest rule, for the overlay's live rate-limit indicator.
+    /// Current usage of the tightest window, for the overlay's live rate-limit indicator.
     fn status(&mut self, now: Instant) -> RateLimitStatus {
         let blocked_secs = self.blocked_until.and_then(|u| (u > now).then(|| (u - now).as_secs() + 1)).unwrap_or(0);
         let longest = self.rules.iter().map(|r| r.period).max().unwrap_or_default();
         while self.sent.front().is_some_and(|&t| now.duration_since(t) > longest) {
             self.sent.pop_front();
         }
-        // Pick the rule with highest utilization (falling back to the longest window).
+        // Pick the rule with highest utilization (preferring shorter active windows on ties).
         let (used, max, period_secs) = self
             .rules
             .iter()
@@ -139,7 +144,7 @@ impl Limiter {
             .max_by(|a, b| {
                 let ra = (a.0 as f64) / (a.1.max(1) as f64);
                 let rb = (b.0 as f64) / (b.1.max(1) as f64);
-                ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.2.cmp(&b.2))
+                ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.2.cmp(&a.2))
             })
             .unwrap_or((0, 15, 60));
         RateLimitStatus { used, max, period_secs, blocked_secs }
@@ -227,9 +232,10 @@ async fn ask(kind: Kind, request: reqwest::RequestBuilder) -> Result<(reqwest::S
     with_limiter(kind, |l| l.sent.push_back(Instant::now()));
     let response = request.send().await.map_err(|e| e.to_string())?;
     let now = Instant::now();
-    with_limiter(kind, |l| l.learn(response.headers(), now));
     let status = response.status();
-    if status.as_u16() == 429 {
+    let is_429 = status.as_u16() == 429;
+    with_limiter(kind, |l| l.learn(response.headers(), now, is_429));
+    if is_429 {
         let secs = response.headers().get("retry-after").and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(60);
         with_limiter(kind, |l| l.blocked_until = Some(now + Duration::from_secs(secs)));
         return Err(format!("wait:{secs}"));
@@ -293,7 +299,7 @@ mod tests {
         headers.insert("x-rate-limit-rules", "Ip".parse().unwrap());
         headers.insert("x-rate-limit-ip", "5:10:60,15:60:120".parse().unwrap());
         headers.insert("x-rate-limit-ip-state", "4:10:0,4:60:0".parse().unwrap());
-        limiter.learn(&headers, now);
+        limiter.learn(&headers, now, false);
         // Server says 4/5 used in 10s -> must pause briefly before hitting 5/5 + 60s penalty.
         assert!(limiter.wait(now + Duration::from_secs(1)).is_some());
         assert_eq!(limiter.status(now + Duration::from_secs(1)).used, 4);

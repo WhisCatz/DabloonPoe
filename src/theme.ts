@@ -1,5 +1,5 @@
-/** Stained Glass is the base stylesheet (theme.css); Slate and gold is DabloonPoe's default look (slate.css). */
-export const THEMES = ["slate", "midnight", "glass", "amethyst", "minimal"] as const;
+/** Slate and gold is DabloonPoe's default look (slate.css); Midnight copper and Minimal are the alternatives. */
+export const THEMES = ["slate", "midnight", "minimal"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Last theme read from the settings, shared by every window (same origin), read before the first render. */
@@ -16,8 +16,7 @@ function cache(): Storage | undefined {
 
 /** Shows a theme in this window only, without remembering it. */
 export function setRootTheme(theme: Theme) {
-  if (theme === "glass") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = theme;
 }
 
 /** Applies the theme saved in the settings and remembers it for the next window that opens. */
