@@ -107,7 +107,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   listings: 10,
   totals: "both",
   uniqueTicks: "rolled",
-  alwaysTick: [],
+  alwaysTick: ["defences", "dps", "edps"],
   startTicks: "settings",
   account: "",
   bestTiers: 2,
@@ -414,14 +414,14 @@ export type Resistance = (typeof RESISTANCES)[number];
 function englishStat(line: string, _data: ModData): string {
   const bare = line
     .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
   return statKey(bare);
 }
 
 /** The elemental hits an item's lines add ("Adds 9 to 15 Fire Damage"), summed by element. */
 export function addedElemental(item: ParsedItem, data: ModData): Partial<Record<Element, Range>> {
   const out: Partial<Record<Element, Range>> = {};
-  for (const line of [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants]) {
+  for (const line of [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants, ...(item.corruptedEnchants ?? [])]) {
     const element = /^adds # to # (fire|cold|lightning) damage$/.exec(englishStat(line, data))?.[1] as Element | undefined;
     // The values, without their ranges: "Adds 9(5-9) to 9(9-15) Fire Damage".
     const [low, high] = (line.replace(/\([^)]*\)/g, "").match(/\d+/g) ?? []).map(Number);

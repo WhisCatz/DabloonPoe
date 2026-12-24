@@ -4,8 +4,8 @@ import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
 import { DEFAULT_TRADE_OPTIONS, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
-/** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
-const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const };
+/** These tests were written for 90 %, "by total", and empty alwaysTick: kept here, whatever the install defaults are. */
+const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, alwaysTick: [] as AlwaysTick[] };
 import magicCoin from "./fixtures/magic-coin.txt?raw";
 import uniqueBelt from "./fixtures/unique-belt.txt?raw";
 import uniqueBody from "./fixtures/unique-body.txt?raw";
@@ -495,5 +495,76 @@ Twice Corrupted`)!;
     picks[corrRow!.key] = { ...picks[corrRow!.key], checked: true };
     const q = tradeQuery(found, picks, DEFAULT_TRADE_OPTIONS, tiara) as { query: { stats: { filters: { id: string }[] }[] } };
     expect(q.query.stats[0].filters.map((f) => f.id)).toContain("enchant.stat_227523295");
+  });
+
+  it("parses PoE2 { Corruption Enhancement } headers for Ancestral Tiara (+1 Power Charges) and Death Mantle (+40 Life + 38 = 78 total Life)", () => {
+    const tiara = parseItem(`Item Class: Helmets
+Rarity: Rare
+Ghoul Visor
+Ancestral Tiara
+--------
+Energy Shield: 118
+--------
+Sockets: S
+--------
+Item Level: 82
+--------
+{ Corruption Enhancement }
++1 to Maximum Power Charges
+--------
+{ Desecrated Prefix Modifier "Virile" (Tier: 4) — Life }
++101(100-119) to maximum Life
+--------
+Twice Corrupted`)!;
+
+    expect(tiara.corrupted).toBe(true);
+    expect(tiara.corruptedEnchants).toEqual(["+1 to Maximum Power Charges"]);
+    const tiaraFound = tradeRows(tiara, data);
+    const powerCharge = tiaraFound.rows.find((r) => r.group === "enchant");
+    expect(powerCharge).toBeDefined();
+    expect(powerCharge!.origin).toBe("corrupted");
+    expect(powerCharge!.target.id).toBe("enchant.stat_227523295");
+    expect(powerCharge!.value).toBe(1);
+
+    const mantle = parseItem(`Item Class: Body Armours
+Rarity: Rare
+Entropy Pelt
+Death Mantle
+--------
+Armour: 513 (augmented)
+Energy Shield: 146 (augmented)
+--------
+Item Level: 86
+--------
+{ Corruption Enhancement — Life }
++40 to maximum Life
+--------
+{ Implicit Modifier }
++1% to all Maximum Elemental Resistances
+--------
+{ Desecrated Prefix Modifier "Hale" (Tier: 2) — Life }
++38(33-41) to maximum Life
+--------
+Corrupted`)!;
+
+    expect(mantle.corruptedEnchants).toEqual(["+40 to maximum Life"]);
+    const mantleFound = tradeRows(mantle, data);
+    const corrLife = mantleFound.rows.find((r) => r.group === "enchant");
+    expect(corrLife).toBeDefined();
+    expect(corrLife!.origin).toBe("corrupted");
+    expect(corrLife!.target.id).toBe("enchant.stat_3299347043");
+    expect(corrLife!.value).toBe(40);
+    const totalLife = mantleFound.rows.find((r) => r.key === "t-pseudo.pseudo_total_life");
+    expect(totalLife).toBeDefined();
+    expect(totalLife!.value).toBe(78);
+
+    // Default options always tick defences (Armour, Energy Shield) and weapon Total/Elemental DPS.
+    const mantlePicks = presetPicks(mantleFound, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(mantlePicks["d-ar"]?.checked).toBe(true);
+    expect(mantlePicks["d-es"]?.checked).toBe(true);
+    const bowFound = tradeRows(parseItem(rareCrossbow)!, data);
+    const bowPicks = presetPicks(bowFound, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(bowPicks["w-dps"]?.checked).toBe(true);
+    if (bowPicks["w-edps"]) expect(bowPicks["w-edps"].checked).toBe(true);
   });
 });
