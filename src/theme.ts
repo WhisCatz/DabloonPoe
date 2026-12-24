@@ -1,13 +1,13 @@
-/** Stained Glass is the look itself (theme.css); the others only change its colours, and Slate its material (slate.css). */
-export const THEMES = ["glass", "slate", "amethyst", "minimal"] as const;
+/** Stained Glass is the base stylesheet (theme.css); Midnight Copper is DabloonPoe's default look (midnight.css). */
+export const THEMES = ["midnight", "glass", "slate", "amethyst", "minimal"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Last theme read from the settings, shared by every window (same origin), read before the first render. */
-export const THEME_CACHE_KEY = "lazypoe2.theme";
+export const THEME_CACHE_KEY = "dabloonpoe.theme";
 
 /** Missing and unsupported settings use the main theme. */
 export function normalizeTheme(value: unknown): Theme {
-  return THEMES.find((theme) => theme === value) ?? "glass";
+  return THEMES.find((theme) => theme === value) ?? "midnight";
 }
 
 function cache(): Storage | undefined {

@@ -577,6 +577,9 @@ pub struct Settings {
     /// Amethyst was the default until 0.3.38: moved to Stained glass once, after which a choice of it stays.
     #[serde(default)]
     pub glass_migrated: bool,
+    /// Midnight Copper became DabloonPoe's default look in 0.3.42: applied once, after which any choice stays.
+    #[serde(default)]
+    pub midnight_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -609,7 +612,7 @@ pub struct Settings {
     pub options_collapsed: Vec<String>,
     /// Hidden options UI only; features and shortcuts remain active.
     pub options_hidden: Vec<String>,
-    /// Quits LazyPoe2 once Path of Exile 2, seen running this session, has been closed for a while.
+    /// Quits DabloonPoe once Path of Exile 2, seen running this session, has been closed for a while.
     pub quit_with_game: bool,
     /// The version whose "What's new" the user has seen. Empty in settings from before it existed
     /// (so an update shows it); a new install starts at its own version (nothing to show).
@@ -619,9 +622,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "glass".into(),
+            theme: "midnight".into(),
             theme_migrated: true,
             glass_migrated: true,
+            midnight_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -750,16 +754,17 @@ impl Settings {
         migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
     }
 
-    /// True when something changed. Minimal can only be a choice: it stays. So do the user's colours.
+    /// True when something changed. Midnight Copper becomes the default once; afterwards any choice stays.
     fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "glass" | "slate" | "amethyst" | "minimal");
-        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated);
-        if !self.theme_migrated || !known || (!self.glass_migrated && self.theme == "amethyst") {
-            self.theme = "glass".into();
+        let known = matches!(self.theme.as_str(), "midnight" | "glass" | "slate" | "amethyst" | "minimal");
+        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated, self.midnight_migrated);
+        if !self.theme_migrated || !known || !self.midnight_migrated {
+            self.theme = "midnight".into();
         }
         self.theme_migrated = true;
         self.glass_migrated = true;
-        before != (self.theme.clone(), true, true)
+        self.midnight_migrated = true;
+        before != (self.theme.clone(), true, true, true)
     }
 }
 
@@ -1136,7 +1141,7 @@ mod update_tests {
         fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
         fs::write(&path, old).unwrap();
         let s = read_settings(&path).unwrap();
-        assert_eq!((s.theme.as_str(), s.language.as_str()), ("glass", "fr"));
+        assert_eq!((s.theme.as_str(), s.language.as_str()), ("midnight", "fr"));
         assert_eq!(fs::read_to_string(&path).unwrap(), old);
         // Written once it can be.
         fs::remove_dir(path.with_extension("json.tmp")).unwrap();
@@ -1181,8 +1186,8 @@ mod theme_tests {
         for old in ["original", "obsidian", "minimal", "future"] {
             let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"language":"en"})).unwrap();
             settings.migrate_theme();
-            assert_eq!(settings.theme, "glass");
-            assert!(settings.theme_migrated && settings.glass_migrated);
+            assert_eq!(settings.theme, "midnight");
+            assert!(settings.theme_migrated && settings.glass_migrated && settings.midnight_migrated);
             settings.theme = "minimal".into();
             let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
             saved.migrate_theme();
@@ -1193,16 +1198,16 @@ mod theme_tests {
             assert_eq!(saved.theme, "slate");
             saved.theme = "invalid".into();
             saved.migrate_theme();
-            assert_eq!(saved.theme, "glass");
+            assert_eq!(saved.theme, "midnight");
         }
     }
     #[test]
-    fn the_former_default_becomes_glass_once_and_every_choice_and_colour_stays() {
+    fn the_former_default_becomes_midnight_once_and_every_choice_and_colour_stays() {
         let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
         let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"textColors":colours})).unwrap() };
         let mut settings = old("amethyst");
         assert!(settings.migrate_theme());
-        assert_eq!(settings.theme, "glass");
+        assert_eq!(settings.theme, "midnight");
         assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
         // Chosen again since: kept.
         settings.theme = "amethyst".into();
@@ -1210,13 +1215,15 @@ mod theme_tests {
         assert_eq!(settings.theme, "amethyst");
         let mut minimal = old("minimal");
         assert!(minimal.migrate_theme());
-        assert_eq!(minimal.theme, "minimal");
+        assert_eq!(minimal.theme, "midnight");
+        minimal.theme = "minimal".into();
         assert!(!minimal.migrate_theme());
+        assert_eq!(minimal.theme, "minimal");
     }
     #[test]
     fn theme_defaults_and_round_trips_without_losing_other_settings() {
         let mut settings: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(settings.theme, "glass");
+        assert_eq!(settings.theme, "midnight");
         settings.theme = "minimal".into();
         let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert_eq!(restored.theme, "minimal");

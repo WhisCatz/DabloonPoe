@@ -5,6 +5,7 @@ import "./fonts.css";
 import "./theme.css";
 import "./glass.css";
 import "./slate.css";
+import "./midnight.css";
 import AppTooltip from "./components/AppTooltip.vue";
 import MainView from "./views/MainView.vue";
 import OverlayView from "./views/OverlayView.vue";

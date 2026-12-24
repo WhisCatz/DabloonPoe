@@ -6,9 +6,10 @@ import { THEMES, type Theme } from "../theme";
 
 defineProps<{ theme: Theme }>();
 
-const names: Record<Theme, string> = { glass: "Stained glass", slate: "Slate and gold", amethyst: "Amethyst and gold", minimal: "Minimal" };
+const names: Record<Theme, string> = { midnight: "Midnight copper", glass: "Stained glass", slate: "Slate and gold", amethyst: "Amethyst and gold", minimal: "Minimal" };
 /** The drawings: always the theme's own colours, whichever theme is showing. */
 const looks: Record<Theme, { lead: string; head: string; panes: string[]; lit: string; text: string; accent: string; art: string[]; rule?: string }> = {
+  midnight: { lead: "#050914", head: "#060b18", panes: ["#0a1124", "#0a1124"], lit: "#1b2c57", text: "#c6d2e8", accent: "#efe7d6", art: [], rule: "#a66b44" },
   glass: { lead: "#050509", head: "#0b1026", panes: ["#172444", "#3a162b"], lit: "#2c56b8", text: "#c6d6ff", accent: "#ffc93f", art: ["#c23a2e", "#e8a12c", "#2f8f5b", "#2c56b8"] },
   slate: { lead: "#303336", head: "#141517", panes: ["#111314", "#111314"], lit: "#5a5d60", text: "#dcdddd", accent: "#e2d3a6", art: ["#c23a2e", "#e8a12c", "#2f8f5b", "#2c56b8"], rule: "#c2b487" },
   amethyst: { lead: "#08060c", head: "#100d14", panes: ["#20214a", "#38183a"], lit: "#474bb0", text: "#dccbff", accent: "#e6c679", art: ["#3a2a55", "#2a1f40", "#4a3570", "#35264f"] },

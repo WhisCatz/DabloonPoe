@@ -10,6 +10,7 @@ const read = (file: string): string => readFileSync(new URL(file, import.meta.ur
 const themeCss = read("./theme.css");
 const glassCss = read("./glass.css");
 const slateCss = read("./slate.css");
+const midnightCss = read("./midnight.css");
 const vues: string[] = ["./components/", "./views/"].flatMap((dir) => (readdirSync(new URL(dir, import.meta.url)) as string[]).filter((f) => f.endsWith(".vue")).map((f) => dir + f));
 const styleOf = (file: string) => [...read(file).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
 
@@ -21,7 +22,7 @@ function colours(theme?: string): Record<string, string> {
   const list = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
   return { ...list(block(":root")), ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
 }
-const THEMES = [undefined, "slate", "amethyst", "minimal"];
+const THEMES = [undefined, "midnight", "slate", "amethyst", "minimal"];
 const ROLES = ["defence", "implicit", "prefix", "suffix", "plain"];
 
 describe("theme persistence", () => {
@@ -29,7 +30,7 @@ describe("theme persistence", () => {
   it("switches repeatedly; Stained glass is the page without any attribute", () => {
     const dataset: Record<string, string> = {};
     root(dataset);
-    for (const theme of ["amethyst", "slate", "minimal", "slate", "amethyst"]) {
+    for (const theme of ["midnight", "amethyst", "slate", "minimal", "slate", "amethyst"]) {
       applyTheme(theme);
       expect(dataset).toEqual({ theme });
     }
@@ -37,7 +38,7 @@ describe("theme persistence", () => {
     expect(dataset).toEqual({});
     applyTheme("minimal");
     applyTheme("future");
-    expect(dataset).toEqual({});
+    expect(dataset).toEqual({ theme: "midnight" });
   });
   it("paints a new window with the last saved theme before the settings load", () => {
     const dataset: Record<string, string> = {};
@@ -45,7 +46,7 @@ describe("theme persistence", () => {
     root(dataset);
     vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) });
     applyStartupTheme(); // Nothing remembered yet: the main theme, like the settings default.
-    expect(dataset).toEqual({});
+    expect(dataset).toEqual({ theme: "midnight" });
     applyTheme("minimal"); // Settings loaded in one window…
     expect(stored.get(THEME_CACHE_KEY)).toBe("minimal");
     delete dataset.theme; // …a window opened later starts on Minimal.
@@ -53,20 +54,20 @@ describe("theme persistence", () => {
     expect(dataset.theme).toBe("minimal");
     stored.set(THEME_CACHE_KEY, "future");
     applyStartupTheme();
-    expect(dataset).toEqual({});
+    expect(dataset).toEqual({ theme: "midnight" });
   });
   it("still applies the theme when local storage is unavailable", () => {
     const dataset: Record<string, string> = {};
     root(dataset);
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } });
     applyStartupTheme();
-    expect(dataset).toEqual({});
+    expect(dataset).toEqual({ theme: "midnight" });
     applyTheme("minimal");
     expect(dataset.theme).toBe("minimal");
   });
-  it("defaults missing and unknown values to Stained glass, and keeps the others", () => {
-    for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("glass");
-    expect(NAMES).toEqual(["glass", "slate", "amethyst", "minimal"]);
+  it("defaults missing and unknown values to Midnight copper, and keeps the others", () => {
+    for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("midnight");
+    expect(NAMES).toEqual(["midnight", "glass", "slate", "amethyst", "minimal"]);
     for (const value of NAMES) expect(normalizeTheme(value)).toBe(value);
   });
   it("keeps the migration markers, notes and colours when the theme changes", () => {
@@ -82,7 +83,7 @@ describe("one shared style", () => {
     for (const file of vues) expect(styleOf(file).match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi), file).toBeNull();
   });
   it("only uses variables that exist", () => {
-    const known = new Set([...`${themeCss}${glassCss}${slateCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
+    const known = new Set([...`${themeCss}${glassCss}${slateCss}${midnightCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
     for (const file of vues) {
       const text = read(file);
       for (const m of text.matchAll(/["'\s{;]--([\w-]+)["']?:/g)) known.add(m[1]);
@@ -108,7 +109,7 @@ describe("one shared style", () => {
     expect(picker).not.toMatch(/<img|url\(/);
   });
   it("stays light: no blur, no endless animation, nothing loaded from the internet", () => {
-    const css = [themeCss, glassCss, slateCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
+    const css = [themeCss, glassCss, slateCss, midnightCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
     expect(css).not.toMatch(/blur\(|infinite|url\(["']?https?:/);
   });
 });
