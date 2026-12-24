@@ -1,0 +1,55 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "The overlay over the game, and the pinned ones.",
+  "windows": [
+    "overlay",
+    "overlay-*"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-outer-position",
+    "core:window:allow-set-position",
+    "core:window:allow-start-resize-dragging",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.pathofexile.com/*"
+        },
+        {
+          "url": "https://poe.ninja/*"
+        }
+      ]
+    },
+    "allow-report-crash",
+    "allow-log-message",
+    "allow-get-settings",
+    "allow-save-settings",
+    "allow-debug-status",
+    "allow-debug-line",
+    "allow-saved-list",
+    "allow-saved-get",
+    "allow-saved-put",
+    "allow-saved-rename",
+    "allow-saved-delete",
+    "allow-price-leagues",
+    "allow-price-overview",
+    "allow-hide-overlay",
+    "allow-trade-search",
+    "allow-trade-fetch",
+    "allow-trade-rate-limit",
+    "allow-show-overlay",
+    "allow-overlay-ready",
+    "allow-overlay-max-height",
+    "allow-fit-overlay-height",
+    "allow-overlay-keyboard",
+    "allow-set-overlay-pinned",
+    "allow-remember-overlay-position",
+    "allow-open-options",
+    "allow-open-help",
+    "allow-show-labels",
+    "allow-hide-labels"
+  ]
+}

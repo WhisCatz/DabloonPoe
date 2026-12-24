@@ -1,0 +1,34 @@
+Item Class: Body Armours
+Rarity: Unique
+Cospri's Will
+Assassin Garb
+--------
+Quality: +20% (augmented)
+Evasion Rating: 961 (augmented)
+Energy Shield: 293 (augmented)
+--------
+Requires: Level 73, 67 Dex, 67 Int
+--------
+Sockets: S S 
+--------
+Item Level: 80
+--------
++75 to maximum Life (rune)
++18% to Lightning Resistance (rune)
+--------
+Grants Skill: Level 17 Withering Presence
+--------
+{ Unique Modifier — Defences }
+181(150-200)% increased Evasion and Energy Shield
+{ Unique Modifier — Chaos, Resistance }
++24(23-29)% to Chaos Resistance
+{ Unique Modifier — Caster, Curse }
+Curses you inflict have infinite Duration — Unscalable Value
+{ Unique Modifier — Caster, Curse }
+Curses you inflict can affect Hexproof Enemies — Unscalable Value
+{ Unique Modifier }
+Withered you inflict has infinite Duration — Unscalable Value
+--------
+Curse their vile council,
+cast me aside as if I am some bastard child.
+If they only knew the power I possess.

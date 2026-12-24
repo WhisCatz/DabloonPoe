@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { createSearchCache, estimateBallpark, relaxPicks, type RateSnapshot } from "./ballpark";
+import type { Listing } from "./trade-listing";
+import type { Picks, TradeRows } from "./trade";
+
+const listing = (amount: number, currency: string): Listing => ({
+  id: `${amount}-${currency}`,
+  amount,
+  currency,
+  seller: "Seller",
+  account: "Seller#1",
+  indexed: "2026-12-23T00:00:00Z",
+});
+
+const snapshot: RateSnapshot = {
+  values: { "Divine Orb": 1, "Chaos Orb": 0.05, "Exalted Orb": 0.01 },
+  units: { divine: 1, chaos: 0.05, exalted: 0.01 },
+};
+
+describe("estimateBallpark", () => {
+  it("returns high reliability, trimmed IQR, and median for tight mid-tier listings", () => {
+    const listings = [2, 5, 8, 8, 9, 10, 11, 12, 13, 14].map((n) => listing(n, "chaos"));
+    const est = estimateBallpark(listings, snapshot, 372)!;
+    expect(est.count).toBe(10);
+    expect(est.lowSample).toBe(false);
+    expect(est.range).toBe("8–11 Chaos");
+    expect(est.median).toBe("9.5 Chaos");
+    expect(est.reliability).toBe("high");
+  });
+
+  it("ignores extreme low and high outliers when 5+ listings exist", () => {
+    const listings = [
+      listing(1, "exalted"),
+      listing(4, "divine"),
+      listing(5, "divine"),
+      listing(6, "divine"),
+      listing(8, "divine"),
+      listing(300, "divine"),
+    ];
+    const est = estimateBallpark(listings, snapshot, 20)!;
+    expect(est.range).toBe("4.8–6.5 Divine");
+    expect(est.median).toBe("5.5 Divine");
+    expect(est.reliability).toBe("high");
+  });
+
+  it("rates low reliability when fewer than 4 listings or huge price spread", () => {
+    const few = estimateBallpark([listing(4, "divine"), listing(8, "divine")], snapshot, 2)!;
+    expect(few.lowSample).toBe(true);
+    expect(few.reliability).toBe("low");
+
+    const wide = estimateBallpark([4, 8, 75, 300].map((n) => listing(n, "divine")), snapshot, 4)!;
+    expect(wide.reliability).toBe("low");
+  });
+
+  it("falls back to most common currency when poe.ninja snapshot is missing", () => {
+    const est = estimateBallpark([listing(5, "exalted"), listing(7, "exalted"), listing(9, "exalted")], null)!;
+    expect(est.range).toBe("6–8 Exalted");
+    expect(est.median).toBe("7 Exalted");
+  });
+
+  it("returns null for empty or unpriced listings", () => {
+    expect(estimateBallpark([], snapshot)).toBeNull();
+  });
+});
+
+describe("relaxPicks", () => {
+  it("lowers ticked numeric min bounds by 5% by default and supports custom step %", () => {
+    const found = {
+      rows: [
+        { key: "dps", group: "weapon", label: "Total DPS", target: { kind: "equipment", id: "dps" }, value: 500 },
+        { key: "s", group: "socket", label: "Sockets", target: { kind: "equipment", id: "rune_sockets" }, value: 2 },
+        { key: "unticked", group: "suffix", label: "Life", target: { kind: "stat", id: "explicit.stat_1" }, value: 100 },
+      ],
+    } as unknown as TradeRows;
+    const picks: Picks = {
+      dps: { checked: true, min: 500, max: 600 },
+      s: { checked: true, min: 2 },
+      unticked: { checked: false, min: 100 },
+    };
+    expect(relaxPicks(found, picks).dps).toEqual({ checked: true, min: 475 });
+    expect(relaxPicks(found, picks, 15).dps).toEqual({ checked: true, min: 425 });
+    expect(relaxPicks(found, picks).s).toEqual({ checked: true, min: 2 });
+    expect(relaxPicks(found, picks).unticked).toEqual({ checked: false, min: 100 });
+  });
+});
+
+describe("createSearchCache", () => {
+  it("returns cached values within TTL and expires afterwards", () => {
+    const cache = createSearchCache<string>(1000, 2);
+    cache.set("a", "one", 100);
+    expect(cache.get("a", 500)).toBe("one");
+    expect(cache.get("a", 1200)).toBeUndefined();
+    cache.set("b", "two", 1300);
+    cache.set("c", "three", 1400);
+    cache.set("d", "four", 1500);
+    expect(cache.get("b", 1500)).toBeUndefined();
+    expect(cache.get("d", 1500)).toBe("four");
+  });
+});

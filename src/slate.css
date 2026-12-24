@@ -1,0 +1,143 @@
+/*
+ * The "slate" theme: Stained Glass's windows cut in one dark slab, with thin gold lines between their large parts.
+ * Everything is inside :root[data-theme="slate"], so no other theme sees any of it, and the picture of the
+ * stone is only read when this theme shows. It only draws: no text, place or size changes (theme.test.ts).
+ * The light always comes from above: what is cut in is dark at its top, what stands out is lit there.
+ * Stone: rock_face_04 by Poly Haven, CC0 (public/slate-stone-LICENSE.txt).
+ */
+:root[data-theme="slate"] {
+  /* One slab as large as the window, never repeated in sight; at least the size its photograph is made for. */
+  --slab-size: max(1640px, 100vw, 100vh);
+  --slab: url("./assets/slate/slab.webp");
+  /* As see-through as the user wants the background (--glass). */
+  --slab-glass: -webkit-cross-fade(linear-gradient(#0000, #0000), var(--slab), var(--glass));
+  --rule: #c2b487;
+  --rule-lit: #f3e7be;
+  /* Cut in, calmer and darker: where texts are. Cut deeper, inside a part already cut. */
+  --deep: #0709099e;
+  --deeper: #00000052;
+  --carved: inset 0 3px 5px -1px #000d, inset 0 0 0 1px #0009, inset 3px 0 4px -3px #000b, inset -3px 0 4px -3px #0008, 0 1px 0 #ffffff26;
+  --shallow: inset 0 3px 4px -2px #000c, inset 0 -1px 0 #ffffff1a;
+  /* Standing out: a cut stone, a polished plate. */
+  --cut: inset 0 1px 0 #ffffff70, inset 0 2px 1px -1px #ffffff40, inset 1px 0 0 #ffffff24, inset -1px 0 0 #0006, inset 0 -2px 1px #000a, 0 0 0 1px #050606, 0 2px 3px #000c;
+  --stone: linear-gradient(#ffffff2b, #ffffff08 55%, #0000002e), linear-gradient(#43464a4d, #43464a4d), var(--slab) 0 0 / 1640px;
+  --stone-hover: linear-gradient(#ffffff40, #ffffff1a 55%, #0000001f), linear-gradient(#5b5f6480, #5b5f6480), var(--slab) 0 0 / 1640px;
+  --plate: linear-gradient(#ffffff24, #ffffff0a 45%, #0000001f), linear-gradient(#46494da8, #46494da8), var(--slab) 30% 62% / 1640px;
+  --slab-edges:
+    url("./assets/slate/rim-top.svg") 0 0 / 300px 14px repeat-x, url("./assets/slate/rim-bottom.svg") 0 100% / 300px 14px repeat-x,
+    url("./assets/slate/rim-left.svg") 0 0 / 14px 300px repeat-y, url("./assets/slate/rim-right.svg") 100% 0 / 14px 300px repeat-y,
+    linear-gradient(#0008, #0000 14px), linear-gradient(0deg, #0009, #0000 14px), linear-gradient(90deg, #0008, #0000 14px), linear-gradient(270deg, #0009, #0000 14px);
+
+  /* The panes of the shared style become cuts in the slab. */
+  --pane-solid: var(--deep);
+  --pane: var(--deep);
+  --page: #07090980;
+  --defence: var(--deep); --implicit: var(--deep); --prefix: var(--deep); --suffix: var(--deep); --plain: var(--deep);
+  --info-pane: var(--deep);
+
+  /* ---- The slab: the overlay, the main window, a window over it. ---- */
+  :is(.panel, .window, .dialog) {
+    background: var(--slab-edges), linear-gradient(#ffffff14, #0000 160px), var(--slab-glass) 0 0 / var(--slab-size);
+    background-origin: border-box; background-clip: border-box;
+    -webkit-mask:
+      linear-gradient(#000, #000) center / calc(100% - 20px) calc(100% - 20px) no-repeat,
+      url("./assets/slate/mask-top.svg") 0 0 / 300px 14px repeat-x, url("./assets/slate/mask-bottom.svg") 0 100% / 300px 14px repeat-x,
+      url("./assets/slate/mask-left.svg") 0 0 / 14px 300px repeat-y, url("./assets/slate/mask-right.svg") 100% 0 / 14px 300px repeat-y;
+    outline: 1px solid var(--frame, var(--rule)); outline-offset: -4px;
+  }
+  /* The same outer size: what the border takes, the padding gives back. What scrolls stops at the gold line. */
+  .panel { border: 4px solid transparent; padding: calc(0.4em - 3px); }
+  .panel[style*="--frame"] { outline-width: 2px; }
+  .dialog { border-color: transparent; }
+  .container { background: var(--page); box-shadow: var(--carved); }
+  .window-notice { background: var(--deep); box-shadow: var(--carved); }
+  /* Not the overlay: never see-through. */
+  .dialog { --slab-glass: var(--slab); }
+  .dialog { --bad: #ffbbb2; }
+  .dialog > article ~ .buttons { background: #111314; border-top: 1px solid var(--rule); }
+
+  /* ---- What stays in place while the rest scrolls under it: the slab again, exactly over itself. ---- */
+  .panel :is(.item-head, .donate) { isolation: isolate; box-shadow: none; }
+  .panel :is(.item-head, .donate)::before { content: ""; position: absolute; z-index: -2; inset: calc(3px - 0.4em) calc(3px - 0.4em) 0; background: var(--head-shade, none), linear-gradient(#ffffff14, #0000 160px) fixed, var(--slab) 0 0 / var(--slab-size) fixed; }
+  .panel .donate::before { --head-shade: linear-gradient(#0000, #0000); inset: -0.12em calc(3px - 0.4em) calc(3px - 0.4em); }
+  .container .search-bar { background: linear-gradient(var(--page), var(--page)), linear-gradient(#ffffff14, #0000 160px) fixed, var(--slab) 0 0 / var(--slab-size) fixed; }
+
+  /* ---- Headers: the name on calm stone, the coloured glass in its carved opening, behind the buttons. ---- */
+  :is(.item-head, .titlebar) { position: relative; isolation: isolate; --head-shade: linear-gradient(90deg, color-mix(in srgb, var(--head-tint, #070909) 46%, #070909cc) 0 40%, #0000 85%); background: var(--head-shade); text-shadow: 0 1px 2px #000; }
+  .panel .item-head { position: sticky; background: none; }
+  :is(.item-head, .titlebar)::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none; inset: 4px 4px 4px auto; width: calc(var(--actions-room, 13.5em) - 8px); border-radius: 60px 9px 6px 6px;
+    background: linear-gradient(#0000001a, #0000001a), var(--head-art) 100% 50% / cover no-repeat;
+    box-shadow: inset 0 5px 7px -1px #000, inset 4px 0 6px -2px #000c, inset 0 0 0 1.5px #000, 0 0 0 1px #080909, 0 0 0 2px var(--rule), 0 0 0 3px #080909, 0 4px 0 #ffffff26;
+  }
+  .container .item-head { padding-right: 14.5em; }
+  .titlebar::after { width: calc(var(--u) * 15); border-radius: 40px 9px 6px 6px; }
+  :is(h1, h2, h3, h4, .total) { text-shadow: 0 -1px 1px #000e, 0 1px 0 #ffffff26; }
+
+  /* ---- Cut in the slab. What is inside a cut is only a shade darker: not a rim around everything. ---- */
+  :is(.side, .main, .right, .filters, .option, .dialog, .trading .section, .trading .group, .plan .body, .saved .body, .donate-bar) {
+    --pane: var(--deeper); --pane-solid: var(--deeper); --raised: var(--deeper); --info-pane: var(--deeper);
+    --defence: var(--deeper); --implicit: var(--deeper); --prefix: var(--deeper); --suffix: var(--deeper); --plain: var(--deeper);
+  }
+  :is(.side, .main, .right, .filters) { background: var(--deep); }
+  .trade .filters { --field: #0c0d0e; }
+  :is(.pane, .glass-row, .side, .main, .right, .filters, .error, .donate button, .donate-bar, .option, .listed, .content, .more, .passive, .league, .window-notice, .crafting .now) { box-shadow: var(--carved); }
+  :is(.side, .main, .right, .filters, .option, .dialog) :is(.pane, .glass-row, .passive, .more, .content) { box-shadow: var(--shallow); }
+  .panel .donate button { background: var(--deep); }
+  :is(.listings, .offers, .wealth table) td, .map-check .lines button { box-shadow: var(--shallow); }
+
+  /* ---- Section names: a tab of the slab itself, letters cut in, carried on by a gold line. ---- */
+  .tab-label { position: relative; background: linear-gradient(#ffffff30, #ffffff08), linear-gradient(#1f2123a6, #1f2123a6), var(--slab) 20% 30% / 1640px; box-shadow: inset 0 1px 0 #ffffff66, inset 1px 0 0 #ffffff26, inset -1px 0 0 #0006, 0 0 0 1px #050606; text-shadow: 0 -1px 1px #000, 0 1px 0 #ffffff2e; }
+  .tab-label::after { content: ""; position: absolute; left: calc(100% + 7px); top: 50%; width: 200vw; pointer-events: none; border-top: 1px solid var(--rule); }
+  :has(> .tab-label) { overflow-x: clip; }
+
+  /* ---- Gold lines: around the large parts only. Real borders, so they stay on whole pixels at any scale. ---- */
+  :is(.listed, .payment, .trade .filters, .side, .main, .trading .filters, .right, .market .quote, .compare, .map-check .summary, .option) { position: relative; }
+  :is(.listed, .payment, .trade .filters, .side, .main, .trading .filters, .right, .market .quote, .compare, .map-check .summary, .option:not(.collapsed))::before { content: ""; position: absolute; inset: 0; pointer-events: none; border: 1px solid var(--rule); border-radius: inherit; }
+  /* A part inside such a part: no second frame. */
+  :is(.main, .filters) .side { background: none; box-shadow: none; }
+  :is(.main, .filters) .side::before { content: none; }
+  .prices { position: relative; }
+  .prices::before { content: ""; position: absolute; left: 0; right: 0; top: 0; pointer-events: none; border-top: 1px solid var(--rule); }
+
+  /* Our own small gilt corners, on the two largest recesses. */
+  :is(.listed, .payment)::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; border: 11px solid transparent; opacity: 0.85;
+    border-image: url("./assets/slate/corners.svg") 20 / 11px;
+  }
+
+  /* ---- Ticked or chosen: a polished plate with the strongest gold line. ---- */
+  :is(.glass-row.lit, .stat-row.on, .currency.active, .omen.active, .chip:not(.off), .picked .passive, .tab.on, .entry.current, .pick.on, .mod.ruled, .mod-pick.changed:not(.marked)) { background: var(--plate); box-shadow: inset 0 0 0 1.5px var(--rule-lit), inset 0 0 0 3px #0a0b0c99, 0 2px 3px #000b; }
+  :is(.glass-row.lit, .stat-row.on, .entry.current, .theme.chosen, .omen.active) { --muted: #d6d8d9; }
+  .option-head { background: linear-gradient(#ffffff1f, #ffffff05), #26282b99; border-bottom-color: #050606; }
+
+  /* ---- Standing out: cut stones. ---- */
+  button:not(.link, .fold, .toggle, .saved-toggle, .more, .on, .active, .primary, .apply, .refresh, .accent, .danger, .armed, .stop, .icon, .tier, .release, .flag, .sort, .remove, .support, .method, .choice, .omen, .family, .mod-pick, .passive, .currency, .name-choice, .found-stat, .stat, .pick, .chip, .game-term, .item-value, .unset, :disabled, .titlebar *, .menu *, .arrows *, .mark *, .marks *, .lines *, .donate *, .off) { background: var(--stone); box-shadow: var(--cut); text-shadow: 0 1px 2px #000; }
+  button:not(.link, .tier, .key.recording):is(.on, .active):not(.currency, .omen, .pick, .marks *, .mark *, .titlebar *) { background: linear-gradient(#f2f2ef, #c6c7c5); color: var(--sel-ink); box-shadow: inset 0 1px 0 #fff, inset 0 -2px 1px #0005, 0 0 0 1px #050606, 0 2px 3px #000c; text-shadow: none; }
+  button:is(.primary, .apply, .refresh, .accent):not(:disabled) { background: linear-gradient(#f7f0d9, #e2d3a6 55%, #cdbb8a); box-shadow: inset 0 1px 0 #fffbe9, inset 0 -2px 1px #6b5c2f88, 0 0 0 1px #050606, 0 0 0 2px #cbbd8f66, 0 2px 4px 1px #000c; }
+  .icon:not(.active, .close:hover) { background: linear-gradient(#ffffff2b, #ffffff05 60%), var(--disc); box-shadow: inset 0 1px 0 #ffffff70, inset 0 -2px 1px #000a, 0 0 0 1px #050606, 0 2px 4px #000d; }
+  .titlebar .buttons svg { box-shadow: inset 0 1px 0 #ffffff70, inset 0 -2px 1px #000a, 0 0 0 1px #050606, 0 2px 4px #000d; }
+  .titlebar .buttons .on svg { background: linear-gradient(#f2f2ef, #c6c7c5); color: var(--sel-ink); }
+  .theme.chosen { background: var(--plate); box-shadow: inset 0 0 0 3px #0a0b0c99, 0 2px 3px #000b; border-color: var(--rule-lit); }
+
+  /* ---- Fields and ticks: cut in. ---- */
+  :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])) { border-color: #55585c; box-shadow: inset 0 2px 3px #000, 0 1px 0 #ffffff26; }
+  input:is([type="checkbox"], [type="radio"]):not(:checked) { box-shadow: inset 0 2px 2px #000, 0 1px 0 #ffffff26; }
+
+  /* A listing's score: its colour on the number, not around it. */
+  .listings td.score, .listings tr.dim > td.score { background: #0d0e0fe6; color: var(--verdict, var(--muted)); box-shadow: inset 0 2px 4px #000, inset 0 0 0 1px #000, 0 1px 0 #ffffff26; }
+
+  /* ---- What a colour says keeps its colour, and its sign. ---- */
+  :is(.note-bad, .note-warn, .note-good, .banner) { box-shadow: inset 0 1px 0 #ffffff2e, inset 0 0 0 1px #0008, 0 1px 3px #000a; }
+  :is(.item-value, button.unset) { background: #0f1112; }
+  /* On the bare slab, a colour the user chose needs it calmer. */
+  .possible-title { background: var(--deep); }
+  .banner.danger { background: var(--warn-pane); } .banner.safe { background: var(--good-pane); }
+  .banner.brick { box-shadow: inset 0 0 0 2px var(--bad-line); }
+  .lines button.danger, .mod.danger { background: #3b2f12b3; color: var(--warn); } .lines button.wanted, .mod.wanted { background: #1b3a26b3; color: var(--good); }
+  .wealth .summary > div { background: var(--plate); box-shadow: var(--cut); }
+
+  /* ---- Over everything else: small solid windows. ---- */
+  :is(.app-tooltip, .menu, .flags) { background: linear-gradient(#0a0b0cb3, #0a0b0cb3), var(--slab) 0 0 / 1640px; border-color: var(--rule); box-shadow: 0 0 0 2px #0a0b0c, 0 6px 16px #000b; }
+  .tag { background: linear-gradient(#0a0b0cb3, #0a0b0cb3), var(--slab) 0 0 / 1640px; border-color: var(--rule); }
+}

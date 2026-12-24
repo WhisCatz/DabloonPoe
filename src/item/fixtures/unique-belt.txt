@@ -1,0 +1,30 @@
+Item Class: Belts
+Rarity: Unique
+Zerphi's Genesis
+Heavy Belt
+--------
+Requires: Level 56
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+30(20-30)% increased Stun Threshold
+{ Implicit Modifier — Charm }
+Has 1(1-2) Charm Slot
+--------
+{ Unique Modifier — Charm }
+39(25-50)% increased Corrupted Charms effect duration
+{ Unique Modifier — Charm }
+50% of Charges consumed by used Charms are granted to your Life Flasks
+{ Unique Modifier — Charm }
+50% of Charges consumed by used Life Flasks are granted to your Charms
+{ Unique Modifier — Attribute }
++13(10-30) to Strength
+{ Unique Modifier }
+Skills from Corrupted Gems have 23(15-25)% increased Cost Efficiency during any Flask Effect
+{ Unique Modifier — Physical, Ailment }
+Corrupted Blood cannot be inflicted on you — Unscalable Value
+--------
+A horrific contagion spawned pustules across Zerphi's victims,
+yet left him unscathed. Witnessing such stolen vitality,
+ Atziri awoke to her own lust for immortality.

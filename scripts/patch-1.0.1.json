@@ -1,0 +1,1373 @@
+{
+ "version": "1.0.1",
+ "sources": [
+  "https://pathofexile2.com/community/post/24252",
+  "https://poe2db.tw/us/Rings",
+  "https://poe2db.tw/us/Amulets",
+  "https://poe2db.tw/us/Sceptres",
+  "https://poe2db.tw/us/Bucklers",
+  "https://poe2db.tw/us/Foci",
+  "https://poe2db.tw/us/Prosperos_Coin",
+  "https://poe2db.tw/us/Essence",
+  "https://poe2db.tw/us/Verisium",
+  "https://poe2db.tw/us/Exceptional_Verisium",
+  "https://www.pathofexile.com/api/trade2/data/items"
+ ],
+ "texts": {
+  "FireDamagePercent1": [
+   "(8-12)% increased Fire Damage",
+   "(12-14)% increased Fire Damage"
+  ],
+  "FireDamagePercent2": [
+   "(13-17)% increased Fire Damage",
+   "(15-18)% increased Fire Damage"
+  ],
+  "FireDamagePercent3": [
+   "(18-22)% increased Fire Damage",
+   "(19-23)% increased Fire Damage"
+  ],
+  "FireDamagePercent4": [
+   "(23-28)% increased Fire Damage",
+   "(24-28)% increased Fire Damage"
+  ],
+  "ColdDamagePercent1": [
+   "(8-12)% increased Cold Damage",
+   "(12-14)% increased Cold Damage"
+  ],
+  "ColdDamagePercent2": [
+   "(13-17)% increased Cold Damage",
+   "(15-18)% increased Cold Damage"
+  ],
+  "ColdDamagePercent3": [
+   "(18-22)% increased Cold Damage",
+   "(19-23)% increased Cold Damage"
+  ],
+  "ColdDamagePercent4": [
+   "(23-28)% increased Cold Damage",
+   "(24-28)% increased Cold Damage"
+  ],
+  "LightningDamagePercent1": [
+   "(8-12)% increased Lightning Damage",
+   "(12-14)% increased Lightning Damage"
+  ],
+  "LightningDamagePercent2": [
+   "(13-17)% increased Lightning Damage",
+   "(15-18)% increased Lightning Damage"
+  ],
+  "LightningDamagePercent3": [
+   "(18-22)% increased Lightning Damage",
+   "(19-23)% increased Lightning Damage"
+  ],
+  "LightningDamagePercent4": [
+   "(23-28)% increased Lightning Damage",
+   "(24-28)% increased Lightning Damage"
+  ],
+  "ChaosDamagePercent1": [
+   "(8-12)% increased Chaos Damage",
+   "(12-14)% increased Chaos Damage"
+  ],
+  "ChaosDamagePercent2": [
+   "(13-17)% increased Chaos Damage",
+   "(15-18)% increased Chaos Damage"
+  ],
+  "ChaosDamagePercent3": [
+   "(18-22)% increased Chaos Damage",
+   "(19-23)% increased Chaos Damage"
+  ],
+  "ChaosDamagePercent4": [
+   "(23-28)% increased Chaos Damage",
+   "(24-28)% increased Chaos Damage"
+  ],
+  "SpellDamage1": [
+   "(9-14)% increased Spell Damage",
+   "(14-18)% increased Spell Damage"
+  ],
+  "SpellDamage2": [
+   "(15-20)% increased Spell Damage",
+   "(19-23)% increased Spell Damage"
+  ],
+  "SpellDamage3": [
+   "(21-26)% increased Spell Damage",
+   "(24-28)% increased Spell Damage"
+  ],
+  "SpellDamage4": [
+   "(27-32)% increased Spell Damage",
+   "(29-34)% increased Spell Damage"
+  ],
+  "SpellDamage5": [
+   "(33-38)% increased Spell Damage",
+   "(35-41)% increased Spell Damage"
+  ],
+  "SpellDamage6": [
+   "(39-45)% increased Spell Damage",
+   "(42-48)% increased Spell Damage"
+  ],
+  "AssassinCoinBackStabs1": [
+   "Hits have (35-50)% chance to ignore Enemy Monster Physical Damage Reduction",
+   "Hits have (40-50)% chance to ignore Enemy Monster Physical Damage Reduction"
+  ],
+  "AssassinCoinLurkInTheShadows1": [
+   "+(4-5) to Maximum Darkness",
+   "+(5-7) to Maximum Darkness"
+  ],
+  "AssassinCoinPointBlank1": [
+   "Projectiles deal 0% more Hit damage to targets in the first 3.5 metres of their movement, scaling up with distance travelled to reach (7-10)% after 7 metres",
+   "Projectiles deal 0% more Hit damage to targets in the first 3.5 metres of their movement, scaling up with distance travelled to reach (9-10)% after 7 metres"
+  ],
+  "AssassinCoinWeaponMasteryPinpoint1": [
+   "(15-20)% more Ignite duration",
+   "(18-20)% more Ignite duration"
+  ],
+  "AssassinCoinWeaponMasteryBombardment1": [
+   "Repeatable Attacks have (10-15)% chance to Repeat an additional time",
+   "Repeatable Attacks have (15-20)% chance to Repeat an additional time"
+  ],
+  "AssassinCoinWeaponMasteryBombardment2": [
+   "Projectiles have (30-50)% additional chance to Chain",
+   "Projectiles have (40-50)% additional chance to Chain"
+  ],
+  "AssassinCoinWeaponMasteryMalice2": [
+   "Ambushing Hits inflict Corrupted Blood equal to (15-25)% of Damage",
+   "Ambushing Hits inflict Corrupted Blood equal to (20-30)% of Damage"
+  ],
+  "AssassinCoinWeaponMasteryConsideration1": [
+   "+(8-10)% to Block chance",
+   "+(13-15)% to Block chance"
+  ],
+  "AssassinCoinWeaponMasteryConsideration2": [
+   "8% increased Spirit",
+   "(8-12)% increased Spirit"
+  ],
+  "AssassinCoinFarShot1": [
+   "Projectiles deal (7-10)% more Hit damage to targets in the first 3.5 metres of their movement, scaling down with distance travelled to reach 0% after 7 metres",
+   "Projectiles deal (9-10)% more Hit damage to targets in the first 3.5 metres of their movement, scaling down with distance travelled to reach 0% after 7 metres"
+  ],
+  "AssassinCoinEndlessMunitions1": [
+   "+(40-50)% Surpassing chance to fire an additional Projectile",
+   "+50% Surpassing chance to fire an additional Projectile"
+  ],
+  "AssassinCoinCalledShots1": [
+   "(25-30)% increased Effect of your Mark Skills",
+   "(35-40)% increased Effect of your Mark Skills"
+  ],
+  "AssassinCoinThrillingChase1": [
+   "Benefits from consuming Frenzy Charges for your Skills have (15-20)% chance to be doubled",
+   "Benefits from consuming Frenzy Charges for your Skills have (20-25)% chance to be doubled"
+  ],
+  "AssassinCoinSustainablePractices1": [
+   "(15-20)% of Evasion Rating also grants Elemental Damage reduction",
+   "(25-30)% of Evasion Rating also grants Elemental Damage reduction"
+  ],
+  "AssassinCoinRelentlessPursuit1": [
+   "(40-25)% reduced Slowing Potency of Debuffs on You",
+   "(50-35)% reduced Slowing Potency of Debuffs on You"
+  ],
+  "AssassinCoinRunningAssault1": [
+   "(15-10)% reduced Movement Speed Penalty from using Skills while moving",
+   "(20-15)% reduced Movement Speed Penalty from using Skills while moving"
+  ],
+  "AssassinCoinAlteredFleshPhysToFire1": [
+   "(6-10)% of Physical Damage from Hits taken as Fire Damage",
+   "(8-10)% of Physical Damage from Hits taken as Fire Damage"
+  ],
+  "AssassinCoinSundertheFlesh1": [
+   "+(1.5-3)% to Spell Critical Hit Chance\nMaximum base Critical Hit Chance for Spells is 15%",
+   "+(2.5-3.5)% to Spell Critical Hit Chance\nMaximum base Critical Hit Chance for Spells is 15%"
+  ],
+  "AssassinCoinVitalitySiphon1": [
+   "(5-7.5)% of Spell Damage Leeched as Life",
+   "(7-8)% of Spell Damage Leeched as Life"
+  ],
+  "AssassinCoinSanguimancy1": [
+   "(30-50)% of Skill Mana Costs Converted to Life Costs",
+   "50% of Skill Mana Costs Converted to Life Costs"
+  ],
+  "AssassinCoinWhispersoftheFlesh1": [
+   "Targets Cursed by you have (100-50)% reduced Life Regeneration Rate",
+   "Targets Cursed by you have 100% reduced Life Regeneration Rate"
+  ],
+  "AssassinCoinGraspingWounds1": [
+   "(6-10)% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead",
+   "(10-12)% of Life Loss from Hits is prevented, then that much Life is lost over 4 seconds instead"
+  ],
+  "AssassinCoinCrimsonPower1": [
+   "Gain additional maximum Life equal to (15-30)% of the Item Energy Shield on Equipped Body Armour",
+   "Gain additional maximum Life equal to (30-40)% of the Item Energy Shield on Equipped Body Armour"
+  ],
+  "AssassinCoinSanguineTides1": [
+   "50% increased amount of Life Leeched\nLeech Life 30% slower",
+   "(50-66)% increased amount of Life Leeched\nLeech Life 30% slower"
+  ],
+  "AssassinCoinRupturetheSoul1": [
+   "Cursed Enemies killed by you, or by Allies in your Presence, have a 6% chance to explode, dealing a quarter of their maximum Life as Chaos damage",
+   "Cursed Enemies killed by you, or by Allies in your Presence, have a 10% chance to explode, dealing a quarter of their maximum Life as Chaos damage"
+  ],
+  "AssassinCoinPriceofPower1": [
+   "Spells which do not already consume Power Charges consume a Power Charge if able to deal (10-15)% more Damage",
+   "Spells which do not already consume Power Charges consume a Power Charge if able to deal (15-20)% more Damage"
+  ],
+  "AssassinCoinSoullessFormManaRecoveryBasedOnLife1": [
+   "Regenerate Mana equal to 0.3% of maximum Life per second",
+   "Regenerate Mana equal to 0.5% of maximum Life per second"
+  ],
+  "AssassinCoinHarmonyWithin1": [
+   "(15-30)% of Damage is taken from Mana before Life",
+   "(30-40)% of Damage is taken from Mana before Life"
+  ],
+  "AssassinCoinUnnammedHeartwoodTotemCostEfficiency1": [
+   "(50-100)% increased Mana Cost Efficiency of Skills used by Totems",
+   "(80-100)% increased Mana Cost Efficiency of Skills used by Totems"
+  ],
+  "AssassinCoinSacredFlow1": [
+   "+(12-18) to Spirit for each of your empty Charm slots",
+   "+(15-20) to Spirit for each of your empty Charm slots"
+  ],
+  "AssassinCoinFuriousWellspring1": [
+   "+(6-10) to Maximum Rage",
+   "+(8-10) to Maximum Rage"
+  ],
+  "AssassinCoinTurningoftheSeasonsDamageAsRandomElement1": [
+   "Gain (10-15)% of Physical Damage as Extra Damage of a random Element",
+   "Gain (15-18)% of Physical Damage as Extra Damage of a random Element"
+  ],
+  "AssassinCoinTurningoftheSeasonsExposure1": [
+   "Gain 10% of Physical Damage as Extra Damage of a random Element\n(10-20)% increased Exposure Effect",
+   "Gain 10% of Physical Damage as Extra Damage of a random Element\n(15-25)% increased Exposure Effect"
+  ],
+  "AssassinCoinForceofWill1": [
+   "(8-10)% increased Effect of Arcane Surge on you per ten percent missing Mana",
+   "(12-15)% increased Effect of Arcane Surge on you per ten percent missing Mana"
+  ],
+  "AssassinCoinRefractedInfusion1": [
+   "(30-50)% chance when collecting an Elemental Infusion to gain another different Elemental Infusion",
+   "50% chance when collecting an Elemental Infusion to gain another different Elemental Infusion"
+  ],
+  "AssassinCoinStrikeTwice1": [
+   "(30-40)% increased Magnitude of Shock you inflict",
+   "(40-50)% increased Magnitude of Shock you inflict"
+  ],
+  "AssassinCoinHeavySnows1": [
+   "(30-40)% increased Magnitude of Chill you inflict",
+   "(40-50)% increased Magnitude of Chill you inflict"
+  ],
+  "AssassinCoinKelarisMalediction1": [
+   "(30-50)% increased Blind Effect",
+   "(50-60)% increased Blind Effect"
+  ],
+  "AssassinCoinKelarisJudgement1": [
+   "Minions cause (50-100)% increased Stun Buildup",
+   "Minions cause (80-100)% increased Stun Buildup"
+  ],
+  "AssassinCoinTheFourthTeachingRechargeRate1": [
+   "(14-20)% more Energy Shield Recharge Rate while on Low Energy Shield",
+   "(18-20)% more Energy Shield Recharge Rate while on Low Energy Shield"
+  ],
+  "AssassinCoinSacredRituals1": [
+   "(15-20)% of your current Energy Shield is added to your Armour for\ndetermining your Physical Damage Reduction from Armour",
+   "(20-25)% of your current Energy Shield is added to your Armour for\ndetermining your Physical Damage Reduction from Armour"
+  ],
+  "AssassinCoinVarashtasIntuition1": [
+   "(30-50)% of Elemental Damage is taken from Mana before Life",
+   "50% of Elemental Damage is taken from Mana before Life"
+  ],
+  "AssassinCoinPenetrate1": [
+   "Attacks using your Weapons have Added Physical Damage equal\nto (8-11)% of the Accuracy Rating on the Weapon",
+   "Attacks using your Weapons have Added Physical Damage equal\nto (10-12)% of the Accuracy Rating on the Weapon"
+  ],
+  "AssassinCoinThreadsOfChaos1": [
+   "(10-15)% increased Damage for each type of Elemental Ailment on Enemy",
+   "(15-20)% increased Damage for each type of Elemental Ailment on Enemy"
+  ],
+  "AssassinCoinIntoTheBreach1": [
+   "(15-25)% chance for Remnants you pick up to count as picking up an additional Remnant",
+   "(20-30)% chance for Remnants you pick up to count as picking up an additional Remnant"
+  ],
+  "AssassinCoinChayulasGift1": [
+   "(5-10)% of Physical Damage taken as Chaos Damage",
+   "(8-10)% of Physical Damage taken as Chaos Damage"
+  ],
+  "AssassinCoinChayulasGift2": [
+   "+(3-5)% to Maximum Chaos Resistance",
+   "+(4-5)% to Maximum Chaos Resistance"
+  ],
+  "AssassinCoinHeraldOfTheDreamer1": [
+   "Herald Skills deal (40-60)% increased Damage",
+   "Herald Skills deal (60-70)% increased Damage"
+  ],
+  "AssassinCoinKeeperOfTheFlame1": [
+   "Companions deal (40-60)% increased Damage",
+   "Companions deal (50-60)% increased Damage"
+  ],
+  "AssassinCoinGraspOfTheVoid1": [
+   "(40-60)% increased damage with Shades",
+   "(50-60)% increased damage with Shades"
+  ],
+  "AssassinCoinGraspOfTheVoid2": [
+   "(20-30)% increased Cooldown Recovery Rate",
+   "(25-30)% increased Cooldown Recovery Rate"
+  ],
+  "AssassinCoinWayOfTheStonefist1": [
+   "(40-60)% increased Damage with Unarmed Attacks",
+   "(60-70)% increased Damage with Unarmed Attacks"
+  ],
+  "AssassinCoinHollowForm1": [
+   "(15-25)% chance when you gain a Power Charge to gain an additional Power Charge",
+   "(20-25)% chance when you gain a Power Charge to gain an additional Power Charge"
+  ],
+  "AssassinCoinIAmTheThunder1": [
+   "Gain (5-10)% of Damage as Extra Lightning Damage",
+   "Gain (12-15)% of Damage as Extra Lightning Damage"
+  ],
+  "AssassinCoinIAmTheBlizzard1": [
+   "Gain (5-10)% of Damage as Extra Cold Damage",
+   "Gain (12-15)% of Damage as Extra Cold Damage"
+  ],
+  "AssassinCoinUnboundAvatar1": [
+   "(20-30)% increased Elemental Damage",
+   "(40-45)% increased Elemental Damage"
+  ],
+  "AssassinCoinLeadMeThroughGrace1": [
+   "(10-15)% increased Spirit",
+   "(12-15)% increased Spirit"
+  ],
+  "AssassinCoinProtectMeFromHarm1": [
+   "Gain (12-18)% of Evasion Rating as extra Armour",
+   "Gain (16-20)% of Evasion Rating as extra Armour"
+  ],
+  "AssassinCoinTheSoulSpringsEternal1": [
+   "Meta Skills have (20-30)% increased Reservation Efficiency",
+   "Meta Skills have (30-40)% increased Reservation Efficiency"
+  ],
+  "AssassinCoinElementalExpression1": [
+   "(7-10)% increased Strength",
+   "(10-12)% increased Strength"
+  ],
+  "AssassinCoinElementalExpression2": [
+   "(7-10)% increased Dexterity",
+   "(10-12)% increased Dexterity"
+  ],
+  "AssassinCoinElementalExpression3": [
+   "(7-10)% increased Intelligence",
+   "(10-12)% increased Intelligence"
+  ],
+  "AssassinCoinStoneSkin1": [
+   "(16-24)% more Armour from Equipped Body Armour",
+   "(20-24)% more Armour from Equipped Body Armour"
+  ],
+  "AssassinCoinMysteriousLineage1": [
+   "(4-6)% increased maximum Life",
+   "(10-12)% increased maximum Life"
+  ],
+  "AssassinCoinCrushingImpacts1": [
+   "(7-10)% more Damage against Heavy Stunned Enemies",
+   "(10-12)% more Damage against Heavy Stunned Enemies"
+  ],
+  "AssassinCoinMountainsplitter1": [
+   "Slam Skills you use yourself have (15-25)% increased Aftershock Area of Effect",
+   "Slam Skills you use yourself have (20-25)% increased Aftershock Area of Effect"
+  ],
+  "AssassinCoinEarthbreaker1": [
+   "(10-15)% Surpassing chance for Slam Skills you use yourself to cause an Aftershock",
+   "(15-18)% Surpassing chance for Slam Skills you use yourself to cause an Aftershock"
+  ],
+  "AssassinCoinAnvilsWeight1": [
+   "Break (30-40)% increased Armour",
+   "Break (50-60)% increased Armour"
+  ],
+  "AssassinCoinWoodenWall1": [
+   "(8-12)% of Damage from Hits is taken from your nearest Totem's Life before you",
+   "(10-14)% of Damage from Hits is taken from your nearest Totem's Life before you"
+  ],
+  "AssassinCoinWarcallersBellow1": [
+   "Warcries Explode Corpses dealing (5-8)% of their Life as Physical Damage",
+   "Warcries Explode Corpses dealing (10-12)% of their Life as Physical Damage"
+  ],
+  "AssassinCoinManifestWeapon1": [
+   "(30-50)% increased Damage while your Companion is in your Presence",
+   "(40-50)% increased Damage while your Companion is in your Presence"
+  ],
+  "AssassinCoinLucidDreaming1": [
+   "Remnants you create have (25-35)% increased effect",
+   "Remnants you create have (30-35)% increased effect"
+  ],
+  "AssassinCoinHulkingForm1": [
+   "(10-14)% increased effect of Small Passive Skills",
+   "Hulking Form"
+  ],
+  "ConquerorsSceptreAlliesGainRage1": [
+   "",
+   "Allies in your Presence Regenerate 3 Rage per second if you have gained Rage Recently"
+  ]
+ },
+ "tags": {
+  "PuppetMasterChance1": [
+   "scepter",
+   "sceptre"
+  ],
+  "PuppetMasterChance2": [
+   "scepter",
+   "sceptre"
+  ],
+  "ConquerorsSceptrePuppetMasterEffect1": [
+   "scepter",
+   "sceptre"
+  ],
+  "ConquerorsSceptreAlliesGainRage1": [
+   "scepter",
+   "sceptre"
+  ]
+ },
+ "mods": {
+  "Patch101BloodmarkTotems": {
+   "domain": "conquerors",
+   "generation_type": "suffix",
+   "name": "of Blood",
+   "required_level": 65,
+   "groups": [
+    "AdditionalTotems"
+   ],
+   "type": "AdditionalTotems",
+   "text": "+1 to maximum number of Summoned Totems",
+   "spawn_weights": [
+    {
+     "tag": "shield",
+     "weight": 1
+    },
+    {
+     "tag": "focus",
+     "weight": 1
+    },
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  },
+  "Patch101BloodmarkCooldown": {
+   "domain": "conquerors",
+   "generation_type": "suffix",
+   "name": "of Blood",
+   "required_level": 65,
+   "groups": [
+    "CooldownRecovery"
+   ],
+   "type": "CooldownRecovery",
+   "text": "(20-30)% increased Cooldown Recovery Rate",
+   "spawn_weights": [
+    {
+     "tag": "shield",
+     "weight": 1
+    },
+    {
+     "tag": "focus",
+     "weight": 1
+    },
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  },
+  "Patch101BloodmarkMaximumBlock": {
+   "domain": "conquerors",
+   "generation_type": "suffix",
+   "name": "of Blood",
+   "required_level": 65,
+   "groups": [
+    "MaximumBlockChance"
+   ],
+   "type": "MaximumBlockChance",
+   "text": "+(2-4)% to maximum Block chance",
+   "spawn_weights": [
+    {
+     "tag": "shield",
+     "weight": 1
+    },
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  },
+  "Patch101BloodmarkCriticalTaken": {
+   "domain": "conquerors",
+   "generation_type": "suffix",
+   "name": "of Blood",
+   "required_level": 65,
+   "groups": [
+    "EnemyCriticalMultiplier"
+   ],
+   "type": "EnemyCriticalMultiplier",
+   "text": "Hits against you have (75-100)% reduced Critical Damage Bonus",
+   "spawn_weights": [
+    {
+     "tag": "shield",
+     "weight": 1
+    },
+    {
+     "tag": "focus",
+     "weight": 1
+    },
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  },
+  "Patch101EssenceSanguar": {
+   "domain": "item",
+   "generation_type": "suffix",
+   "name": "",
+   "required_level": 50,
+   "groups": [
+    "Patch101EssenceSanguar"
+   ],
+   "type": "Patch101EssenceSanguar",
+   "text": "Empowered Spells inflict Corrupted Blood on Hit equal to (20-30)% of Damage Dealt",
+   "spawn_weights": [
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  },
+  "Patch101EssenceBloodbound": {
+   "domain": "item",
+   "generation_type": "suffix",
+   "name": "",
+   "required_level": 50,
+   "groups": [
+    "Patch101EssenceBloodbound"
+   ],
+   "type": "Patch101EssenceBloodbound",
+   "text": "Critical Hits with this weapon inflicts Corrupted Blood on Hit equal to (21-27)% of Damage Dealt",
+   "spawn_weights": [
+    {
+     "tag": "default",
+     "weight": 0
+    }
+   ]
+  }
+ },
+ "bases": {
+  "Patch101EnrichedCrimsonAmulet": {
+   "domain": "item",
+   "item_class": "Amulet",
+   "name": "Enriched Crimson Amulet",
+   "release_state": "released",
+   "tags": [
+    "amulet",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {}
+  },
+  "Patch101EnrichedBloodstoneAmulet": {
+   "domain": "item",
+   "item_class": "Amulet",
+   "name": "Enriched Bloodstone Amulet",
+   "release_state": "released",
+   "tags": [
+    "amulet",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {}
+  },
+  "Patch101BatIdol": {
+   "domain": "undefined",
+   "item_class": "SoulCore",
+   "name": "Bat Idol",
+   "release_state": "released",
+   "tags": [
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "description": "Place into an empty Augment Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.",
+    "directions": ""
+   }
+  },
+  "Patch101EssenceOfTheSanguar": {
+   "domain": "undefined",
+   "item_class": "StackableCurrency",
+   "name": "Essence of the Sanguar",
+   "release_state": "released",
+   "tags": [
+    "currency",
+    "default"
+   ],
+   "drop_level": 1,
+   "implicits": [],
+   "properties": {
+    "description": "Removes a random modifier and augments a Rare Caster Weapon with a new guaranteed modifier",
+    "directions": "Right click this item then left click a Rare item to apply it."
+   }
+  },
+  "Patch101BloodboundEssence": {
+   "domain": "undefined",
+   "item_class": "StackableCurrency",
+   "name": "Bloodbound Essence",
+   "release_state": "released",
+   "tags": [
+    "currency",
+    "default"
+   ],
+   "drop_level": 1,
+   "implicits": [],
+   "properties": {
+    "description": "Removes a random modifier and augments a Rare Martial Weapon with a new guaranteed modifier",
+    "directions": "Right click this item then left click a Rare item to apply it."
+   }
+  },
+  "Patch101RuneforgedShortsword": {
+   "domain": "item",
+   "item_class": "One Hand Sword",
+   "name": "Runeforged Shortsword",
+   "release_state": "released",
+   "tags": [
+    "ezomyte_basetype",
+    "runeforged",
+    "sword",
+    "one_hand_weapon",
+    "onehand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 48,
+   "implicits": [],
+   "properties": {
+    "attack_time": 645
+   }
+  },
+  "Patch101RuneforgedSanctuarySword": {
+   "domain": "item",
+   "item_class": "One Hand Sword",
+   "name": "Runeforged Sanctuary Sword",
+   "release_state": "released",
+   "tags": [
+    "ezomyte_basetype",
+    "runeforged",
+    "sword",
+    "one_hand_weapon",
+    "onehand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 50,
+   "implicits": [],
+   "properties": {
+    "physical_damage_min": 57,
+    "physical_damage_max": 95,
+    "critical_strike_chance": 500,
+    "attack_time": 690
+   }
+  },
+  "Patch101RuneforgedGlassShank": {
+   "domain": "item",
+   "item_class": "Dagger",
+   "name": "Runeforged Glass Shank",
+   "release_state": "released",
+   "tags": [
+    "ezomyte_basetype",
+    "runeforged",
+    "dagger",
+    "one_hand_weapon",
+    "onehand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 50,
+   "implicits": [],
+   "properties": {
+    "physical_damage_min": 30,
+    "physical_damage_max": 56,
+    "critical_strike_chance": 1500,
+    "attack_time": 541
+   }
+  },
+  "Patch101RuneforgedCroneKnife": {
+   "domain": "item",
+   "item_class": "Dagger",
+   "name": "Runeforged Crone Knife",
+   "release_state": "released",
+   "tags": [
+    "ezomyte_basetype",
+    "runeforged",
+    "dagger",
+    "one_hand_weapon",
+    "onehand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 48,
+   "implicits": [],
+   "properties": {
+    "physical_damage_min": 27,
+    "physical_damage_max": 55,
+    "critical_strike_chance": 1700,
+    "attack_time": 556
+   }
+  },
+  "Patch101RuneforgedBloodlettingDagger": {
+   "domain": "item",
+   "item_class": "Dagger",
+   "name": "Runeforged Bloodletting Dagger",
+   "release_state": "released",
+   "tags": [
+    "vaal_basetype",
+    "runeforged",
+    "dagger",
+    "one_hand_weapon",
+    "onehand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 50,
+   "implicits": [],
+   "properties": {
+    "physical_damage_min": 20,
+    "physical_damage_max": 53,
+    "critical_strike_chance": 1600,
+    "attack_time": 588
+   }
+  },
+  "Patch101RuneforgedPiercingCrossbow": {
+   "domain": "item",
+   "item_class": "Crossbow",
+   "name": "Runeforged Piercing Crossbow",
+   "release_state": "released",
+   "tags": [
+    "karui_basetype",
+    "runeforged",
+    "crossbow",
+    "ranged",
+    "two_hand_weapon",
+    "twohand",
+    "weapon",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "physical_damage_min": 27,
+    "physical_damage_max": 129,
+    "critical_strike_chance": 1200,
+    "attack_time": 645
+   }
+  },
+  "Patch101RunemasteredMajiPlatemail": {
+   "domain": "item",
+   "item_class": "Body Armour",
+   "name": "Runemastered Maji Platemail",
+   "release_state": "released",
+   "tags": [
+    "str_dex_armour",
+    "body_armour",
+    "runeforged",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 232,
+     "max": 232
+    },
+    "evasion": {
+     "min": 211,
+     "max": 211
+    }
+   }
+  },
+  "Patch101RunemasteredBoldSabatons": {
+   "domain": "item",
+   "item_class": "Boots",
+   "name": "Runemastered Bold Sabatons",
+   "release_state": "released",
+   "tags": [
+    "str_dex_armour",
+    "thebeast_basetype",
+    "runeforged",
+    "boots",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 121,
+     "max": 121
+    },
+    "evasion": {
+     "min": 110,
+     "max": 110
+    }
+   }
+  },
+  "Patch101RunemasteredFrayedShoes": {
+   "domain": "item",
+   "item_class": "Boots",
+   "name": "Runemastered Frayed Shoes",
+   "release_state": "released",
+   "tags": [
+    "dex_int_armour",
+    "ezomyte_basetype",
+    "runeforged",
+    "boots",
+    "armour",
+    "default"
+   ],
+   "drop_level": 48,
+   "implicits": [],
+   "properties": {
+    "evasion": {
+     "min": 46,
+     "max": 46
+    },
+    "energy_shield": {
+     "min": 15,
+     "max": 15
+    }
+   }
+  },
+  "Patch101RunemasteredDeifiedCrestShield": {
+   "domain": "item",
+   "item_class": "CrestShield",
+   "name": "Runemastered Deified Crest Shield",
+   "release_state": "released",
+   "tags": [
+    "str_int_armour",
+    "str_int_shield",
+    "thebeast_basetype",
+    "runeforged",
+    "crest",
+    "shield",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 56,
+     "max": 56
+    },
+    "energy_shield": {
+     "min": 16,
+     "max": 16
+    }
+   }
+  },
+  "Patch101RunemasteredReckonerJacket": {
+   "domain": "item",
+   "item_class": "Body Armour",
+   "name": "Runemastered Reckoner Jacket",
+   "release_state": "released",
+   "tags": [
+    "dex_int_armour",
+    "runeforged",
+    "body_armour",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "evasion": {
+     "min": 223,
+     "max": 223
+    },
+    "energy_shield": {
+     "min": 68,
+     "max": 68
+    }
+   }
+  },
+  "Patch101RunemasteredAsceticGarb": {
+   "domain": "item",
+   "item_class": "Body Armour",
+   "name": "Runemastered Ascetic Garb",
+   "release_state": "released",
+   "tags": [
+    "dex_int_armour",
+    "runeforged",
+    "body_armour",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "evasion": {
+     "min": 211,
+     "max": 211
+    },
+    "energy_shield": {
+     "min": 64,
+     "max": 64
+    }
+   }
+  },
+  "Patch101RunemasteredGoliathGreathelm": {
+   "domain": "item",
+   "item_class": "Helmet",
+   "name": "Runemastered Goliath Greathelm",
+   "release_state": "released",
+   "tags": [
+    "str_armour",
+    "runeforged",
+    "helmet",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 260,
+     "max": 260
+    }
+   }
+  },
+  "Patch101RunemasteredLavishCrown": {
+   "domain": "item",
+   "item_class": "Helmet",
+   "name": "Runemastered Lavish Crown",
+   "release_state": "released",
+   "tags": [
+    "str_int_armour",
+    "runeforged",
+    "helmet",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 54,
+     "max": 54
+    },
+    "energy_shield": {
+     "min": 15,
+     "max": 15
+    }
+   }
+  },
+  "Patch101RunemasteredChieftainCuirass": {
+   "domain": "item",
+   "item_class": "Body Armour",
+   "name": "Runemastered Chieftain Cuirass",
+   "release_state": "released",
+   "tags": [
+    "str_armour",
+    "runeforged",
+    "body_armour",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 297,
+     "max": 297
+    }
+   }
+  },
+  "Patch101RunemasteredLamellarMail": {
+   "domain": "item",
+   "item_class": "Body Armour",
+   "name": "Runemastered Lamellar Mail",
+   "release_state": "released",
+   "tags": [
+    "str_dex_armour",
+    "runeforged",
+    "body_armour",
+    "armour",
+    "default"
+   ],
+   "drop_level": 65,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 177,
+     "max": 177
+    },
+    "evasion": {
+     "min": 161,
+     "max": 161
+    }
+   }
+  },
+  "Patch101RunemasteredClosedHelm": {
+   "domain": "item",
+   "item_class": "Helmet",
+   "name": "Runemastered Closed Helm",
+   "release_state": "released",
+   "tags": [
+    "str_dex_armour",
+    "runeforged",
+    "helmet",
+    "armour",
+    "default"
+   ],
+   "drop_level": 55,
+   "implicits": [],
+   "properties": {
+    "armour": {
+     "min": 115,
+     "max": 115
+    },
+    "evasion": {
+     "min": 104,
+     "max": 104
+    }
+   }
+  }
+ },
+ "names": {
+  "French": {
+   "Enriched Crimson Amulet": "Amulette pourpre enrichie",
+   "Enriched Bloodstone Amulet": "Amulette de pierre de sang enrichie",
+   "Bat Idol": "Idole chauve-souris",
+   "Essence of the Sanguar": "Essence des Sanguars",
+   "Bloodbound Essence": "Essence sangliée",
+   "Runeforged Shortsword": "Épée courte runeforgée",
+   "Runeforged Sanctuary Sword": "Épée du sanctuaire runeforgée",
+   "Runeforged Glass Shank": "Surin en verre runeforgé",
+   "Runeforged Crone Knife": "Couteau de mégère runeforgé",
+   "Runeforged Bloodletting Dagger": "Dague de saignée runeforgée",
+   "Runeforged Piercing Crossbow": "Arbalète transperçante runeforgée",
+   "Runemastered Maji Platemail": "Harnois maji runomaîtrisé",
+   "Runemastered Bold Sabatons": "Solerets massifs runomaîtrisés",
+   "Runemastered Frayed Shoes": "Chaussures usées runomaîtrisées",
+   "Runemastered Deified Crest Shield": "Écu déifié runomaîtrisé",
+   "Runemastered Ascetic Garb": "Tenue d'ascète runomaîtrisée",
+   "Runemastered Goliath Greathelm": "Heaume de goliath runomaîtrisé",
+   "Runemastered Lavish Crown": "Couronne somptueuse runomaîtrisée",
+   "Runemastered Chieftain Cuirass": "Cuirasse de chef tribal runomaîtrisée",
+   "Runemastered Lamellar Mail": "Cotte de mailles lamellaire runomaîtrisée",
+   "Runemastered Closed Helm": "Casque fermé runomaîtrisé"
+  },
+  "Spanish": {
+   "Enriched Crimson Amulet": "Amuleto carmesí enriquecido",
+   "Enriched Bloodstone Amulet": "Amuleto de piedra de sangre enriquecido",
+   "Bat Idol": "Ídolo del murciélago",
+   "Essence of the Sanguar": "Esencia de los sanguar",
+   "Bloodbound Essence": "Esencia de vínculo sangriento",
+   "Runeforged Shortsword": "Espada corta forjada con runas",
+   "Runeforged Sanctuary Sword": "Espada de santuario forjada con runas",
+   "Runeforged Glass Shank": "Navaja de vidrio forjada con runas",
+   "Runeforged Crone Knife": "Cuchillo de bruja forjado con runas",
+   "Runeforged Bloodletting Dagger": "Daga de sangría forjada con runas",
+   "Runeforged Piercing Crossbow": "Ballesta perforante forjada con runas",
+   "Runemastered Maji Platemail": "Peto de placas maji perfeccionado con runas",
+   "Runemastered Bold Sabatons": "Escarpes gruesos perfeccionados con runas",
+   "Runemastered Frayed Shoes": "Zapatos raídos perfeccionados con runas",
+   "Runemastered Deified Crest Shield": "Escudo heráldico endiosado perfeccionado con runas",
+   "Runemastered Ascetic Garb": "Traje de ascético perfeccionado con runas",
+   "Runemastered Goliath Greathelm": "Gran yelmo de goliat perfeccionado con runas",
+   "Runemastered Lavish Crown": "Corona lujosa perfeccionada con runas",
+   "Runemastered Chieftain Cuirass": "Coraza de jefe de guerra perfeccionada con runas",
+   "Runemastered Lamellar Mail": "Cota de malla lamelar perfeccionada con runas",
+   "Runemastered Closed Helm": "Yelmo cerrado perfeccionado con runas"
+  }
+ },
+ "weights": [
+  {
+   "pages": [
+    "Rings"
+   ],
+   "groups": [
+    "FireDamagePercentage",
+    "ColdDamagePercentage",
+    "LightningDamagePercentage",
+    "IncreasedChaosDamage"
+   ],
+   "from": 500,
+   "to": 750
+  },
+  {
+   "pages": [
+    "Rings",
+    "Amulets"
+   ],
+   "groups": [
+    "LifeRegeneration"
+   ],
+   "from": 1000,
+   "to": 800
+  }
+ ],
+ "recipes": [
+  {
+   "input": "Shortsword",
+   "inputUnique": "Redbeak",
+   "output": "Runeforged Shortsword",
+   "outputUnique": "",
+   "itemClass": "One Hand Sword",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 340
+    },
+    {
+     "name": "Medved's Crest of the Circle",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Shortsword",
+   "oreInput": false
+  },
+  {
+   "input": "Shortsword",
+   "inputUnique": "Bluetongue",
+   "output": "Runeforged Shortsword",
+   "outputUnique": "",
+   "itemClass": "One Hand Sword",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 310
+    },
+    {
+     "name": "Medved's Crest of the Circle",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Shortsword",
+   "oreInput": false
+  },
+  {
+   "input": "Sanctuary Sword",
+   "inputUnique": "Greentusk",
+   "output": "Runeforged Sanctuary Sword",
+   "outputUnique": "",
+   "itemClass": "One Hand Sword",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 1720
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Sanctuary_Sword",
+   "oreInput": false
+  },
+  {
+   "input": "Arced Blade",
+   "inputUnique": "Edge of Confluence",
+   "output": "Runeforged Arced Blade",
+   "outputUnique": "",
+   "itemClass": "Two Hand Sword",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 2500
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Arced_Blade",
+   "oreInput": false
+  },
+  {
+   "input": "Glass Shank",
+   "inputUnique": "Winter's Bite",
+   "output": "Runeforged Glass Shank",
+   "outputUnique": "",
+   "itemClass": "Dagger",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 3000
+    },
+    {
+     "name": "Olroth's Crest of the Sun",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Glass_Shank",
+   "oreInput": false
+  },
+  {
+   "input": "Crone Knife",
+   "inputUnique": "Seske's Spoon",
+   "output": "Runeforged Crone Knife",
+   "outputUnique": "",
+   "itemClass": "Dagger",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 450
+    },
+    {
+     "name": "Vorana's Crest of the Scythe",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Crone_Knife",
+   "oreInput": false
+  },
+  {
+   "input": "Bloodletting Dagger",
+   "inputUnique": "Viper's Pledge",
+   "output": "Runeforged Bloodletting Dagger",
+   "outputUnique": "",
+   "itemClass": "Dagger",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 820
+    },
+    {
+     "name": "Vorana's Crest of the Scythe",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Bloodletting_Dagger",
+   "oreInput": false
+  },
+  {
+   "input": "Piercing Crossbow",
+   "inputUnique": "Ancestral Arbalest",
+   "output": "Runeforged Piercing Crossbow",
+   "outputUnique": "",
+   "itemClass": "Crossbow",
+   "materials": [
+    {
+     "name": "Exceptional Verisium",
+     "count": 15
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runeforged_Piercing_Crossbow",
+   "oreInput": false
+  },
+  {
+   "input": "Maji Platemail",
+   "inputUnique": "Pragmatism",
+   "output": "Runemastered Maji Platemail",
+   "outputUnique": "",
+   "itemClass": "Body Armour",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 2500
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runemastered_Maji_Platemail",
+   "oreInput": false
+  },
+  {
+   "input": "Titan Mitts",
+   "inputUnique": "Caged Mammoth",
+   "output": "Runemastered Titan Mitts",
+   "outputUnique": "",
+   "itemClass": "Gloves",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 450
+    },
+    {
+     "name": "Vorana's Crest of the Scythe",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runemastered_Titan_Mitts",
+   "oreInput": false
+  },
+  {
+   "input": "Bold Sabatons",
+   "inputUnique": "Duskblight",
+   "output": "Runemastered Bold Sabatons",
+   "outputUnique": "",
+   "itemClass": "Boots",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 2800
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runemastered_Bold_Sabatons",
+   "oreInput": false
+  },
+  {
+   "input": "Frayed Shoes",
+   "inputUnique": "Nightwalker",
+   "output": "Runemastered Frayed Shoes",
+   "outputUnique": "",
+   "itemClass": "Boots",
+   "materials": [
+    {
+     "name": "Verisium",
+     "count": 3500
+    },
+    {
+     "name": "Uhtred's Crest of the Chalice",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runemastered_Frayed_Shoes",
+   "oreInput": false
+  },
+  {
+   "input": "Deified Crest Shield",
+   "inputUnique": "Aegis Aurora",
+   "output": "Runemastered Deified Crest Shield",
+   "outputUnique": "",
+   "itemClass": "CrestShield",
+   "materials": [
+    {
+     "name": "Exceptional Verisium",
+     "count": 30
+    },
+    {
+     "name": "Olroth's Crest of the Sun",
+     "count": 1
+    }
+   ],
+   "source": "https://poe2db.tw/us/Runemastered_Deified_Crest_Shield",
+   "oreInput": false
+  }
+ ],
+ "baseChanges": {
+  "Runeforged Exquisite Vest": {
+   "evasion": [
+    187,
+    340
+   ],
+   "energy_shield": [
+    58,
+    null
+   ]
+  }
+ },
+ "recipesRemoved": [
+  "Pragmatism|Runemastered Explorer Armour"
+ ]
+}

@@ -1,0 +1,1369 @@
+//! User settings, stored as JSON in the app's config folder.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::log;
+
+/// A keyboard key or mouse button, with optional modifiers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Binding {
+    /// W3C key code ("KeyV", "F5", "AltLeft"…) or a mouse button
+    /// ("MouseLeft", "MouseRight", "MouseMiddle", "MouseBack", "MouseForward"). For letters, digits
+    /// and punctuation: the key typed (its place on a QWERTY keyboard), not the place pressed.
+    pub code: String,
+    /// Windows virtual-key code of `code` (mouse buttons included).
+    pub vk: u32,
+    /// Any of "Ctrl", "Alt", "Shift".
+    #[serde(default)]
+    pub modifiers: Vec<String>,
+    /// Human-readable name, e.g. "Alt + V".
+    pub label: String,
+}
+
+impl Binding {
+    fn key(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Self {
+        Self {
+            code: code.into(),
+            vk,
+            modifiers: modifiers.iter().map(|m| m.to_string()).collect(),
+            label: label.into(),
+        }
+    }
+
+    /// No key: the shortcut is off.
+    pub fn none() -> Self {
+        Self { code: String::new(), vk: 0, modifiers: Vec::new(), label: "Not set".into() }
+    }
+
+    pub fn is_set(&self) -> bool {
+        !self.code.is_empty()
+    }
+
+    pub fn is_mouse(&self) -> bool {
+        self.code.starts_with("Mouse")
+    }
+
+    pub fn has(&self, modifier: &str) -> bool {
+        self.modifiers.iter().any(|m| m == modifier)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Shortcuts {
+    /// Copy the hovered item and show its possible mods.
+    pub mod_check: Binding,
+    /// Same, but the overlay stays open when the mouse moves away (no key to hold).
+    #[serde(default = "default_mod_check_sticky")]
+    pub mod_check_sticky: Binding,
+    /// Held: keeps the overlay open while the mouse moves away.
+    pub keep_open: Binding,
+    /// Closes the overlay (only active while it is shown).
+    pub close_overlay: Binding,
+    /// Opens the LazyPoe2 window, from anywhere. Not set by default.
+    pub show_window: Binding,
+    /// Copies the hovered item and shows the price check in the overlay.
+    #[serde(default = "default_trade_search")]
+    pub trade_search: Binding,
+    /// Copies the hovered item and opens its search on the trade site, in the browser.
+    #[serde(default = "default_trade_site")]
+    pub trade_site: Binding,
+    /// Reads the modifiers on screen (OCR), for what can't be copied (the Well of Souls…).
+    #[serde(default = "default_screen_read")]
+    pub screen_read: Binding,
+    /// Copies the hovered item and compares it with the user's saved gear. Not set by default.
+    pub compare: Binding,
+    /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
+    pub advanced_trading: Binding,
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        Self {
+            mod_check: Binding::key("KeyV", 0x56, &["Alt"], "Alt + V"),
+            mod_check_sticky: default_mod_check_sticky(),
+            keep_open: Binding::key("AltLeft", 0x12, &[], "Alt"),
+            close_overlay: Binding::key("Escape", 0x1B, &[], "Escape"),
+            show_window: Binding::none(),
+            trade_search: default_trade_search(),
+            trade_site: default_trade_site(),
+            screen_read: default_screen_read(),
+            compare: Binding::none(),
+            advanced_trading: Binding::none(),
+        }
+    }
+}
+
+impl Shortcuts {
+    /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 9] {
+        // Every field named: a new shortcut doesn't compile until it is listed here.
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, advanced_trading } = self;
+        [
+            ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
+            ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare), ("advanced trading", advanced_trading),
+        ]
+    }
+
+    /// No key at all: the alternate shortcuts' default.
+    pub fn none() -> Self {
+        Self {
+            mod_check: Binding::none(),
+            mod_check_sticky: Binding::none(),
+            keep_open: Binding::none(),
+            close_overlay: Binding::none(),
+            show_window: Binding::none(),
+            trade_search: Binding::none(),
+            trade_site: Binding::none(),
+            screen_read: Binding::none(),
+            compare: Binding::none(),
+            advanced_trading: Binding::none(),
+        }
+    }
+}
+
+/// Punctuation keys by virtual-key code. The last two have no code of their own on a QWERTY
+/// keyboard ("Oem8": the ! of an AZERTY one). Same list as src/settings.ts.
+const PUNCTUATION: [(u32, &str); 13] = [
+    (0xBA, "Semicolon"), (0xBB, "Equal"), (0xBC, "Comma"), (0xBD, "Minus"), (0xBE, "Period"), (0xBF, "Slash"), (0xC0, "Backquote"),
+    (0xDB, "BracketLeft"), (0xDC, "Backslash"), (0xDD, "BracketRight"), (0xDE, "Quote"), (0xDF, "Oem8"), (0xE2, "IntlBackslash"),
+];
+
+/// The code of a key a keyboard layout can move (letters, digits, punctuation), from what it types.
+fn typed_code(vk: u32) -> Option<String> {
+    match vk {
+        0x41..=0x5A => Some(format!("Key{}", vk as u8 as char)),
+        0x30..=0x39 => Some(format!("Digit{}", vk as u8 as char)),
+        _ => PUNCTUATION.iter().find(|(v, _)| *v == vk).map(|(_, code)| (*code).to_string()),
+    }
+}
+
+/// What such a code types: the reverse of `typed_code`.
+fn typed_vk(code: &str) -> Option<u32> {
+    (0x30..=0xE2).find(|vk| typed_code(*vk).is_some_and(|c| c == code))
+}
+
+/// The character a key types alone on the user's keyboard.
+fn layout_char(vk: u32) -> Option<char> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyW};
+    // SAFETY: plain Win32 call. The top bit only marks an accent key (^).
+    let c = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) } & 0xFFFF;
+    char::from_u32(c).filter(|c| !c.is_control() && *c != ' ')
+}
+
+/// Shortcuts saved up to 0.3.31 kept the place of the key pressed (the A of an AZERTY keyboard was
+/// saved, shown and reserved as Q) beside the key typed, `vk`: the key typed wins. Nothing changes
+/// where both agree (QWERTY), nor for the keys no layout moves, mouse buttons and unknown codes.
+/// Two shortcuts never end up on the same key: the one already there stays, the other keeps the key
+/// it worked with so far. Returns whether something changed.
+fn migrate_shortcuts(main: &mut Shortcuts, alt: &mut Shortcuts, layout: impl Fn(u32) -> Option<char>) -> bool {
+    // Held, not pressed: it can share its key with a shortcut.
+    let mut changed = false;
+    for hold in [&mut main.keep_open, &mut alt.keep_open] {
+        if let Some(fixed) = typed_binding(hold, &layout) {
+            *hold = fixed;
+            changed = true;
+        }
+    }
+    let same_key = |a: &Binding, b: &Binding| a.is_set() && a.vk == b.vk && ["Ctrl", "Alt", "Shift"].iter().all(|m| a.has(m) == b.has(m));
+    let mut all: Vec<(String, &mut Binding)> = main.pressed().into_iter().map(|(n, b)| (n.to_string(), b)).collect();
+    all.extend(alt.pressed().into_iter().map(|(n, b)| (format!("{n} (alternate)"), b)));
+    let moved: Vec<Option<Binding>> = all.iter().map(|(_, b)| typed_binding(b, &layout)).collect();
+    let mut taken: Vec<Binding> = all.iter().zip(&moved).filter(|(_, m)| m.is_none()).map(|((_, b), _)| (**b).clone()).collect();
+    let mut refused = Vec::new();
+    for (i, fixed) in moved.into_iter().enumerate() {
+        let Some(fixed) = fixed else { continue };
+        changed = true;
+        if taken.iter().any(|t| same_key(t, &fixed)) {
+            refused.push((i, fixed));
+            continue;
+        }
+        log::line(format!("Settings: shortcut {} moved from {} to {}, the key typed.", all[i].0, all[i].1.code, fixed.code));
+        taken.push(fixed.clone());
+        *all[i].1 = fixed;
+    }
+    for (i, fixed) in refused {
+        let (name, binding) = &mut all[i];
+        let mut kept = binding.clone();
+        kept.vk = typed_vk(&kept.code).unwrap_or(kept.vk);
+        if same_key(&kept, &fixed) || taken.iter().any(|t| same_key(t, &kept)) {
+            log::line(format!("Settings: shortcut {name} removed, both {} and {} are used by other shortcuts.", kept.code, fixed.code));
+            kept = Binding::none();
+        } else {
+            log::line(format!("Settings: shortcut {name} stays on {}, {} is used by another shortcut.", kept.code, fixed.code));
+            taken.push(kept.clone());
+        }
+        **binding = kept;
+    }
+    changed
+}
+
+/// The binding on the key typed; None when it already is (or isn't a key a layout moves).
+fn typed_binding(binding: &Binding, layout: &impl Fn(u32) -> Option<char>) -> Option<Binding> {
+    if typed_vk(&binding.code).is_none() && !matches!(binding.code.as_str(), "IntlRo" | "IntlYen") {
+        return None;
+    }
+    let code = typed_code(binding.vk).filter(|code| *code != binding.code)?;
+    let letter_or_digit = |code: &str| code.strip_prefix("Key").or(code.strip_prefix("Digit")).map(String::from);
+    let old_name = binding.label.rsplit(" + ").next().unwrap_or_default();
+    let name = letter_or_digit(&code)
+        // Punctuation was already shown as typed, unless it took a letter's or digit's place, or is an accent key.
+        .or_else(|| (letter_or_digit(&binding.code).is_none() && old_name != binding.code).then(|| old_name.to_string()))
+        .or_else(|| layout(binding.vk).map(|c| c.to_uppercase().collect()))
+        .unwrap_or_else(|| code.clone());
+    let modifiers = binding.modifiers.iter().map(String::as_str);
+    let label = modifiers.chain([name.as_str()]).collect::<Vec<_>>().join(" + ");
+    Some(Binding { code, label, ..binding.clone() })
+}
+
+fn default_trade_site() -> Binding {
+    Binding::key("KeyT", 0x54, &["Alt"], "Alt + T")
+}
+
+fn default_trade_search() -> Binding {
+    Binding::key("KeyF", 0x46, &["Alt"], "Alt + F")
+}
+
+/// Not set: assignable in the options (Alt + B is the screen read's).
+fn default_mod_check_sticky() -> Binding {
+    Binding::none()
+}
+
+fn default_screen_read() -> Binding {
+    Binding::key("KeyB", 0x42, &["Alt"], "Alt + B")
+}
+
+/// Overlay position, in physical pixels, relative to the game window's top-left corner.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Offset {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OverlaySettings {
+    /// Overlay size relative to the default, set by resizing a pinned overlay.
+    pub scale: f64,
+    /// Where the user last moved the overlay; None = next to the game's side panel.
+    pub position: Option<Offset>,
+    /// Background opacity, 0.3 to 1.
+    pub opacity: f64,
+    /// Parts of the item view the overlay hides: "possible", "enchants", "essences", "source".
+    pub hidden_sections: Vec<String>,
+    /// Too tall for the game window: prefixes and suffixes side by side (true) or one column that scrolls.
+    pub two_columns: bool,
+    /// A check while the overlay is pinned opens another overlay (true) or replaces the pinned one's item.
+    pub pinned_stays: bool,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self { scale: 1.0, position: None, opacity: 0.95, hidden_sections: Vec::new(), two_columns: true, pinned_stays: true }
+    }
+}
+
+/// Text colours of the item view (CSS colours, "#rrggbb").
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextColors {
+    /// The item's own modifiers.
+    pub current_mods: String,
+    /// Modifiers that can roll.
+    pub possible_mods: String,
+    /// Titles of the "can roll" lists.
+    pub can_roll: String,
+    /// Those titles when the currency removes or replaces existing modifiers.
+    pub destructive: String,
+    /// The price check's value sliders.
+    pub price_bars: String,
+}
+
+impl Default for TextColors {
+    fn default() -> Self {
+        Self {
+            current_mods: "#8888ff".into(),
+            possible_mods: "#c9c2ad".into(),
+            can_roll: "#7bc67b".into(),
+            destructive: "#e05a4f".into(),
+            price_bars: "#4f8f7b".into(),
+        }
+    }
+}
+
+/// Opening the main window by pushing the mouse into a screen corner.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HotCorner {
+    pub enabled: bool,
+    /// "topLeft" or "topRight", on any screen.
+    pub corner: String,
+    /// Time in the corner before the window opens, in milliseconds.
+    pub delay_ms: u32,
+    /// Also while the game is in front (off: the corner never pulls you out of the game).
+    pub in_game: bool,
+}
+
+impl Default for HotCorner {
+    fn default() -> Self {
+        Self { enabled: true, corner: "topRight".into(), delay_ms: 2000, in_game: true }
+    }
+}
+
+/// Currency prices from poe.ninja, shown next to a ticked currency's name.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PriceSettings {
+    pub enabled: bool,
+    /// poe.ninja league name; empty = the current softcore trade league.
+    pub league: String,
+    /// Currencies the prices are shown in: any of "exalted", "chaos", "divine".
+    pub units: Vec<String>,
+}
+
+impl Default for PriceSettings {
+    fn default() -> Self {
+        Self { enabled: true, league: String::new(), units: vec!["exalted".into()] }
+    }
+}
+
+/// Map check: a waystone's or tablet's modifiers, the ones the user marked as dangerous or wanted
+/// shown in colour, by profile (one per build).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapCheck {
+    /// Off: waystones show the crafting view, as other items.
+    pub enabled: bool,
+    /// The profile used (index in `profiles`).
+    pub active: usize,
+    pub profiles: Vec<MapProfile>,
+}
+
+/// One build's marks: modifier texts with "#" for numbers ("monsters deal #% of damage as extra fire").
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapProfile {
+    pub name: String,
+    /// The map can't be run with this build ("bricked").
+    pub brick: Vec<String>,
+    pub danger: Vec<String>,
+    pub wanted: Vec<String>,
+    /// Item check: the tiers wanted on each modifier family.
+    pub items: ItemRules,
+}
+
+/// Item check rules: "global" (one rule per modifier), "exceptions" (global, and some by item
+/// type) or "perType" (by item type only).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ItemRules {
+    pub mode: String,
+    pub rules: Vec<ItemRule>,
+}
+
+impl Default for ItemRules {
+    fn default() -> Self {
+        Self { mode: "global".into(), rules: Vec::new() }
+    }
+}
+
+/// Tier ranges coloured green (good), orange (fair) and red (low), each optional (empty: every
+/// tier), for one
+/// modifier (its text) on one item type ("" = every item).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ItemRule {
+    pub r#type: String,
+    pub item_class: String,
+    /// [from, to], or empty for every tier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub good: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fair: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub low: Option<Vec<u32>>,
+    /// Gear score: points of the best tier (T1); lower tiers get 10% of it less each.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// Points typed for some tiers (index 0 = T1), over the automatic ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scores: Option<Vec<Option<f64>>>,
+}
+
+/// Item check: modifiers coloured by the active build profile's tier rules.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ItemCheck {
+    pub enabled: bool,
+    /// The item's gear score and verdict above its modifiers (when a rule has points).
+    pub show_score: bool,
+    /// "Set as my gear" and "Compare" buttons on equipment.
+    pub compare: bool,
+    /// Verdicts, worst first: a score from `min` to `max` (either empty: no limit) gets this label.
+    pub levels: Vec<ScoreLevel>,
+    /// Price check listings coloured by their verdict (the worst one dimmed).
+    pub trade_verdicts: bool,
+    /// The overlay's title bar or border ("title", "border", "none") in the colour of the
+    /// item's most frequent tier mark.
+    pub grade_frame: String,
+    /// Same, in the colour of the gear score's verdict.
+    pub score_frame: String,
+    /// Item types without a gear score (item classes as shown, "Unique" for every unique).
+    pub score_skip: Vec<String>,
+    /// Item types whose price check listings are neither scored nor coloured.
+    pub trade_skip: Vec<String>,
+    /// Weapon sets in my gear: "swap" (only the set in use counts, swapped in the options) or
+    /// "both" (both sets count).
+    pub weapon_sets: String,
+    /// The weapon set in use (1 or 2), in "swap" mode.
+    pub active_set: u8,
+    /// Tablets added once to both lists of types left out (settings saved before they were listed).
+    /// Missing from a saved file: false (not the struct's default), so they're added at the next load.
+    #[serde(default)]
+    pub tablets_left_out: bool,
+    /// Relics added once; missing saved fields must trigger migration.
+    #[serde(default)]
+    pub relics_left_out: bool,
+}
+
+/// Item types left out of the gear score and of the price check's colours by default: uniques
+/// (hard to scale), charms, flasks, coins, tablets and relics (they would always look bad).
+fn default_skip() -> Vec<String> {
+    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics"].map(String::from).to_vec()
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScoreLevel {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub label: String,
+    /// "#rrggbb"; empty: red, orange or green by its place.
+    pub color: String,
+    /// Its price check listings: "highlight", "normal" or "dim" (empty: the best verdict
+    /// highlighted, the worst dimmed).
+    pub listing: String,
+}
+
+impl ItemCheck {
+    /// Verdicts set before every tier had 100 points by default (0, 20, 40…): far too low now,
+    /// back to the defaults. Run at each load; does nothing once the bounds are on the new scale.
+    fn migrate(&mut self) {
+        let legacy = self.levels.len() == 3 && self.levels.iter().zip([
+            (Some(0.0), Some(19.0), "Bad gear"),
+            (Some(20.0), Some(39.0), "Good gear"),
+            (Some(40.0), None, "Awesome gear"),
+        ]).all(|(level, (min, max, label))| level.min == min && level.max == max && level.label == label && level.color.is_empty() && level.listing.is_empty());
+        if legacy { self.levels = ItemCheck::default().levels; }
+        // Tablets, listed since 0.3.24: left out by default, as charms and flasks.
+        if !self.tablets_left_out {
+            for list in [&mut self.score_skip, &mut self.trade_skip] {
+                if !list.iter().any(|s| s == "Tablets") {
+                    list.push("Tablets".into());
+                }
+            }
+            self.tablets_left_out = true;
+        }
+        if !self.relics_left_out {
+            for list in [&mut self.score_skip, &mut self.trade_skip] {
+                if !list.iter().any(|s| s == "Relics") { list.push("Relics".into()); }
+            }
+            self.relics_left_out = true;
+        }
+    }
+}
+
+impl Default for ItemCheck {
+    fn default() -> Self {
+        let level = |min: Option<f64>, max: Option<f64>, label: &str, color: &str, listing: &str| ScoreLevel {
+            min,
+            max,
+            label: label.into(),
+            color: color.into(),
+            listing: listing.into(),
+        };
+        Self {
+            enabled: true,
+            show_score: true,
+            compare: true,
+            levels: vec![
+                level(None, Some(300.0), "Bad gear", "#ff8a8a", "dim"),
+                level(Some(300.0), Some(420.0), "Good gear", "#f0a65a", "normal"),
+                level(Some(420.0), None, "Awesome gear", "#8fd6a8", "highlight"),
+            ],
+            trade_verdicts: true,
+            grade_frame: "none".into(),
+            score_frame: "none".into(),
+            score_skip: default_skip(),
+            trade_skip: default_skip(),
+            weapon_sets: "swap".into(),
+            active_set: 1,
+            tablets_left_out: true,
+            relics_left_out: true,
+        }
+    }
+}
+
+impl Default for MapProfile {
+    fn default() -> Self {
+        Self { name: "Default".into(), brick: Vec::new(), danger: Vec::new(), wanted: Vec::new(), items: ItemRules::default() }
+    }
+}
+
+impl Default for MapCheck {
+    fn default() -> Self {
+        Self { enabled: true, active: 0, profiles: vec![MapProfile::default()] }
+    }
+}
+
+/// "Search on the trade site" (Alt + F, the magnifier in the overlay).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TradeSettings {
+    /// Only the item's base (true) or any item of its kind ("Body Armour"…).
+    pub same_base: bool,
+    /// Each modifier is searched from this share of the item's value, in percent (50 to 100).
+    pub min_percent: u32,
+    /// Which listings: the trade site's "status" ("securable" = Instant Buyout, "available" =
+    /// Instant Buyout and In Person, "onlineleague", "online" = In Person (Online), "any").
+    pub sale_type: String,
+    /// Pre-ticked: the modifiers from this tier…
+    pub tick_tier_min: u32,
+    /// …to this one (T1–T2 by default)…
+    pub tick_tier: u32,
+    /// …or, when the item has none, the modifiers in its N best tiers.
+    pub best_tiers: u32,
+    /// Listings shown in the overlay's price check: 10 (one request) or 20 (two).
+    pub listings: u32,
+    /// Life, mana, resistances, attributes ticked as "total" (the trade site's sums), "mods" or "both".
+    pub totals: String,
+    /// A unique's lines ticked at first: "rolled", "all" or "none".
+    pub unique_ticks: String,
+    /// Rows ticked whatever their modifiers' tiers: "defences", "resistances", "life", "attributes", "dps", "pdps", "edps".
+    pub always_tick: Vec<String>,
+    /// Rows ticked at first: "settings" (as the options say), "all" or "none" (overriding them).
+    pub start_ticks: String,
+    /// The user's account ("Name#1234"): their own listings are left out of the prices.
+    pub account: String,
+    /// The rarity searched at first: "none" (every rarity but unique) or "item" (the item's own).
+    pub rarity_filter: String,
+    /// Relax button step in percent (default 5 = -5%).
+    pub relax_step: u32,
+    /// Show the Estimated Value / Range / Reliability card above price check results.
+    pub show_estimate: bool,
+    /// Automatically run a trade search when opening the price check overlay (off = manual Search).
+    pub auto_search: bool,
+}
+
+impl Default for TradeSettings {
+    fn default() -> Self {
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true }
+    }
+}
+
+/// Currencies ticked by default on each new item: the basic crafting orbs that only add (no Chaos Orb).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub theme: String,
+    #[serde(default)]
+    pub theme_migrated: bool,
+    /// Amethyst was the default until 0.3.38: moved to Stained glass once, after which a choice of it stays.
+    #[serde(default)]
+    pub glass_migrated: bool,
+    pub shortcuts: Shortcuts,
+    /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
+    #[serde(default = "Shortcuts::none")]
+    pub alt_shortcuts: Shortcuts,
+    pub overlay: OverlaySettings,
+    pub hot_corner: HotCorner,
+    /// Interface language: "en".
+    pub language: String,
+    /// Experimental: the screen read shortcut (OCR). Off: its key isn't taken from the game.
+    pub screen_read: bool,
+    /// Experimental: the screen read again by itself when the page under the price labels
+    /// changes (a stash tab's page…), only that list's part of the screen; stops with the labels.
+    pub screen_read_follow: bool,
+    /// Seconds between two reads of that list while its labels are shown.
+    pub screen_read_interval: f64,
+    /// The most expensive line's price label stands out, in this colour ("#rrggbb").
+    pub screen_read_best: bool,
+    pub screen_read_best_color: String,
+    pub text_colors: TextColors,
+    pub prices: PriceSettings,
+    pub trade: TradeSettings,
+    /// Holds the build profiles (used by the item check).
+    pub map_check: MapCheck,
+    pub item_check: ItemCheck,
+    /// The user's own gear, saved by hand from a copy in game (slot → item text), to compare with.
+    pub my_gear: std::collections::HashMap<String, String>,
+    /// Order of the option sections (ids), as the user arranged them; missing ones go last.
+    pub options_order: Vec<String>,
+    /// Option sections the user collapsed.
+    pub options_collapsed: Vec<String>,
+    /// Hidden options UI only; features and shortcuts remain active.
+    pub options_hidden: Vec<String>,
+    /// Quits LazyPoe2 once Path of Exile 2, seen running this session, has been closed for a while.
+    pub quit_with_game: bool,
+    /// The version whose "What's new" the user has seen. Empty in settings from before it existed
+    /// (so an update shows it); a new install starts at its own version (nothing to show).
+    pub last_seen_version: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: "glass".into(),
+            theme_migrated: true,
+            glass_migrated: true,
+            shortcuts: Shortcuts::default(),
+            alt_shortcuts: Shortcuts::none(),
+            overlay: OverlaySettings::default(),
+            hot_corner: HotCorner::default(),
+            language: "en".into(),
+            screen_read: true,
+            screen_read_follow: true,
+            screen_read_interval: 2.0,
+            screen_read_best: true,
+            screen_read_best_color: "#2fd6a6".into(),
+            text_colors: TextColors::default(),
+            prices: PriceSettings::default(),
+            trade: TradeSettings::default(),
+            map_check: MapCheck::default(),
+            item_check: ItemCheck::default(),
+            my_gear: Default::default(),
+            options_order: Vec::new(),
+            options_collapsed: Vec::new(),
+            options_hidden: Vec::new(),
+            quit_with_game: false,
+            last_seen_version: String::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+/// The settings in memory: None until first read. The windows are created (and can ask for the
+/// settings) before the app's setup runs, so whoever reads them first loads them from the file:
+/// never the defaults, which a save would then write over the user's settings.
+pub struct SettingsState {
+    /// Held only to read or replace the copy: the keyboard and mouse hooks read it at each key.
+    current: Mutex<Option<Settings>>,
+    /// One change at a time, from reading the settings to their file written and the copy replaced.
+    saving: Mutex<()>,
+}
+
+impl SettingsState {
+    fn get(&self, load: impl FnOnce() -> Settings) -> Settings {
+        self.current.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(load).clone()
+    }
+
+    /// Changes the settings as they are now. Nothing changes when `change` or `write` fails.
+    /// `saved` is called before the next change starts, so the windows hear of them in order.
+    fn update(
+        &self, load: impl FnOnce() -> Settings, change: impl FnOnce(&mut Settings) -> Result<(), String>,
+        write: impl FnOnce(&Settings) -> Result<(), String>, saved: impl FnOnce(&Settings),
+    ) -> Result<Settings, String> {
+        let _saving = self.saving.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = self.get(load);
+        change(&mut next)?;
+        write(&next)?;
+        *self.current.lock().unwrap_or_else(|e| e.into_inner()) = Some(next.clone());
+        saved(&next);
+        Ok(next)
+    }
+}
+
+/// Applies changes sent by a window (a JSON merge patch, RFC 7396): objects are merged field by
+/// field, lists replaced whole, and null removes a key (a setting then takes its empty value).
+/// Same rules as applyChanges in src/settings.ts.
+fn merge_json(target: &mut serde_json::Value, changes: serde_json::Value) {
+    let serde_json::Value::Object(changes) = changes else {
+        *target = changes;
+        return;
+    };
+    if !target.is_object() {
+        *target = serde_json::json!({});
+    }
+    let Some(fields) = target.as_object_mut() else { return };
+    for (key, value) in changes {
+        if value.is_null() {
+            fields.remove(&key);
+        } else {
+            merge_json(fields.entry(key).or_insert(serde_json::Value::Null), value);
+        }
+    }
+}
+
+fn apply_changes(settings: &mut Settings, changes: serde_json::Value) -> Result<(), String> {
+    if !changes.is_object() {
+        return Err("no changed settings given".into());
+    }
+    let mut value = serde_json::to_value(&*settings).map_err(|e| e.to_string())?;
+    merge_json(&mut value, changes);
+    let mut next: Settings = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    // The version seen in "What's new" is never forgotten.
+    if next.last_seen_version.is_empty() {
+        next.last_seen_version = std::mem::take(&mut settings.last_seen_version);
+    }
+    *settings = next;
+    Ok(())
+}
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("settings.json"))
+}
+
+/// Settings file of the app's former name (OverlayPoe2), copied over on first run.
+fn legacy_settings_path(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_config_dir().ok()?;
+    Some(dir.parent()?.join("com.overlaypoe2.app").join("settings.json"))
+}
+
+/// Reads and parses a settings file. A read that fails (file briefly locked, by an antivirus or
+/// the installer) is tried again a few times.
+/// The weapon set slots ("Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2") an item type can take.
+/// Same lists as src/item/gear-slots.ts.
+fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
+    const TWO_HANDED: [&str; 8] = ["Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Staves", "Bows", "Crossbows", "Talismans"];
+    const ONE_HANDED: [&str; 10] = ["One Hand Swords", "One Hand Axes", "One Hand Maces", "Spears", "Claws", "Daggers", "Flails", "Wands", "Sceptres", "Traps"];
+    const OFF_HAND: [&str; 4] = ["Shields", "Bucklers", "Foci", "Quivers"];
+    if TWO_HANDED.contains(&class) {
+        Some(&["Weapon 1", "Weapon 2"])
+    } else if ONE_HANDED.contains(&class) {
+        Some(&["Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2"])
+    } else if OFF_HAND.contains(&class) {
+        Some(&["Offhand 1", "Offhand 2"])
+    } else {
+        None
+    }
+}
+
+impl Settings {
+    /// See `migrate_shortcuts`; also run on imported settings.
+    pub fn migrate_keys(&mut self) -> bool {
+        migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
+    }
+
+    /// True when something changed. Minimal can only be a choice: it stays. So do the user's colours.
+    fn migrate_theme(&mut self) -> bool {
+        let known = matches!(self.theme.as_str(), "glass" | "slate" | "amethyst" | "minimal");
+        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated);
+        if !self.theme_migrated || !known || (!self.glass_migrated && self.theme == "amethyst") {
+            self.theme = "glass".into();
+        }
+        self.theme_migrated = true;
+        self.glass_migrated = true;
+        before != (self.theme.clone(), true, true)
+    }
+}
+
+/// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
+/// weapon set slots, each to the first free one it can take.
+fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
+    let mut old: Vec<String> = gear.keys().filter(|k| weapon_slots(k.trim_end_matches(" #2")).is_some()).cloned().collect();
+    old.sort();
+    for key in old {
+        let Some(text) = gear.remove(&key) else { continue };
+        let slots = weapon_slots(key.trim_end_matches(" #2")).unwrap_or(&[]);
+        if let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) {
+            gear.insert((*free).to_string(), text);
+        }
+    }
+}
+
+fn read_settings(path: &Path) -> Result<Settings, String> {
+    let mut last = String::new();
+    for attempt in 0..5 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+        match fs::read_to_string(path) {
+            Ok(text) => {
+                let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
+                let theme_changed = settings.migrate_theme();
+                settings.item_check.migrate();
+                migrate_gear(&mut settings.my_gear);
+                let keys_changed = settings.migrate_keys();
+                // Read correctly: used even if the converted copy can't be written (done again at the next start).
+                if (theme_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                    log::line(format!("Settings: converted settings not saved yet ({e})."));
+                }
+                return Ok(settings);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("missing".into()),
+            Err(e) => last = format!("can't be read ({e})"),
+        }
+    }
+    Err(last)
+}
+
+/// Loads the settings. They are never lost silently: a settings.json that can't be used is kept
+/// as settings.broken.json, and the copy of the last good one (settings.backup.json, made at
+/// each start) is used instead. Every step goes to the log.
+pub fn load(app: &AppHandle) -> Settings {
+    // Can run before the app's setup (a window asked first): the log must be ready.
+    log::init(app);
+    if let (Some(path), Some(legacy)) = (settings_path(app), legacy_settings_path(app))
+        && !path.exists()
+        && legacy.exists()
+    {
+        let _ = path.parent().map(fs::create_dir_all);
+        let _ = fs::copy(&legacy, &path);
+    }
+    let Some(path) = settings_path(app) else {
+        log::line("Settings: no config folder, defaults used.");
+        return Settings::default();
+    };
+    let new_install = !path.exists();
+    let backup = path.with_file_name("settings.backup.json");
+    match read_settings(&path) {
+        Ok(settings) => {
+            let _ = fs::copy(&path, &backup);
+            log::line("Settings loaded.");
+            return settings;
+        }
+        Err(e) => {
+            log::line(format!("Settings: settings.json {e}."));
+            if path.exists() {
+                let _ = fs::copy(&path, path.with_file_name("settings.broken.json"));
+                log::line("Settings: settings.json kept as settings.broken.json.");
+            }
+        }
+    }
+    // An interrupted save leaves its temporary file; then the last good copy.
+    for (name, file) in [("settings.json.tmp", path.with_extension("json.tmp")), ("settings.backup.json", backup)] {
+        if let Ok(settings) = read_settings(&file) {
+            log::line(format!("Settings restored from {name}."));
+            return settings;
+        }
+    }
+    log::line("Settings: defaults used.");
+    let mut settings = Settings::default();
+    if new_install {
+        settings.last_seen_version = app.package_info().version.to_string();
+    }
+    settings
+}
+
+pub fn current(app: &AppHandle) -> Settings {
+    app.state::<SettingsState>().get(|| load(app))
+}
+
+#[tauri::command]
+pub fn get_settings(app: AppHandle) -> Settings {
+    current(&app)
+}
+
+/// Saves the settings a window changed (only those, see `merge_json`); returns them all.
+#[tauri::command]
+pub fn save_settings(app: AppHandle, changes: serde_json::Value) -> Result<Settings, String> {
+    update(&app, |settings| apply_changes(settings, changes))
+}
+
+/// Changes the settings as they are now: saved to disk, then the in-memory copy updated and the
+/// windows told. The only way to change them, so that no change undoes another.
+pub fn update(app: &AppHandle, change: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<Settings, String> {
+    update_with_write(app, change, |settings| write_settings(&settings_path(app).ok_or("no config folder")?, settings))
+}
+
+pub(crate) fn update_with_write(app: &AppHandle, change: impl FnOnce(&mut Settings) -> Result<(), String>, write: impl FnOnce(&Settings) -> Result<(), String>) -> Result<Settings, String> {
+    let result = app.state::<SettingsState>().update(
+        || load(app),
+        change,
+        write,
+        |settings| {
+            let _ = app.emit("settings-changed", settings);
+        },
+    );
+    match &result {
+        Ok(_) if !SAVED_ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) => log::line("Settings saved."),
+        Ok(_) => {}
+        Err(e) => log::line(format!("Settings NOT saved: {e}")),
+    }
+    if crate::debug::on() {
+        match &result {
+            Ok(_) => crate::debug::line("[settings] saved"),
+            Err(e) => crate::debug::line(format!("[settings] NOT saved: {e}")),
+        }
+    }
+    result
+}
+
+/// First save of this run already logged (the next ones aren't, only failures).
+static SAVED_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn write_settings(path: &Path, settings: &Settings) -> Result<(), String> {
+    write_file(path, &serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?)
+}
+
+/// Writes a JSON file of the settings folder, whole or not at all.
+pub(crate) fn write_file(path: &Path, json: &str) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // Write then rename, so a crash mid-write never leaves a truncated file.
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    // An antivirus scanning the new file can hold it a moment: try the rename again.
+    let mut renamed = fs::rename(&tmp, path);
+    for _ in 0..10 {
+        if renamed.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        renamed = fs::rename(&tmp, path);
+    }
+    renamed.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The DPS and the possible mods are what the overlay is for: shown unless the user hides them.
+    #[test]
+    fn overlay_shows_every_section_by_default() {
+        assert!(Settings::default().overlay.hidden_sections.is_empty());
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.overlay.hidden_sections.is_empty());
+    }
+
+    #[test]
+    fn relics_left_out_once() {
+        let fresh = ItemCheck::default();
+        for list in [&fresh.score_skip, &fresh.trade_skip] { assert!(list.iter().any(|s| s == "Relics")); }
+        let mut old: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Custom"],"tradeSkip":[],"tabletsLeftOut":true}"#).unwrap();
+        old.migrate();
+        assert_eq!(old.score_skip, ["Custom", "Relics"]);
+        assert_eq!(old.trade_skip, ["Relics"]);
+        old.score_skip.retain(|s| s != "Relics");
+        old.trade_skip.clear();
+        let mut saved: ItemCheck = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        saved.migrate();
+        assert_eq!(saved.score_skip, ["Custom"]);
+        assert!(saved.trade_skip.is_empty());
+    }
+
+    #[test]
+    fn tablets_left_out_once() {
+        let mut check: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Charms"],"tradeSkip":[]}"#).unwrap();
+        check.migrate();
+        assert_eq!(check.score_skip, ["Charms", "Tablets", "Relics"]);
+        assert_eq!(check.trade_skip, ["Tablets", "Relics"]);
+        // Ticked back by the user afterwards: not added again.
+        check.trade_skip.clear();
+        check.migrate();
+        assert!(check.trade_skip.is_empty());
+    }
+
+    #[test]
+    fn weapons_move_to_weapon_sets() {
+        let mut gear: std::collections::HashMap<String, String> =
+            [("Daggers", "a"), ("Daggers #2", "b"), ("Gloves", "g"), ("Bows", "c")].map(|(k, v)| (k.to_string(), v.to_string())).into();
+        migrate_gear(&mut gear);
+        assert_eq!(gear.get("Weapon 1").map(String::as_str), Some("c"));
+        assert_eq!(gear.get("Offhand 1").map(String::as_str), Some("a"));
+        assert_eq!(gear.get("Weapon 2").map(String::as_str), Some("b"));
+        assert_eq!(gear.get("Gloves").map(String::as_str), Some("g"));
+        assert_eq!(gear.len(), 4);
+    }
+
+    /// A settings file written by 0.1.0 (fewer fields) keeps every value after an update.
+    #[test]
+    fn old_settings_file_loads() {
+        let v010 = r##"{
+          "shortcuts": {
+            "modCheck": { "code": "KeyD", "vk": 68, "modifiers": ["Alt"], "label": "Alt + D" },
+            "keepOpen": { "code": "ShiftLeft", "vk": 160, "modifiers": [], "label": "Shift" },
+            "closeOverlay": { "code": "Escape", "vk": 27, "modifiers": [], "label": "Escape" },
+            "showWindow": { "code": "F6", "vk": 117, "modifiers": [], "label": "F6" }
+          },
+          "overlay": { "scale": 1.3, "position": { "x": 40, "y": 80 }, "opacity": 0.8 },
+          "language": "fr",
+          "unknownFutureField": 1
+        }"##;
+        let s: Settings = serde_json::from_str(v010).expect("0.1.0 settings must load");
+        assert_eq!(s.shortcuts.mod_check.label, "Alt + D");
+        assert_eq!(s.shortcuts.show_window.code, "F6");
+        assert_eq!(s.overlay.scale, 1.3);
+        assert_eq!(s.overlay.position.map(|p| (p.x, p.y)), Some((40, 80)));
+        assert_eq!(s.overlay.opacity, 0.8);
+        assert_eq!(s.language, "fr");
+        // Fields added later take their defaults.
+        assert!(!s.quit_with_game);
+        assert!(s.overlay.two_columns);
+        assert_eq!(s.text_colors.can_roll, TextColors::default().can_roll);
+    }
+
+    #[test]
+    fn migration_preserves_custom_small_thresholds() {
+        let mut custom: ItemCheck = serde_json::from_str(r#"{"levels":[{"max":15,"label":"Low"},{"min":15,"max":35,"label":"Medium"},{"min":35,"label":"High"}]}"#).unwrap();
+        let before = serde_json::to_value(&custom.levels).unwrap();
+        custom.migrate();
+        assert_eq!(serde_json::to_value(&custom.levels).unwrap(), before);
+        custom.migrate();
+        assert_eq!(serde_json::to_value(&custom.levels).unwrap(), before);
+    }
+
+    #[test]
+    fn read_settings_cases() {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-settings-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+        assert_eq!(read_settings(&file).unwrap_err(), "missing");
+        fs::write(&file, "").unwrap();
+        assert!(read_settings(&file).unwrap_err().starts_with("unreadable"));
+        fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
+        let s = read_settings(&file).unwrap();
+        assert_eq!(s.language, "fr");
+        // Verdicts on the old scale (before 100 points per T1): back to the defaults.
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":19,"label":"Bad gear"},{"min":20,"max":39,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
+        assert_eq!(read_settings(&file).unwrap().item_check.levels[1].min, Some(300.0));
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
+        assert_eq!(read_settings(&file).unwrap().item_check.levels[0].max, Some(500.0));
+        fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
+        let s = read_settings(&file).unwrap();
+        assert_eq!(s.overlay.scale, 1.2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-update-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn save(state: &SettingsState, path: &Path, changes: serde_json::Value) -> Result<Settings, String> {
+        state.update(Settings::default, |s| apply_changes(s, changes), |s| write_settings(path, s), |_| {})
+    }
+
+    #[test]
+    fn changes_to_different_fields_are_all_kept() {
+        let dir = folder("fields");
+        let path = dir.join("settings.json");
+        let state = SettingsState::default();
+        save(&state, &path, json!({"language": "fr"})).unwrap();
+        save(&state, &path, json!({"overlay": {"scale": 1.5}})).unwrap();
+        save(&state, &path, json!({"overlay": {"opacity": 0.5}})).unwrap();
+        for s in [state.get(|| panic!("already loaded")), read_settings(&path).unwrap()] {
+            assert_eq!((s.language.as_str(), s.overlay.scale, s.overlay.opacity), ("fr", 1.5, 0.5));
+            assert_eq!(s.overlay.two_columns, Settings::default().overlay.two_columns);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn simultaneous_changes_are_all_kept() {
+        let dir = folder("threads");
+        let path = dir.join("settings.json");
+        let state = SettingsState::default();
+        std::thread::scope(|scope| {
+            for n in 0..8 {
+                let (state, path) = (&state, &path);
+                scope.spawn(move || {
+                    for i in 0..5 {
+                        save(state, path, json!({"myGear": {format!("slot {n}.{i}"): "item"}})).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(state.get(Settings::default).my_gear.len(), 40);
+        assert_eq!(read_settings(&path).unwrap().my_gear.len(), 40);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn null_removes_and_lists_are_replaced() {
+        let mut s = Settings { last_seen_version: "0.3.26".into(), ..Default::default() };
+        apply_changes(&mut s, json!({
+            "myGear": {"Gloves": "a", "Ring 1": "b"}, "overlay": {"position": {"x": 1, "y": 2}}, "optionsHidden": ["maps", "chat"],
+            "itemCheck": {"levels": [{"min": null, "max": 10, "label": "Low", "color": "", "listing": ""}]},
+        })).unwrap();
+        assert!(s.overlay.position.is_some());
+        assert_eq!((s.item_check.levels.len(), s.item_check.levels[0].min, s.item_check.levels[0].max), (1, None, Some(10.0)));
+        apply_changes(&mut s, json!({"myGear": {"Gloves": null}, "overlay": {"position": null}, "optionsHidden": ["about"], "lastSeenVersion": ""})).unwrap();
+        assert_eq!(s.my_gear.keys().collect::<Vec<_>>(), ["Ring 1"]);
+        assert!(s.overlay.position.is_none());
+        assert_eq!(s.options_hidden, ["about"]);
+        assert_eq!(s.last_seen_version, "0.3.26");
+        apply_changes(&mut s, json!({"optionsHidden": []})).unwrap();
+        assert!(s.options_hidden.is_empty());
+    }
+
+    #[test]
+    fn no_change_leaves_the_settings_as_they_are() {
+        let mut s = Settings::default();
+        let before = serde_json::to_value(&s).unwrap();
+        apply_changes(&mut s, json!({})).unwrap();
+        assert_eq!(serde_json::to_value(&s).unwrap(), before);
+        assert!(apply_changes(&mut s, json!(["not", "fields"])).is_err());
+        assert!(apply_changes(&mut s, json!({"overlay": {"scale": "wide"}})).is_err());
+        assert_eq!(serde_json::to_value(&s).unwrap(), before);
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_old_settings() {
+        let dir = folder("failure");
+        let path = dir.join("settings.json");
+        let state = SettingsState::default();
+        save(&state, &path, json!({"language": "fr"})).unwrap();
+        // A folder in place of the temporary file: the new settings can't be written.
+        fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        let failed = state.update(Settings::default, |s| apply_changes(s, json!({"language": "en"})), |s| write_settings(&path, s), |_| panic!("told as saved"));
+        assert!(failed.is_err());
+        assert_eq!(state.get(Settings::default).language, "fr");
+        assert_eq!(read_settings(&path).unwrap().language, "fr");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_write_during_the_conversion_keeps_the_settings_read() {
+        let dir = folder("conversion");
+        let path = dir.join("settings.json");
+        let old = r#"{"theme":"obsidian","language":"fr"}"#;
+        fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
+        fs::write(&path, old).unwrap();
+        let s = read_settings(&path).unwrap();
+        assert_eq!((s.theme.as_str(), s.language.as_str()), ("glass", "fr"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+        // Written once it can be.
+        fs::remove_dir(path.with_extension("json.tmp")).unwrap();
+        read_settings(&path).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains("\"themeMigrated\": true"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The hooks read the settings at each key: never while waiting for the disk or the windows.
+    #[test]
+    fn settings_can_be_read_while_they_are_saved() {
+        let state = SettingsState::default();
+        let readable = || assert!(state.current.try_lock().is_ok());
+        state.update(Settings::default, |_| { readable(); Ok(()) }, |_| { readable(); Ok(()) }, |_| readable()).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod options_visibility_tests {
+    use super::Settings;
+
+    #[test]
+    fn visibility_defaults_and_round_trip_preserve_features() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(settings.options_hidden.is_empty());
+        let shortcuts = serde_json::to_value(&settings.shortcuts).unwrap();
+        settings.options_hidden = ["shortcuts", "window", "overlay", "prices", "trade", "profiles", "items", "experimental", "backup", "about"].iter().map(|id| (*id).into()).collect();
+        let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(restored.options_hidden, settings.options_hidden);
+        assert_eq!(serde_json::to_value(&restored.shortcuts).unwrap(), shortcuts);
+        settings.options_hidden.clear();
+        let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.options_hidden.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::Settings;
+    #[test]
+    fn migration_once_preserves_explicit_minimal_and_other_settings() {
+        for old in ["original", "obsidian", "minimal", "future"] {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"language":"en"})).unwrap();
+            settings.migrate_theme();
+            assert_eq!(settings.theme, "glass");
+            assert!(settings.theme_migrated && settings.glass_migrated);
+            settings.theme = "minimal".into();
+            let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+            saved.migrate_theme();
+            assert_eq!(saved.theme, "minimal");
+            // The sober theme: kept like any other choice.
+            saved.theme = "slate".into();
+            assert!(!saved.migrate_theme());
+            assert_eq!(saved.theme, "slate");
+            saved.theme = "invalid".into();
+            saved.migrate_theme();
+            assert_eq!(saved.theme, "glass");
+        }
+    }
+    #[test]
+    fn the_former_default_becomes_glass_once_and_every_choice_and_colour_stays() {
+        let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
+        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"textColors":colours})).unwrap() };
+        let mut settings = old("amethyst");
+        assert!(settings.migrate_theme());
+        assert_eq!(settings.theme, "glass");
+        assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
+        // Chosen again since: kept.
+        settings.theme = "amethyst".into();
+        assert!(!settings.migrate_theme());
+        assert_eq!(settings.theme, "amethyst");
+        let mut minimal = old("minimal");
+        assert!(minimal.migrate_theme());
+        assert_eq!(minimal.theme, "minimal");
+        assert!(!minimal.migrate_theme());
+    }
+    #[test]
+    fn theme_defaults_and_round_trips_without_losing_other_settings() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.theme, "glass");
+        settings.theme = "minimal".into();
+        let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(restored.theme, "minimal");
+        // Future values remain readable; frontend normalization selects Original.
+        let unknown: Settings = serde_json::from_str(r#"{"theme":"future"}"#).unwrap();
+        assert_eq!(unknown.theme, "future");
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn advanced_views_start_without_a_key_and_old_settings_load_unchanged() {
+        let path = std::env::temp_dir().join(format!("lazypoe2-trade-{}.json", std::process::id()));
+        // A file saved before this shortcut existed.
+        let mut old = serde_json::to_value(Settings { language: "fr".into(), ..Default::default() }).unwrap();
+        for set in ["shortcuts", "altShortcuts"] {
+            assert!(old[set].as_object_mut().unwrap().remove("advancedTrading").is_some());
+        }
+        fs::write(&path, old.to_string()).unwrap();
+        let mut loaded = read_settings(&path).unwrap();
+        assert!(!loaded.shortcuts.advanced_trading.is_set() && !loaded.alt_shortcuts.advanced_trading.is_set());
+        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check.label.as_str()), ("fr", "Alt + V"));
+        apply_changes(&mut loaded, serde_json::json!({"shortcuts": {"advancedTrading": bind("KeyJ", 0x4A, &["Alt"], "Alt + J")}})).unwrap();
+        write_settings(&path, &loaded).unwrap();
+        let again = read_settings(&path).unwrap();
+        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check.label.as_str()), ("Alt + J", "Alt + V"));
+        std::fs::remove_file(path).unwrap();
+    }
+    fn bind(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Binding {
+        Binding::key(code, vk, modifiers, label)
+    }
+    /// The characters of an AZERTY keyboard's punctuation keys.
+    fn azerty(vk: u32) -> Option<char> {
+        match vk {
+            0xBC => Some(','),
+            0xDD => Some('^'),
+            _ => None,
+        }
+    }
+    fn migrate(main: &mut Shortcuts, alt: &mut Shortcuts) -> bool {
+        migrate_shortcuts(main, alt, azerty)
+    }
+    fn value(main: &Shortcuts, alt: &Shortcuts) -> serde_json::Value {
+        serde_json::json!([main, alt])
+    }
+
+    #[test]
+    fn codes_and_keys_match_both_ways() {
+        for vk in (0x30..=0x39).chain(0x41..=0x5A).chain(PUNCTUATION.map(|(vk, _)| vk)) {
+            assert_eq!(typed_vk(&typed_code(vk).unwrap()), Some(vk));
+        }
+        for vk in [0, 0x01, 0x12, 0x1B, 0x61, 0x74, 229, 0xFFFF] {
+            assert_eq!(typed_code(vk), None);
+        }
+    }
+
+    #[test]
+    fn defaults_qwerty_and_other_keys_stay_as_they_are() {
+        let mut main = Shortcuts::default();
+        let mut alt = Shortcuts {
+            mod_check: bind("KeyD", 0x44, &["Alt"], "Alt + D"),
+            mod_check_sticky: bind("Semicolon", 0xBA, &["Ctrl"], "Ctrl + ;"),
+            trade_search: bind("MouseBack", 0x05, &["Ctrl"], "Ctrl + Mouse back"),
+            trade_site: bind("Digit1", 0x31, &["Alt"], "Alt + 1"),
+            // Numpad with Num Lock off, an unknown key, one typed through an input method: kept.
+            compare: bind("Numpad1", 0x23, &[], "Num 1"),
+            advanced_trading: bind("LaunchApp1", 0xB6, &["Alt"], "Alt + LaunchApp1"),
+            keep_open: bind("AltRight", 0x12, &[], "Alt"),
+            ..Shortcuts::none()
+        };
+        let before = value(&main, &alt);
+        assert!(!migrate(&mut main, &mut alt));
+        assert_eq!(value(&main, &alt), before);
+        alt.keep_open = bind("ShiftLeft", 160, &[], "Shift");
+        main.keep_open = bind("MouseMiddle", 0x04, &[], "Middle click");
+        assert!(!migrate(&mut main, &mut alt));
+    }
+
+    #[test]
+    fn the_key_typed_wins_on_azerty_and_qwertz_once() {
+        let mut main = Shortcuts {
+            // AZERTY: A and Q swapped, M, a comma, an accent key, and the ! key.
+            mod_check: bind("KeyQ", 0x41, &["Alt"], "Alt + Q"),
+            trade_search: bind("KeyA", 0x51, &["Alt"], "Alt + A"),
+            trade_site: bind("Semicolon", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"),
+            compare: bind("KeyM", 0xBC, &["Alt"], "Alt + M"),
+            advanced_trading: bind("BracketLeft", 0xDD, &["Alt"], "Alt + BracketLeft"),
+            screen_read: bind("Slash", 0xDF, &["Alt"], "Alt + !"),
+            // Held alone.
+            keep_open: bind("KeyW", 0x5A, &[], "W"),
+            ..Shortcuts::none()
+        };
+        // QWERTZ: Z, and the ö key.
+        let mut alt = Shortcuts {
+            mod_check: bind("KeyY", 0x5A, &["Alt"], "Alt + Y"),
+            compare: bind("Semicolon", 0xC0, &["Alt"], "Alt + Ö"),
+            ..Shortcuts::none()
+        };
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!(main.mod_check, bind("KeyA", 0x41, &["Alt"], "Alt + A"));
+        assert_eq!(main.trade_search, bind("KeyQ", 0x51, &["Alt"], "Alt + Q"));
+        assert_eq!(main.trade_site, bind("KeyM", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"));
+        assert_eq!(main.compare, bind("Comma", 0xBC, &["Alt"], "Alt + ,"));
+        assert_eq!(main.advanced_trading, bind("BracketRight", 0xDD, &["Alt"], "Alt + ^"));
+        assert_eq!(main.screen_read, bind("Oem8", 0xDF, &["Alt"], "Alt + !"));
+        assert_eq!(main.keep_open, bind("KeyZ", 0x5A, &[], "Z"));
+        assert_eq!(alt.mod_check, bind("KeyZ", 0x5A, &["Alt"], "Alt + Z"));
+        assert_eq!(alt.compare, bind("Backquote", 0xC0, &["Alt"], "Alt + Ö"));
+        let once = value(&main, &alt);
+        assert!(!migrate(&mut main, &mut alt));
+        assert_eq!(value(&main, &alt), once);
+    }
+
+    #[test]
+    fn two_shortcuts_never_end_on_the_same_key() {
+        let there = bind("KeyA", 0x41, &["Alt"], "Alt + A");
+        let azerty_a = bind("KeyQ", 0x41, &["Alt"], "Alt + Q");
+        // Already on Alt + A: stays, whatever its place in the list; the other keeps the Q it worked with.
+        let (mut main, mut alt) = (Shortcuts { mod_check: azerty_a.clone(), ..Shortcuts::none() }, Shortcuts { compare: there.clone(), ..Shortcuts::none() });
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!((&main.mod_check, &alt.compare), (&bind("KeyQ", 0x51, &["Alt"], "Alt + Q"), &there));
+        assert!(!migrate(&mut main, &mut alt));
+        // Its old key is taken as well: removed rather than doubled.
+        let mut main = Shortcuts { mod_check: azerty_a.clone(), trade_search: there.clone(), trade_site: bind("KeyA", 0x51, &["Alt"], "Alt + A"), ..Shortcuts::none() };
+        let mut alt = Shortcuts::none();
+        assert!(migrate(&mut main, &mut alt));
+        assert!(!main.mod_check.is_set());
+        assert_eq!((main.trade_search.vk, main.trade_site.vk), (0x41, 0x51));
+        // Other modifiers, or the held key: not the same shortcut.
+        let mut main = Shortcuts { mod_check: azerty_a, trade_search: bind("KeyA", 0x41, &["Ctrl"], "Ctrl + A"), keep_open: there, ..Shortcuts::none() };
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!(main.mod_check.label, "Alt + A");
+    }
+
+    #[test]
+    fn migrated_shortcuts_are_saved_at_the_first_read() {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-keys-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        let mut saved = Settings { language: "fr".into(), ..Default::default() };
+        saved.shortcuts.mod_check = bind("KeyQ", 0x41, &["Alt"], "Alt + Q");
+        write_settings(&path, &saved).unwrap();
+        assert_eq!(read_settings(&path).unwrap().shortcuts.mod_check.label, "Alt + A");
+        let on_disk: Settings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!((on_disk.shortcuts.mod_check.code.as_str(), on_disk.language.as_str()), ("KeyA", "fr"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

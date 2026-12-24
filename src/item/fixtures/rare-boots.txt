@@ -1,0 +1,30 @@
+Item Class: Boots
+Rarity: Rare
+Gloom March
+Charmed Shoes
+--------
+Quality: +20% (augmented)
+Evasion Rating: 245 (augmented)
+Energy Shield: 76 (augmented)
+--------
+Requires: Level 70, 51 Dex, 51 Int
+--------
+Sockets: S 
+--------
+Item Level: 71
+--------
++18% to Fire Resistance (rune)
+--------
+{ Prefix Modifier "Aqua" (Tier: 4) — Mana }
++77(65-79) to maximum Mana
+{ Prefix Modifier "Rotund" (Tier: 3) — Life }
++108(100-119) to maximum Life
+{ Prefix Modifier "Cherub's" (Tier: 1) — Evasion, Energy Shield }
++76(65-78) to Evasion Rating
++24(22-25) to maximum Energy Shield
+{ Suffix Modifier "of Convalescence" (Tier: 2) — Life }
+17.8(13.1-18) Life Regeneration per second
+{ Suffix Modifier "of Exile" (Tier: 2) — Chaos, Resistance }
++23(20-23)% to Chaos Resistance
+{ Suffix Modifier "of the Savant" (Tier: 2) — Attribute }
++29(28-30) to Intelligence

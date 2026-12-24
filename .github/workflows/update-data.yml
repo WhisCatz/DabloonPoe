@@ -1,0 +1,56 @@
+# Refreshes the mod data every day (RePoE PoE2, poe2db, the trade site's static data).
+# Installed copies of LazyPoe2 download src/data/mod-data.json from this branch once a day,
+# so a game patch doesn't need a new release.
+name: Update mod data
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  # To re-enable this workflow on each run (see the keep-alive step).
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cp src/data/mod-data.json /tmp/old.json
+      - run: npm run data
+      - run: npm test
+      # Commit only when something other than the build and fetch dates changed.
+      - name: Commit if changed
+        run: |
+          changed=$(node -e '
+            const fs = require("fs");
+            const strip = (f) => {
+              const d = JSON.parse(fs.readFileSync(f));
+              delete d.generatedAt;
+              if (d.weights) delete d.weights.fetchedAt;
+              return JSON.stringify(d);
+            };
+            console.log(strip("/tmp/old.json") === strip("src/data/mod-data.json") ? "no" : "yes");')
+          if [ "$changed" = "yes" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/data/mod-data.json
+            version=$(node -p "require('./src/data/mod-data.json').version")
+            git commit -m "Update mod data (PoE2 $version)"
+            git push
+          fi
+      # GitHub turns scheduled workflows off after 60 days without activity on a public
+      # repository; the data commits above may not happen for weeks between game patches.
+      # Re-enable the workflow through the API on each run, without an empty commit.
+      - name: Keep the schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update-data.yml/enable" || true

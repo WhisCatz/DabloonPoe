@@ -1,0 +1,14 @@
+Item Class: Relics
+Rarity: Magic
+Swift Urn Relic of Saturating
+--------
+Requires: Level 56
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Swift" (Tier: 2) — Speed }
+6(5-6)% increased Movement Speed
+{ Suffix Modifier "of Saturating" (Tier: 1) }
+Monsters have 14(11-15)% chance to drop double Sacred Water
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas

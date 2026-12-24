@@ -1,0 +1,5 @@
+/* Karla, (c) The Karla Project Authors, SIL Open Font License 1.1. Always bundled locally with the app. */
+@font-face { font-family: "Karla"; font-weight: 400; font-display: block; src: url("./assets/fonts/karla-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Karla"; font-weight: 500; font-display: block; src: url("./assets/fonts/karla-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Karla"; font-weight: 600; font-display: block; src: url("./assets/fonts/karla-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Karla"; font-weight: 700; font-display: block; src: url("./assets/fonts/karla-latin-700-normal.woff2") format("woff2"); }

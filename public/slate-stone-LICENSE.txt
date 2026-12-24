@@ -1,0 +1,12 @@
+The stone of the "Slate and gold" theme (src/assets/slate/slab.webp)
+
+Made from two photographic materials by Poly Haven (https://polyhaven.com):
+  rock_face_04         https://polyhaven.com/a/rock_face_04          the stone itself (diffuse and normal maps)
+  worn_concrete_floor  https://polyhaven.com/a/worn_concrete_floor   large light and dark patches, blurred
+
+Changes: lit from above with the normal map, grey, darkened, resized to 1640 x 1640 and compressed.
+
+Licence: CC0 1.0 Universal (public domain dedication), read on 24 December 2026 at https://polyhaven.com/license.
+Text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+The edges, lines and corners of the theme (the .svg files beside it) are drawn for LazyPoe2.

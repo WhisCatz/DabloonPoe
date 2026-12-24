@@ -1,0 +1,31 @@
+Item Class: Gloves
+Rarity: Rare
+Vortex Grip
+Utility Wraps
+--------
+Quality: +20% (augmented)
+Evasion Rating: 402 (augmented)
+Energy Shield: 127 (augmented)
+--------
+Requires: Level 61, 42 Dex, 42 Int
+--------
+Sockets: S 
+--------
+Item Level: 71
+--------
++18% to Lightning Resistance (rune)
+--------
+{ Prefix Modifier "Minstrel's" (Tier: 2) — Life, Evasion, Energy Shield }
+37(33-38)% increased Evasion and Energy Shield
++36(33-41) to maximum Life
+{ Prefix Modifier "Unreal" (Tier: 2) — Evasion, Energy Shield }
+88(80-91)% increased Evasion and Energy Shield
+{ Prefix Modifier "Cherub's" (Tier: 1) — Evasion, Energy Shield }
++72(65-78) to Evasion Rating
++23(22-25) to maximum Energy Shield
+{ Suffix Modifier "of the Kiln" (Tier: 5) — Elemental, Fire, Resistance }
++24(21-25)% to Fire Resistance
+{ Suffix Modifier "of Raiding" (Tier: 2) }
+12(11-14)% increased Rarity of Items found
+{ Suffix Modifier "of the Parched" (Tier: 4) — Mana, Physical, Attack }
+Leech 5.88(5-5.9)% of Physical Attack Damage as Mana

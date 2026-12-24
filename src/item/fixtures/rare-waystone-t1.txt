@@ -1,0 +1,25 @@
+Item Class: Waystones
+Rarity: Rare
+Blood Order
+Waystone (Tier 1)
+--------
+Monster Level: 65
+Revives Available: 1
+Item Rarity: +14% (augmented)
+Pack Size: +23% (augmented)
+Monster Rarity: +23% (augmented)
+Waystone Drop Chance: +80% (augmented)
+--------
+Item Level: 65
+--------
+{ Prefix Modifier "Deadly" (Tier: 4) — Damage, Critical }
+Monsters have 102(80-120)% increased Critical Hit Chance
+Monsters have +13(11-15)% Critical Damage Bonus
+{ Prefix Modifier "Chilling" (Tier: 4) — Damage, Elemental, Cold }
+Monsters deal 6(5-9)% of Damage as Extra Cold
+{ Prefix Modifier "Fecund" (Tier: 4) — Life }
+10(10-14)% more Monster Life
+{ Suffix Modifier "of Shadows" }
+Monsters are Evasive
+{ Suffix Modifier "of Stasis" }
+Players are periodically Cursed with Temporal Chains — Unscalable Value

@@ -1,0 +1,7 @@
+Item Class: Relics
+Rarity: Normal
+Tapestry Relic
+--------
+Item Level: 60
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas

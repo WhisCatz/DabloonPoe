@@ -1,0 +1,36 @@
+Clase de objeto: Dagas
+Rareza: Raro
+Grabador de tempestad
+Daga de ritual
+--------
+Calidad: +20% (augmented)
+Daño físico: 88-202 (augmented)
+Daño de fuego: 50-94 (fire)
+Probabilidad de impacto crítico: 16.00%
+Ataques por segundo: 1.70
+--------
+Requiere: Nivel 78, 100 Des, 80 Int
+--------
+Engarces: S 
+--------
+Nivel de objeto: 81
+--------
+Magnitud del veneno que aplicas aumentada un 25% (rune)
+--------
+{ Mod. implícito }
+Los impactos emboscadores de esta arma aplican sangre corrupta
+al impactar equivalente al 29(21-37)% del daño infligido
+--------
+{ Mod. de prefijo "del campeón" (Grado: 4) — Daño, Físico, Ataque }
+Daño físico aumentado un 50(45-54)%
++114(98-123) a la precisión
+{ Mod. de prefijo "fulgente" (Grado: 1) — Daño, Físico, Ataque }
+Agrega de 29(26-39) a 59(44-66) de daño físico
+{ Mod. de prefijo "explosivo" (Grado: 3) — Daño, Elemental, Fuego, Ataque }
+Agrega de 50(47-59) a 94(74-97) de daño de fuego
+{ Mod. de sufijo "del campeón" (Grado: 1) }
+Acumulación de aturdimiento aumentada un 77(71-80)%
+{ Mod. de sufijo "de Amanamu" profanado (Grado: 1) }
+Puedes aplicar +23(20-30) empalamientos máximos a los objetivos
+{ Mod. de sufijo "de la esencia " de fabricación (Grado: 1) — Ataque }
++2 al nivel de todas las habilidades de ataque

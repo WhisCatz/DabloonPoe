@@ -1,0 +1,24 @@
+Item Class: Waystones
+Rarity: Rare
+Grim Haven
+Waystone (Tier 15)
+--------
+Waystone Tier: 15
+Revives Available: 0 (augmented)
+Monster Pack Size: +17% (augmented)
+Magic Monsters: +29% (augmented)
+Item Rarity: +34% (augmented)
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Searing" (Tier: 1) — Damage, Elemental, Fire }
+Monsters deal 22(20-24)% of Damage as Extra Fire
+{ Prefix Modifier "Brutal" (Tier: 2) — Damage }
+17(15-19)% increased Monster Damage
+{ Suffix Modifier "of Exposure" }
+Players are periodically Cursed with Elemental Weakness
+{ Suffix Modifier "of Toughness" (Tier: 3) }
+Monsters have 60(60-69)% increased Stun Threshold
+Monsters have 72(70-79)% increased Ailment Threshold
+--------
+Corrupted

@@ -1,0 +1,155 @@
+/*
+ * The shared pieces of every window, "stained glass": panes held by black lead. A pane's colour says
+ * what a row is; ticking the row lights its pane. In a layer, so a component's own rule (its layout)
+ * always wins without a fight. Sizes in --u (the window's text size), so they follow the user's scale.
+ */
+@layer glass {
+  :root { font-family: var(--font); font-size: 15px; line-height: 1.35; color: var(--text); background-color: var(--lead-solid); font-variant-numeric: lining-nums tabular-nums; }
+  /* These windows are see-through around their panel. */
+  :root:is(.overlay, .labels, .note) { background-color: transparent; }
+  body { margin: 0; }
+  .window, .panel { --u: 1em; }
+
+  h1, h2, h3, h4, h5 { margin: 0; color: var(--text); font-weight: 800; line-height: 1.2; }
+  h1 { font-size: calc(var(--u) * 1.6); }
+  h2 { font-size: calc(var(--u) * 1.15); }
+  h3, h4 { font-size: calc(var(--u) * 1.05); }
+  h5 { font-size: calc(var(--u) * 0.95); }
+  strong, b { font-weight: 700; }
+  a { color: var(--link); }
+  summary { cursor: pointer; border-radius: 5px; }
+
+  /* A thin scrollbar in the window's colours. */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 5px; border: 2px solid var(--lead-solid); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* Buttons: small panes. The main action is gold, what is chosen is white. */
+  button {
+    font: 600 calc(var(--u) * 0.93)/1.25 var(--font); font-variant-numeric: inherit; text-align: center;
+    color: var(--text); background: var(--btn); border: 0; border-radius: 0.55em; padding: 0.32em 0.8em; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--btn-hover); }
+  button:disabled { color: var(--muted); background: var(--btn-off); cursor: default; }
+  button:is(.on, .active), button:is(.on, .active):hover:not(:disabled) { background: var(--sel); color: var(--sel-ink); font-weight: 700; }
+  button:is(.primary, .apply, .refresh, .accent) { background: linear-gradient(var(--main1), var(--main2)); color: var(--main-ink); font-weight: 700; }
+  button:is(.primary, .apply, .refresh, .accent):hover:not(:disabled) { background: var(--main1); }
+  button:is(.primary, .apply, .refresh, .accent):disabled { background: var(--btn-off); color: var(--muted); }
+  button:is(.danger, .armed, .stop) { background: var(--bad-pane); color: var(--bad-text); box-shadow: inset 0 0 0 1px var(--bad-line); }
+  button:is(.danger, .armed, .stop):hover:not(:disabled) { background: color-mix(in srgb, var(--bad-pane), #fff 14%); }
+  button:is(.danger, .armed, .stop):disabled { background: var(--btn-off); color: var(--muted); box-shadow: none; }
+  button:is(.link, .link:hover:not(:disabled)) { background: none; padding: 0; color: var(--link); font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 2px; border-radius: 3px; }
+  button.link:hover { color: var(--text); }
+  button.small { font-size: calc(var(--u) * 0.86); padding: 0.15em 0.65em; }
+  /* A line that opens or closes what is under it. */
+  button:is(.fold, .toggle, .saved-toggle, .more) { background: transparent; text-align: left; }
+
+  /* Fields */
+  select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
+    font: 400 calc(var(--u) * 0.93)/1.25 var(--font); font-variant-numeric: inherit; box-sizing: border-box; max-width: 100%;
+    color: var(--text); background-color: var(--field); border: 1px solid var(--line2); border-radius: 0.5em; padding: 0.2em 0.55em;
+  }
+  select {
+    appearance: none; padding-right: 1.6em; text-overflow: ellipsis; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3l3.5 4 3.5-4' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.55em center; background-size: 0.62em;
+  }
+  option, optgroup { background: var(--field); color: var(--text); }
+  :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+  :is(input, select, textarea):disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+  input[type="number"] { appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button { display: none; }
+  input[type="search"]::-webkit-search-cancel-button { filter: invert(1) grayscale(1); }
+  input[type="color"] { appearance: none; width: calc(var(--u) * 2.2); height: calc(var(--u) * 1.5); padding: 2px; background: var(--field); border: 1px solid var(--line2); border-radius: 0.4em; cursor: pointer; }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 0.25em; }
+
+  /* Ticks: a white tile once ticked. */
+  input:is([type="checkbox"], [type="radio"]) {
+    appearance: none; flex: none; box-sizing: border-box; width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); margin: 0; cursor: pointer; vertical-align: -0.25em;
+    background: var(--field) center/86% no-repeat; border: 1.5px solid var(--muted); border-radius: calc(var(--u) * 0.33);
+  }
+  input[type="radio"] { border-radius: 50%; }
+  input[type="checkbox"]:checked { background-color: var(--sel); border-color: var(--sel); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.4l3.3 3.3L13 4.6' fill='none' stroke='%2314131a' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  input[type="radio"]:checked { border-color: var(--sel); background-image: radial-gradient(circle, var(--sel) 0 48%, transparent 52%); }
+  input:is([type="checkbox"], [type="radio"]):disabled { opacity: 0.55; cursor: not-allowed; }
+  /* A tick and its text. */
+  .check { display: flex; align-items: center; gap: 0.5em; cursor: pointer; }
+
+  /* A bar filled up to its handle (--fill); without it, the bar is plain. */
+  input[type="range"] { appearance: none; min-width: 0; height: calc(var(--u) * 0.95); margin: 0; background: transparent; border-radius: 4px; cursor: pointer; --bar: var(--accent); }
+  input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--bar) var(--fill, 0%), var(--field) var(--fill, 0%)); box-shadow: 0 0 0 1px var(--line2); }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: #fff; border: 2px solid var(--sel-ink); }
+
+  /* Panes */
+  .pane { background: var(--pane); border-radius: 5px; padding: 0.35em 0.75em; }
+  .note-warn, .note-bad, .note-good { border-radius: 9px; padding: 0.4em 0.8em; }
+  .note-warn { background: var(--warn-pane); color: var(--warn-text); }
+  .note-bad { background: var(--bad-pane); color: var(--bad-text); font-weight: 600; }
+  .note-good { background: var(--good-pane); color: var(--text); }
+
+  /* What a modifier is. --role, its calm pane; --lit, once it matters; --role-text, its label. */
+  [data-role] { --role: var(--plain); --lit: var(--plain-lit); --role-text: var(--plain-text); }
+  [data-role="defence"] { --role: var(--defence); --lit: var(--defence-lit); --role-text: var(--defence-text); }
+  [data-role="implicit"] { --role: var(--implicit); --lit: var(--implicit-lit); --role-text: var(--implicit-text); }
+  [data-role="prefix"] { --role: var(--prefix); --lit: var(--prefix-lit); --role-text: var(--prefix-text); }
+  [data-role="suffix"] { --role: var(--suffix); --lit: var(--suffix-lit); --role-text: var(--suffix-text); }
+  /* The label above the panes of one kind, a tab on them. */
+  .tab-label { width: fit-content; margin: 0; padding: 0.08em 0.9em 0.14em; border-radius: 9px 9px 3px 3px; background: color-mix(in srgb, var(--role) var(--glass), transparent); color: var(--role-text); font-size: calc(var(--u) * 0.9); font-weight: 800; }
+  .glass-row { background: color-mix(in srgb, var(--role) var(--glass), transparent); border-radius: 5px; }
+  .glass-row.lit { background: var(--lit); box-shadow: inset 0 0 0 1.5px var(--sel); }
+
+  /* Tiers: a round boss, heavier for the best. The number is always written. */
+  .tier {
+    flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 2.05em; height: 2.05em; padding: 0 0.3em; border-radius: 1.1em; border: 1px solid var(--muted);
+    background: var(--field); color: #fff; font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1; white-space: nowrap;
+  }
+  .tier.t3 { border: 2px solid #fff; font-weight: 800; }
+  .tier:is(.t1, .t2) { background: #fff; color: #14131a; border-color: #fff; font-weight: 800; }
+  .tier.t1 { min-width: 1.75em; height: 1.75em; margin: 0.15em; box-shadow: 0 0 0 1.5px var(--lead-solid), 0 0 0 3px #fff; }
+  button.tier:hover:not(:disabled) { background: var(--accent); color: #14131a; }
+
+  /* A word that qualifies its line: New, Beta, Experimental. */
+  .badge { display: inline-block; padding: 0 0.45em; border-radius: 0.4em; background: var(--warn); color: #1c1503; font-size: calc(var(--u) * 0.82); font-weight: 700; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+  kbd { font: 600 0.88em var(--font); white-space: nowrap; color: var(--text); background: var(--field); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 0.4em; padding: 0 0.45em; }
+
+  /* The header of a window: its art, and a dark side for the name. The item's colour (--head-tint,
+     Options > Item check) takes that dark side's place, darkened so white stays readable on it. */
+  .item-head, .titlebar {
+    --head: color-mix(in srgb, var(--head-tint, var(--head-solid)) 42%, var(--head-solid));
+    background: linear-gradient(90deg, var(--head) 0 45%, transparent 85%), var(--head-art) var(--head-art-place) / var(--head-art-size) no-repeat, var(--head);
+  }
+
+  /* A window over the window: What's new, a crash, a note. */
+  .backdrop { position: fixed; inset: 0; z-index: 890; display: flex; align-items: center; justify-content: center; background: var(--shade); }
+  .dialog { box-sizing: border-box; width: min(38em, calc(100vw - 2em)); max-height: calc(100vh - 3em); overflow: auto; background: var(--page); border: 6px solid var(--lead-solid); outline: 1px solid var(--edge); border-radius: 16px; padding: 1em 1.3em; }
+
+  /* A question before something is lost. */
+  .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; margin: 0.3em 0; padding: 0.4em 0.8em; border-radius: 9px; background: var(--bad-pane); color: var(--bad-text); overflow-wrap: anywhere; }
+  .confirm button.danger { background: var(--bad-text); color: #6d1220; box-shadow: none; }
+
+  /* One section of the options: its titles, lines, ticks and explanations. */
+  .option-body { color: var(--text2); }
+  .option-body h2 { margin: 1em 0 0.35em; }
+  .option-body h3 { margin: 0.8em 0 0.25em; font-size: calc(var(--u) * 0.95); }
+  .option-body p { margin: 0.35em 0; }
+  .option-body :is(.help, .tip, .muted, .message) { color: var(--muted); font-size: calc(var(--u) * 0.88); line-height: 1.35; }
+  .option-body .name { color: var(--text); font-weight: 600; }
+  .option-body p.name { margin: 1em 0 0.3em; }
+  .option-body label > span > :is(.name, .help) { display: block; }
+  .option-body .check { align-items: flex-start; margin: 0.35em 0; }
+  .option-body .check.small { align-items: center; margin: 0; }
+  .option-body .check.sub { margin-left: 1.7em; }
+  .option-body .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.6em; margin: 0.5em 0 0.25em; }
+  .option-body .row :is(.name, .help.inline) { margin: 0; }
+  .option-body .slider { display: grid; align-items: center; gap: 0.6em; max-width: 34em; margin-bottom: 0.3em; }
+  .option-body .value { text-align: right; }
+  .option-body .off { color: var(--muted); }
+  .option-body .off .name { color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+}

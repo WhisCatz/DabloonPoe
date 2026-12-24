@@ -1,0 +1,41 @@
+// Shared by the price check and the market view: how a trade listing's price reads.
+import { modData } from "../mod-data";
+import { t } from "../i18n";
+
+/** Currency icons from the official CDN (as listed by the trade site's static data). */
+export const CDN = "https://web.poecdn.com/gen/image/";
+
+const CURRENCIES: Record<string, string> = {
+  divine: "Divine", exalted: "Exalted", chaos: "Chaos", annul: "Annul", regal: "Regal", alch: "Alch", aug: "Aug",
+  transmute: "Transmute", vaal: "Vaal", mirror: "Mirror", chance: "Chance", "greater-exalted": "Greater Exalted",
+  "perfect-exalted": "Perfect Exalted", "greater-chaos": "Greater Chaos", "perfect-chaos": "Perfect Chaos",
+};
+export const currencyName = (id: string) => CURRENCIES[id] ?? id;
+/** Full game names, for looking up icons in modData.icons. */
+const FULL_NAMES: Record<string, string> = {
+  divine: "Divine Orb", exalted: "Exalted Orb", chaos: "Chaos Orb", annul: "Orb of Annulment",
+  regal: "Regal Orb", alch: "Orb of Alchemy", aug: "Orb of Augmentation", transmute: "Orb of Transmutation",
+  vaal: "Vaal Orb", chance: "Orb of Chance", mirror: "Mirror of Kalandra",
+  "greater-exalted": "Greater Exalted Orb", "perfect-exalted": "Perfect Exalted Orb",
+  "greater-chaos": "Greater Chaos Orb", "perfect-chaos": "Perfect Chaos Orb",
+};
+/** Currency icon from the official CDN. */
+export const currencyIcon = (id: string): string | undefined => {
+  const icon = modData.icons?.[FULL_NAMES[id] ?? ""];
+  return icon ? CDN + icon : undefined;
+};
+/** "3 min", "5 h", "2 d": how long ago the item was listed. */
+export function age(iso: string) {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (!Number.isFinite(mins)) return "";
+  if (mins < 60) return `${mins} min`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)} h`;
+  return `${Math.round(mins / 1440)} d`;
+}
+
+/** A trade-site error as the user reads it (its rate limit: how long to wait). */
+export function errorText(e: unknown) {
+  const text = String(e);
+  const wait = /^wait:(\d+)/.exec(text);
+  return wait ? t("The trade site limits searches: try again in {secs} s.", { secs: wait[1] }) : t("Prices unavailable: {error}", { error: text });
+}

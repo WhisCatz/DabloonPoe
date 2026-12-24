@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Screenshots for the README: the real app views with a mocked backend (see demo.ts).
+     Served by the dev server only, never part of the app. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LazyPoe2 screenshots</title>
+    <style>
+      /* A dark, game-like backdrop behind the (transparent) overlay. */
+      html.screenshot.overlay body {
+        background: radial-gradient(ellipse at 30% 20%, #3a2a22 0%, #17110e 55%, #0b0907 100%) !important;
+        padding: 24px;
+        margin: 0;
+        min-height: 100vh;
+        box-sizing: border-box;
+        background-attachment: fixed !important;
+      }
+      html.screenshot.overlay #app { display: inline-block; }
+      /* A headless browser's resize would scale the overlay to the window (as a user resizing it). */
+      html.screenshot.overlay .panel { width: calc(100vw - 48px) !important; font-size: 15px !important; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

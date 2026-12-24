@@ -1,0 +1,28 @@
+Item Class: Helmets
+Rarity: Unique
+Abyssus
+Goliath Greathelm
+--------
+Armour: 1157 (augmented)
+--------
+Requires: Level 58, 82 Str
+--------
+Item Level: 79
+--------
+{ Unique Modifier — Defences }
+295(200-300)% increased Armour
+{ Unique Modifier — Critical }
+30(30-40)% increased Critical Hit Chance
+{ Unique Modifier — Attribute }
++15(10-20) to all Attributes
+{ Unique Modifier — Damage, Physical, Attack }
+Every Rage also grants 1 to 3 Added Physical Damage to Melee Attacks
+{ Unique Modifier }
+Every Rage also grants 1% increased physical Damage Taken
+{ Unique Modifier }
+Every Rage also grants 1 Life gained per enemy killed
+{ Unique Modifier }
+Extra gore — Unscalable Value
+--------
+When you have slain all of your enemies,
+what is left to fear?

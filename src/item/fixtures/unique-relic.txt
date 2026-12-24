@@ -1,0 +1,13 @@
+Item Class: Relics
+Rarity: Unique
+The Changing Seasons
+Seal Relic
+--------
+Item Level: 75
+--------
+{ Unique Modifier }
+Rooms are unknown on the Trial Map — Unscalable Value
+{ Unique Modifier }
+Zarokh, the Temporal deals 100(50-100)% more Damage
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas

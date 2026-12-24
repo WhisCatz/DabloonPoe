@@ -1,0 +1,20 @@
+Item Class: Two Hand Swords
+Rarity: Magic
+Crackling Saw Blade of Conflict
+--------
+Physical Damage: 49-73
+Lightning Damage: 2-54 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.15
+--------
+Requires: Level 37, 44 Str, 32 Dex
+--------
+Item Level: 38
+--------
+{ Implicit Modifier }
+Skills used while Readied have 25(20-25)% increased Area of Effect (implicit)
+--------
+{ Prefix Modifier "Crackling" (Tier: 7) — Damage, Elemental, Lightning, Attack }
+Adds 2(1-4) to 54(48-70) Lightning Damage
+{ Suffix Modifier "of Conflict" (Tier: 3) — Attack }
++3 to Level of all Melee Skills

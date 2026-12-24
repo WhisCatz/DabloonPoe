@@ -1,0 +1,124 @@
+/*
+ * The colours of every window. Components never write a colour of their own: they use these variables,
+ * and the shared pieces of glass.css (panes, buttons, fields, ticks, tiers, notices).
+ * A theme only changes values here, never a shape or a place.
+ * Contrast, 4.5:1 at least for every text on every pane, is checked by theme.test.ts.
+ */
+
+/* One unit is the window's own text size: shared pieces keep one size however deep they are nested. */
+@property --u { syntax: "<length>"; inherits: true; initial-value: 15px; }
+
+:root {
+  --font: "Karla", "Segoe UI", "Segoe UI Symbol", "Segoe UI Emoji", sans-serif;
+
+  /* Texts */
+  --text: #ffffff;
+  --text2: #e8e8f0;
+  --muted: #c3c5d2;
+  --accent: #ffd257;
+  --good: #9cecb4;
+  --warn: #ffcf70;
+  --bad: #ffb0a6;
+  --info: #8ff0ff;
+  --link: #cdd6ff;
+  --heart: #ff8fa6;
+  --rec: #ff4b3e;
+  /* The game's own meanings: a fractured modifier, an abyssal one, chaos damage. */
+  --fractured: #f0d79a;
+  --abyssal: #d9bcff;
+  --chaos: #eab0f5;
+
+  /* The black lead that holds the panes, and the neutral glass. How see-through they are is the
+     user's (Options > Overlay > Background opacity): --glass, set by the overlay. */
+  --glass: 100%;
+  --lead-solid: #050509;
+  --lead: color-mix(in srgb, var(--lead-solid) var(--glass), transparent);
+  --pane-solid: #20222d;
+  --pane: color-mix(in srgb, var(--pane-solid) var(--glass), transparent);
+  --page: #14151d;
+  --raised: #2b2e3d;
+  --edge: #4a4d5e;
+  --line: #3a3d4e;
+  --line2: #7f839b;
+
+  /* Controls */
+  --field: #0a0b10;
+  --btn: #3a3e52;
+  --btn-hover: #51566f;
+  --btn-off: #282a37;
+  --sel: #ffffff;
+  --sel-ink: #14131a;
+  --main1: #ffdf85;
+  --main2: #ffc93f;
+  --main-ink: #1c1503;
+  --focus: #ffffff;
+  --shade: #000000a6;
+  --close: #b3302a;
+
+  /* What a modifier is: calm pane, lit pane when it is ticked, its label. */
+  --defence: #38260f; --defence-lit: #7f4e10; --defence-text: #ffd39a;
+  --implicit: #11301f; --implicit-lit: #1a6b4b; --implicit-text: #a5f0cb;
+  --prefix: #172444; --prefix-lit: #2c56b8; --prefix-text: #c6d6ff;
+  --suffix: #3a162b; --suffix-lit: #8f2b62; --suffix-text: #ffc6e2;
+  --plain: #20222d; --plain-lit: #44495f; --plain-text: #e8e8f0;
+
+  /* Notices */
+  --warn-pane: #463209; --warn-text: #ffe7bd;
+  --bad-pane: #6d1220; --bad-line: #ff8d80; --bad-text: #ffffff;
+  --good-pane: #14492f; --good-line: #9cecb4;
+  --info-pane: #15264f;
+
+  /* The header of a window */
+  --head-solid: #0b1026;
+  --head-art: url("./assets/glass/fan.svg");
+  --head-art-size: cover;
+  --head-art-place: 100% 50%;
+  --disc: #0a0a10;
+
+  /* The user's own colours (Options > Overlay > Text colours) take these places: settings.ts. */
+  --current-mods: #cdd6ff;
+  --current-mods-lit: #ffffff;
+  --possible-mods: #e8e8f0;
+  --can-roll: #9cecb4;
+  --destructive: #ffb0a6;
+  --price-bars: #ffd257;
+}
+
+/* The former look's colours on the same glass: gold on amethyst, with its rune in the headers. */
+:root[data-theme="amethyst"] {
+  --accent: #f0cf85; --link: #dccbff;
+  --lead-solid: #08060c; --pane-solid: #231d2e; --page: #15111c; --raised: #31293f;
+  --edge: #897343; --line: #453a56; --line2: #a08a5c;
+  --btn: #41364f; --btn-hover: #5a4b6d; --btn-off: #2b2436;
+  --sel: #f3ddab; --main1: #f3dba0; --main2: #dcb765; --focus: #ffe3a3;
+  --prefix: #20214a; --prefix-lit: #474bb0; --suffix: #38183a; --suffix-lit: #81337f;
+  --plain: #231d2e; --plain-lit: #51456a;
+  --head-solid: #100d14; --head-art: url("./assets/amethyst-rune-texture.png"); --head-art-size: 46em auto; --head-art-place: 100% 0;
+  --price-bars: #f0cf85;
+}
+
+/* No glass colours at all: grey panes; what a modifier is stays written, and in its label's colour. */
+:root[data-theme="minimal"] {
+  --lead-solid: #0b0c0f; --pane-solid: #1d1f25; --page: #14161a; --raised: #282b32;
+  --edge: #4b4f59; --btn: #343842; --btn-hover: #4a4f5c; --btn-off: #24272d;
+  --defence: #1d1f25; --implicit: #1d1f25; --prefix: #1d1f25; --suffix: #1d1f25; --plain: #1d1f25;
+  --defence-lit: #454a57; --implicit-lit: #454a57; --prefix-lit: #454a57; --suffix-lit: #454a57; --plain-lit: #454a57;
+  --info-pane: #23272f;
+  --head-solid: #1d1f25; --head-art: none;
+}
+
+/* Dark slate and thin gold lines; the only colours left are the fan of the headers and what a colour says.
+   These are its plain colours (small windows, menus, texts); the stone itself is slate.css. */
+:root[data-theme="slate"] {
+  --text: #f4f4f3; --text2: #dcdddd; --muted: #c5c7c9; --accent: #e9dcb4; --good: #a6d8a4; --warn: #f0c67c; --bad: #ffa59a; --info: #c9d1d8; --link: #e2e4e6; --heart: #ff9c8f;
+  --lead-solid: #0a0b0c; --pane-solid: #17191a; --page: #141617; --raised: #232527;
+  --edge: #c2b487; --line: #3c3f42; --line2: #83878c;
+  --field: #0c0d0e; --btn: #3a3c3f; --btn-hover: #505357; --btn-off: #202224;
+  --sel: #e9dcb4; --sel-ink: #141517; --main1: #f5edd3; --main2: #dccb9b; --main-ink: #17181a;
+  --defence: #17191a; --implicit: #17191a; --prefix: #17191a; --suffix: #17191a; --plain: #17191a;
+  --defence-lit: #505356; --implicit-lit: #505356; --prefix-lit: #505356; --suffix-lit: #505356; --plain-lit: #505356;
+  --defence-text: #efe3bf; --implicit-text: #efe3bf; --prefix-text: #efe3bf; --suffix-text: #efe3bf; --plain-text: #efe3bf;
+  --warn-pane: #3b2f12; --bad-pane: #4b1519; --bad-line: #d9706a; --bad-text: #ffecea; --good-pane: #1b3a26; --good-line: #a6d8a4; --info-pane: #17191a;
+  --head-solid: #141517; --disc: #232527;
+  --current-mods: #c3cbf7; --possible-mods: #dcdddd; --can-roll: #a6d8a4; --destructive: #ffb0a6; --price-bars: #c6cad0;
+}

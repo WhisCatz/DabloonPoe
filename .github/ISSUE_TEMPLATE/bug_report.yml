@@ -1,0 +1,49 @@
+name: 🐞 Bug report
+description: Something doesn't work as expected
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! The more details, the faster I can fix it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: "I pressed Alt + V on a rare ring, but the overlay showed..."
+    validations:
+      required: true
+  - type: textarea
+    id: item
+    attributes:
+      label: The item (if it's about an item)
+      description: In the game, hover the item and press **Ctrl + Alt + C** (advanced copy), then paste it here.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: LazyPoe2 version
+      description: Shown in ⚙ Options → About.
+      placeholder: "0.1.0"
+  - type: dropdown
+    id: language
+    attributes:
+      label: Game language
+      options:
+        - English
+        - Français
+        - Other
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic info (optional)
+      description: |
+        In LazyPoe2, click **⚙ Options → Copy diagnostic info**, then paste it here. It contains your settings and the end of the log, but no donor name or code. Have a quick look before posting.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots are super helpful (you can paste them here).

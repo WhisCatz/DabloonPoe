@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 Questions, help & chat
+    url: https://github.com/andyanthoine/LazyPoe2/discussions
+    about: Not sure it's a bug? Want to share a craft? Head to Discussions.
+  - name: ♥ Donation code not received
+    url: https://github.com/andyanthoine/LazyPoe2#support-the-project-
+    about: Read how donation codes work. Still no code? Open a blank issue with the first name and date of your donation. Issues are public, so never post your e-mail or payment details.

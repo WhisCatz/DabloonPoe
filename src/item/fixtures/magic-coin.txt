@@ -1,0 +1,12 @@
+Item Class: Coins
+Rarity: Magic
+Prospero's Coin - Kelari's Malediction
+--------
+Item Level: 80
+--------
+{ Prefix Modifier "Prospero's" (Tier: 2) }
+Shades have 18(15-25)% increased maximum Life
+{ Suffix Modifier "of Kelari's Malediction" (Tier: 1) }
+49(30-50)% increased Blind Effect
+--------
+Corrupted
