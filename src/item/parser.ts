@@ -295,11 +295,13 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     const skill=grantedSkill(line);
     if(skill?.level!==undefined) (item.grantedSkillLevels??=[]).push({name:skill.name,level:skill.level});
   }
-  const runes = section.filter((l) => l.endsWith(" (rune)"));
-  if (runes.length) item.runes.push(...runes.map((l) => stripSuffix(l, " (rune)")));
-  const enchants = section.filter((l) => l.endsWith(" (enchant)") && !anointed.includes(l));
-  if (enchants.length) item.enchants.push(...enchants.map((l) => stripSuffix(l, " (enchant)")));
-  const looseImplicits = section.filter((l) => l.endsWith(" (implicit)"));
+  const isEnchantLine = (l: string) => /\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i.test(l);
+  const stripEnchant = (l: string) => l.replace(/\s*\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i, "");
+  const runes = section.filter((l) => /\(rune\)$/i.test(l));
+  if (runes.length) item.runes.push(...runes.map((l) => l.replace(/\s*\(rune\)$/i, "")));
+  const enchants = section.filter((l) => isEnchantLine(l) && !anointed.includes(l));
+  if (enchants.length) item.enchants.push(...enchants.map(stripEnchant));
+  const looseImplicits = section.filter((l) => /\(implicit\)$/i.test(l));
   if (looseImplicits.length) item.mods.push({ kind: "implicit", tags: [], lines: looseImplicits });
 }
 
@@ -318,8 +320,8 @@ function parseAdvancedMods(section: string[], item: ParsedItem, headerOf: (l: st
         lines: [],
       };
       item.mods.push(mod);
-    } else if (line.endsWith(" (enchant)")) {
-      item.enchants.push(stripSuffix(line, " (enchant)"));
+    } else if (/\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i.test(line)) {
+      item.enchants.push(line.replace(/\s*\(enchant\)(?:\s*[—–-]\s*Unscalable Value)?$/i, ""));
     } else if (mod) {
       mod.lines.push(line);
     }

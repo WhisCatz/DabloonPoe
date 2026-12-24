@@ -85,6 +85,12 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
     if (r !== undefined) converted.push(l.amount! * r);
   }
 
+  // If most listings (>= 70%) share the same currency (e.g. all Regal, all Chaos, all Divine),
+  // estimate directly in that currency instead of distorting into Exalted/Divine.
+  const counts = new Map<string, number>();
+  for (const l of priced) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
+  const [dominantCurrency, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
+
   let unitLabel: string;
   let values: number[];
 
@@ -95,28 +101,32 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
     const divRate = snapshot.units.divine;
     const chaosRate = snapshot.units.chaos;
     const exRate = snapshot.units.exalted;
+    const domRate = rateOf(dominantCurrency, snapshot);
 
     let divisor = 1;
-    if (divRate && divRate > 0 && medPrimary / divRate >= 0.85) {
+    if (dominantCount / priced.length >= 0.7 && domRate && domRate > 0) {
+      divisor = domRate;
+      unitLabel = currencyName(dominantCurrency);
+    } else if (divRate && divRate > 0 && medPrimary / divRate >= 0.85) {
       divisor = divRate;
       unitLabel = "Divine";
     } else if (chaosRate && chaosRate > 0 && medPrimary / chaosRate >= 1) {
       divisor = chaosRate;
       unitLabel = "Chaos";
-    } else if (exRate && exRate > 0) {
+    } else if (exRate && exRate > 0 && medPrimary / exRate >= 0.5) {
       divisor = exRate;
       unitLabel = "Exalted";
+    } else if (domRate && domRate > 0) {
+      divisor = domRate;
+      unitLabel = currencyName(dominantCurrency);
     } else {
       divisor = divRate && divRate > 0 ? divRate : 1;
-      unitLabel = divRate ? "Divine" : currencyName(priced[0]!.currency);
+      unitLabel = divRate ? "Divine" : currencyName(dominantCurrency);
     }
     values = values.map((v) => v / divisor);
   } else {
-    const counts = new Map<string, number>();
-    for (const l of priced) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
-    const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
-    values = priced.filter((l) => l.currency === main).map((l) => l.amount!).sort((a, b) => a - b);
-    unitLabel = currencyName(main);
+    values = priced.filter((l) => l.currency === dominantCurrency).map((l) => l.amount!).sort((a, b) => a - b);
+    unitLabel = currencyName(dominantCurrency);
   }
 
   const trimmed = values.length >= 5 ? values.slice(1, -1) : values;

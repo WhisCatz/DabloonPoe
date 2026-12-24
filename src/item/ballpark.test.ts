@@ -58,6 +58,16 @@ describe("estimateBallpark", () => {
     expect(est.median).toBe("7 Exalted");
   });
 
+  it("keeps the dominant listing currency (e.g. Regal) when listings are overwhelmingly in one currency", () => {
+    const regalSnapshot: RateSnapshot = {
+      values: { "Divine Orb": 1, "Chaos Orb": 0.05, "Exalted Orb": 0.01, "Regal Orb": 0.008 },
+      units: { divine: 1, chaos: 0.05, exalted: 0.01 },
+    };
+    const est = estimateBallpark(Array.from({ length: 10 }, () => listing(1, "regal")), regalSnapshot, 100)!;
+    expect(est.median).toBe("1 Regal");
+    expect(est.range).toBe("1 Regal");
+  });
+
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });

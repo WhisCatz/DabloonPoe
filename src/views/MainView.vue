@@ -127,6 +127,7 @@ onUnmounted(() => {
     @closing="dismissMainView"
     :options-open="optionsOpen"
     :help-open="helpOpen"
+    :missing-account="!!settings && !settings.trade?.account?.trim()"
     @toggle-options="optionsOpen = !optionsOpen"
     @toggle-help="helpOpen = !helpOpen"
   />

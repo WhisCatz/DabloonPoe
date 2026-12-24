@@ -691,6 +691,16 @@ async function searchTrade() {
       >
         <AppIcon name="search" style="width:18px;height:18px" />
       </button>
+      <button
+        v-if="settings && !settings.trade?.account?.trim()"
+        class="icon account-notice"
+        :title="t('Set your PoE account name to highlight your own listings (YOU) — click to open settings')"
+        :aria-label="t('Set your PoE account name')"
+        @click="openOptions('Your account')"
+      >
+        <AppIcon name="user" style="width:18px;height:18px" />
+        <span class="notice-dot" aria-hidden="true"></span>
+      </button>
       <button class="icon help" :title="t('Help')" :aria-label="t('Help')" @click="openHelp">
         <AppIcon name="circle-question-mark" style="width:18px;height:18px" />
       </button>
@@ -835,10 +845,14 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
   display: flex; flex-direction: column; justify-content: center; border-radius: 12px 12px 5px 5px; box-shadow: 0 -0.4em 0 0.4em var(--cover);
 }
 .icon {
-  display: flex; align-items: center; justify-content: center;
+  position: relative; display: flex; align-items: center; justify-content: center;
   /* Smaller only in an overlay narrower than its default width, to leave room for the title. */
   width: clamp(20px, 5.4vw, 28px); height: clamp(20px, 5.4vw, 28px); padding: 0; flex: none;
   border-radius: 50%; box-shadow: 0 0 0 1px var(--line2);
+}
+.notice-dot {
+  position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--rec); box-shadow: 0 0 0 2px var(--lead-solid); pointer-events: none;
 }
 /* A solid disc with its own rim: the icon reads the same over any piece of the glass. */
 .icon:not(.active, :hover) { background: var(--disc); }

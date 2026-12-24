@@ -11,8 +11,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import icon from "../assets/app-icon.png";
 import { t } from "../i18n";
 
-// backOpen: a view without its own title bar button (Wealth, Notepad) is open; the back arrow closes it.
-defineProps<{ optionsOpen?: boolean; helpOpen?: boolean; backOpen?: boolean }>();
+// backOpen: a view without its own title bar button is open; the back arrow closes it.
+defineProps<{ optionsOpen?: boolean; helpOpen?: boolean; backOpen?: boolean; missingAccount?: boolean }>();
 const emit = defineEmits<{ toggleOptions: []; toggleHelp: []; back: []; closing: []; pinned: [on: boolean] }>();
 
 const edition = __EDITION__;
@@ -91,12 +91,13 @@ onUnmounted(() => unlistenGame?.());
       <button
         class="gear"
         :class="{ on: optionsOpen }"
-        :title="t(optionsOpen ? 'Back' : 'Options')"
+        :title="missingAccount && !optionsOpen ? t('Options — set your PoE account name to highlight your listings (YOU)') : t(optionsOpen ? 'Back' : 'Options')"
         :aria-label="t(optionsOpen ? 'Back' : 'Options')"
         @click="$emit('toggleOptions')"
       >
         <AppIcon v-if="!optionsOpen" name="settings" class="big"/>
         <AppIcon v-else name="chevron-left"/>
+        <span v-if="missingAccount && !optionsOpen" class="notice-dot" aria-hidden="true"></span>
       </button>
       <button
         class="pin"
@@ -129,11 +130,12 @@ onUnmounted(() => unlistenGame?.());
 .release:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 3px; }
 /* Dark discs: readable on any colour of the glass. The whole height of the bar is clickable. */
 .buttons { display: flex; height: 100%; padding-right: 0.35em; }
-.buttons button { display: grid; place-items: center; width: calc(var(--u) * 2.35); height: 100%; padding: 0; background: none; border-radius: 9px; font-size: calc(var(--u) * 0.93); }
+.buttons button { position: relative; display: grid; place-items: center; width: calc(var(--u) * 2.35); height: 100%; padding: 0; background: none; border-radius: 9px; font-size: calc(var(--u) * 0.93); }
 .buttons button:focus-visible { outline-offset: -3px; }
 .buttons svg { box-sizing: content-box; width: 0.85em; height: 0.85em; padding: 0.55em; border-radius: 50%; background: var(--disc); box-shadow: inset 0 0 0 1px var(--line2); }
 .buttons svg.big { width: 1.05em; height: 1.05em; padding: 0.45em; }
 .buttons button:hover svg { background: var(--btn-hover); }
 .buttons button.on svg { background: var(--sel); color: var(--sel-ink); }
 .buttons button.close:hover svg { background: var(--close); }
+.notice-dot { position: absolute; top: 0.38em; right: 0.25em; width: 0.52em; height: 0.52em; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 2px var(--lead-solid); pointer-events: none; }
 </style>

@@ -130,16 +130,33 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "defence", title: "Defences" },
   { id: "total", title: "Pseudo Filters" },
   { id: "socket", title: "Sockets" },
+  { id: "enchant", title: "Enchantments" },
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
   { id: "unique", title: "Modifiers" },
-  { id: "enchant", title: "Enchantments" },
   { id: "skill", title: "Granted skills" },
   { id: "rune", title: "Runes" },
 ];
 const groups = computed(() =>
   GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
+);
+/** Collapsible groups: Sockets starts closed; Pseudo Filters opens automatically only when a row is pre-ticked. */
+const groupOpen = ref<Record<string, boolean>>({});
+const isCollapsible = (id: RowGroup) => id === "total" || id === "socket";
+const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
+function toggleGroup(id: RowGroup) {
+  groupOpen.value[id] = !groupOpen.value[id];
+  nextTick(() => emit("layout"));
+}
+const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
+watch(
+  found,
+  () => {
+    const pseudoTicked = found.value.rows.some((r) => r.group === "total" && picks.value[r.key]?.checked);
+    groupOpen.value = { total: pseudoTicked, socket: false };
+  },
+  { immediate: true },
 );
 /** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
@@ -177,15 +194,6 @@ function rowTitle(r: TradeRow): string {
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
-
-/** Slider bounds: the tier's roll range, or half the value up to the value. */
-function bounds(r: TradeRow): [number, number] | null {
-  // A negative roll with its range ("-13(-15--10)%"): a slider too; a "reduced" line: none.
-  if (r.flag || (r.value <= 0 && !(r.negative && r.range))) return null;
-  const min = picks.value[r.key]?.min ?? r.value;
-  if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
-  return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
-}
 const step = (r: TradeRow) => (r.group === "socket" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
 
 function toggle(r: TradeRow) {
@@ -201,14 +209,6 @@ function toggleOrigin(r: TradeRow) {
 function setBound(r: TradeRow, bound: "min" | "max", raw: string) {
   const n = raw.trim() === "" ? undefined : Number(raw.replace(",", "."));
   picks.value[r.key] = { ...picks.value[r.key], [bound]: Number.isFinite(n) ? n : undefined, checked: true };
-}
-
-/** How far the slider's handle is, for the coloured part of its bar ("40%"). */
-function fill(r: TradeRow): string {
-  const b = bounds(r);
-  if (!b || b[1] === b[0]) return "100%";
-  const v = picks.value[r.key]?.min ?? r.value;
-  return `${Math.min(100, Math.max(0, ((v - b[0]) / (b[1] - b[0])) * 100))}%`;
 }
 
 /** Ticks or unticks every row at once, values kept. */
@@ -411,75 +411,6 @@ watch([found, () => props.league], () => {
             <p v-if="useItemLevel && minimumItemLevel === undefined" class="warn">{{ t("Enter 1–100.") }}</p>
           </div>
 
-          <div v-for="g in groups" :key="g.id" class="group" :data-role="roleOf(g.id)">
-            <h3 class="tab-label">{{ t(g.title) }}</h3>
-            <div
-              v-for="r in g.rows"
-              :key="r.key"
-              class="row glass-row"
-              :class="{ on: picks[r.key]?.checked, lit: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
-              :title="rowTitle(r)"
-            >
-              <label class="line">
-                <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
-                <span class="text">
-                  <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
-                  <template v-else>{{ r.label }}</template>
-                  <span
-                    v-if="r.note === 'Q20'"
-                    class="note q20"
-                    :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
-                  >Q20</span>
-                </span>
-                <button
-                  v-if="r.origin"
-                  type="button"
-                  class="origin-tag"
-                  :class="[r.origin, { on: picks[r.key]?.useOrigin }]"
-                  :title="picks[r.key]?.useOrigin ? t('Searching as {kind} mod (click to search as any explicit)', { kind: r.origin }) : t('Searching as any explicit mod (click to search as {kind})', { kind: r.origin })"
-                  @click.stop.prevent="toggleOrigin(r)"
-                >
-                  <template v-if="picks[r.key]?.useOrigin">✓ </template>{{ r.origin.toUpperCase() }}
-                </button>
-                <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
-                <template v-if="!r.flag">
-                  <input
-                    class="min"
-                    type="number"
-                    :step="step(r)"
-                    :value="picks[r.key]?.min"
-                    :title="t('Lowest value searched')"
-                    @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
-                    @click.stop
-                  />
-                  <input
-                    class="min"
-                    type="number"
-                    :step="step(r)"
-                    :value="picks[r.key]?.max"
-                    :placeholder="t('max')"
-                    :title="t('Highest value searched')"
-                    @change="setBound(r, 'max', ($event.target as HTMLInputElement).value)"
-                    @click.stop
-                  />
-                </template>
-              </label>
-              <input
-                v-if="picks[r.key]?.checked && bounds(r)"
-                class="slider"
-                type="range"
-                :min="bounds(r)![0]"
-                :max="bounds(r)![1]"
-                :step="step(r)"
-                :value="picks[r.key]?.min"
-                :style="{ '--fill': fill(r) }"
-                @input="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
-              />
-            </div>
-          </div>
-
-          <p v-if="found.unknown.length" class="note-warn unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
-
           <section class="pane drawer">
             <button type="button" class="drawer-toggle" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
               <AppIcon :name="filtersOpen ? 'chevron-down' : 'chevron-right'" />
@@ -535,6 +466,79 @@ watch([found, () => props.league], () => {
               </div>
             </div>
           </section>
+
+          <div v-for="g in groups" :key="g.id" class="group" :data-role="roleOf(g.id)">
+            <button
+              v-if="isCollapsible(g.id)"
+              type="button"
+              class="tab-label group-toggle"
+              :aria-expanded="isGroupOpen(g.id)"
+              @click="toggleGroup(g.id)"
+            >
+              <AppIcon :name="isGroupOpen(g.id) ? 'chevron-down' : 'chevron-right'" />
+              <span>{{ t(g.title) }}</span>
+              <span class="group-count">({{ g.rows.length }})</span>
+              <span v-if="groupCheckedCount(g.rows)" class="badge">{{ groupCheckedCount(g.rows) }}</span>
+            </button>
+            <h3 v-else class="tab-label">{{ t(g.title) }}</h3>
+            <template v-if="isGroupOpen(g.id)">
+              <div
+                v-for="r in g.rows"
+                :key="r.key"
+                class="row glass-row"
+                :class="{ on: picks[r.key]?.checked, lit: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
+                :title="rowTitle(r)"
+              >
+                <label class="line">
+                  <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
+                  <span class="text">
+                    <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
+                    <template v-else>{{ r.label }}</template>
+                    <span
+                      v-if="r.note === 'Q20'"
+                      class="note q20"
+                      :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
+                    >Q20</span>
+                  </span>
+                  <button
+                    v-if="r.origin"
+                    type="button"
+                    class="origin-tag"
+                    :class="[r.origin, { on: picks[r.key]?.useOrigin }]"
+                    :title="picks[r.key]?.useOrigin ? t('Searching as {kind} mod (click to search as any explicit)', { kind: r.origin }) : t('Searching as any explicit mod (click to search as {kind})', { kind: r.origin })"
+                    @click.stop.prevent="toggleOrigin(r)"
+                  >
+                    <template v-if="picks[r.key]?.useOrigin">✓ </template>{{ r.origin.toUpperCase() }}
+                  </button>
+                  <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
+                  <template v-if="!r.flag">
+                    <input
+                      class="min"
+                      type="number"
+                      :step="step(r)"
+                      :value="picks[r.key]?.min"
+                      :placeholder="t('min')"
+                      :title="t('Lowest value searched')"
+                      @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
+                      @click.stop
+                    />
+                    <input
+                      class="min"
+                      type="number"
+                      :step="step(r)"
+                      :value="picks[r.key]?.max"
+                      :placeholder="t('max')"
+                      :title="t('Highest value searched')"
+                      @change="setBound(r, 'max', ($event.target as HTMLInputElement).value)"
+                      @click.stop
+                    />
+                  </template>
+                </label>
+              </div>
+            </template>
+          </div>
+
+          <p v-if="found.unknown.length" class="note-warn unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
         </div>
 
         <footer class="actions">
@@ -636,6 +640,10 @@ p { margin: 0; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
 .group { display: flex; flex-direction: column; gap: 0.16em; }
 .group .tab-label { font-size: calc(var(--u) * 0.78); font-weight: 600; letter-spacing: 0.02em; padding: 0.1em 0.55em; }
+.group .group-toggle { display: inline-flex; align-items: center; gap: 0.3em; width: 100%; text-align: left; border-radius: 7px; padding: 0.2em 0.45em; }
+.group .group-toggle:hover { background: var(--raised); }
+.group .group-count { font-weight: 400; opacity: 0.75; }
+.group .group-toggle .badge { margin-left: auto; padding: 0.02em 0.42em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.72); font-weight: 600; }
 .group .tab-label + .row { margin-top: -0.14em; }
 .row { padding: 0.18em 0.4em 0.18em 0.5em; }
 .line { display: flex; align-items: center; gap: 0.35em; cursor: pointer; }
@@ -653,7 +661,6 @@ p { margin: 0; }
 .row .tier.t1 { height: 1.42em; min-width: 1.42em; }
 .tier + .tier { margin-left: -0.15em; }
 .min { flex: none; width: 3.4em; padding: 0.08em 0.3em; text-align: right; font-size: calc(var(--u) * 0.85); font-variant-numeric: tabular-nums; }
-.slider { --bar: var(--price-bars); display: block; width: calc(100% - 1.5em); height: calc(var(--u) * 0.75); margin: 0.08em 0 0.08em 1.5em; }
 .drawer { padding: 0.24em 0.5em; }
 .drawer-toggle { display: flex; align-items: center; gap: 0.3em; width: 100%; background: none; padding: 0.16em 0.1em; font-size: calc(var(--u) * 0.85); font-weight: 500; color: var(--text2); text-align: left; }
 .drawer-toggle .badge { padding: 0.02em 0.42em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.74); font-weight: 600; }
