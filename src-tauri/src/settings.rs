@@ -86,7 +86,7 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
-            mod_check: Binding::key("KeyV", 0x56, &["Alt"], "Alt + V"),
+            mod_check: Binding::key("KeyE", 0x45, &["Ctrl"], "Ctrl + E"),
             mod_check_sticky: default_mod_check_sticky(),
             keep_open: Binding::key("AltLeft", 0x12, &[], "Alt"),
             close_overlay: Binding::key("Escape", 0x1B, &[], "Escape"),
@@ -223,20 +223,20 @@ fn typed_binding(binding: &Binding, layout: &impl Fn(u32) -> Option<char>) -> Op
 }
 
 fn default_trade_site() -> Binding {
-    Binding::key("KeyT", 0x54, &["Alt"], "Alt + T")
+    Binding::key("KeyT", 0x54, &["Ctrl"], "Ctrl + T")
 }
 
 fn default_trade_search() -> Binding {
-    Binding::key("KeyF", 0x46, &["Alt"], "Alt + F")
+    Binding::key("KeyD", 0x44, &["Ctrl"], "Ctrl + D")
 }
 
-/// Not set: assignable in the options (Alt + B is the screen read's).
+/// Not set: assignable in the options (Ctrl + B is the screen read's).
 fn default_mod_check_sticky() -> Binding {
     Binding::none()
 }
 
 fn default_screen_read() -> Binding {
-    Binding::key("KeyB", 0x42, &["Alt"], "Alt + B")
+    Binding::key("KeyB", 0x42, &["Ctrl"], "Ctrl + B")
 }
 
 /// Overlay position, in physical pixels, relative to the game window's top-left corner.
@@ -1248,11 +1248,11 @@ mod shortcut_tests {
         fs::write(&path, old.to_string()).unwrap();
         let mut loaded = read_settings(&path).unwrap();
         assert!(!loaded.shortcuts.advanced_trading.is_set() && !loaded.alt_shortcuts.advanced_trading.is_set());
-        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check.label.as_str()), ("fr", "Alt + V"));
+        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check.label.as_str()), ("fr", "Ctrl + E"));
         apply_changes(&mut loaded, serde_json::json!({"shortcuts": {"advancedTrading": bind("KeyJ", 0x4A, &["Alt"], "Alt + J")}})).unwrap();
         write_settings(&path, &loaded).unwrap();
         let again = read_settings(&path).unwrap();
-        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check.label.as_str()), ("Alt + J", "Alt + V"));
+        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check.label.as_str()), ("Alt + J", "Ctrl + E"));
         std::fs::remove_file(path).unwrap();
     }
     fn bind(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Binding {

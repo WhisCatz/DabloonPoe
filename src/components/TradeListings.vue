@@ -2,7 +2,6 @@
 // The listings of a trade site search: price, age, seller, the listed item on request, a link to the
 // trade site and, once the user turned it on, the site's Travel to Hideout. The price check and Advanced Trading show the same.
 import { computed, nextTick, ref } from "vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import AppIcon from "./AppIcon.vue";
 import { tierClass } from "../glass";
 import { readable } from "../readable-color";
@@ -10,13 +9,12 @@ import { t } from "../i18n";
 import { hasScores, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { age, currencyIcon, currencyName } from "../item/listing";
 import type { ListingItem } from "../item/listing-item";
-import { sellerQuery, shownAmount, type Listing } from "../item/trade-listing";
-import { tradeUrl } from "../item/trade";
+import { shownAmount, type Listing } from "../item/trade-listing";
 
 const props = defineProps<{
   listings: Listing[];
   league: string;
-  /** The search as it is now, to open one seller's listings on the trade site. */
+  /** The search as it is now. */
   query: () => object;
   /** Item check rules with points: each listing gets its gear score. */
   rules?: ItemRules;
@@ -64,12 +62,6 @@ function toggleItem(l: Listing) {
   opened.value[l.id] = !opened.value[l.id];
   nextTick(() => emit("layout"));
 }
-
-/**
- * One listing on the trade site: the trade site can't open a single listing, so the search is
- * opened limited to its seller (their item first, with its Travel to Hideout or whisper button).
- */
-const openListing = (l: Listing) => openUrl(tradeUrl(sellerQuery(props.query(), l.account), props.league));
 </script>
 
 <template>
@@ -95,12 +87,6 @@ const openListing = (l: Listing) => openUrl(tradeUrl(sellerQuery(props.query(), 
           @click="toggleItem(l)"
         >
           <AppIcon name="eye" style="width:13px;height:13px" />
-        </button>
-        <button
-          :title="t('Open on the trade site, to see the item or travel to the seller\'s hideout')"
-          @click="openListing(l)"
-        >
-          <AppIcon name="external-link" />
         </button>
       </td>
     </tr>
@@ -131,22 +117,21 @@ const openListing = (l: Listing) => openUrl(tradeUrl(sellerQuery(props.query(), 
 </template>
 
 <style scoped>
-.listings { width: 100%; border-collapse: separate; border-spacing: 0 0.18em; margin: -0.18em 0; font-size: calc(var(--u) * 0.91); font-variant-numeric: tabular-nums; }
-td { padding: 0.14em 0.4em; background: var(--pane); color: var(--text2); font-weight: 400; }
+.listings { width: 100%; border-collapse: separate; border-spacing: 0 0.18em; margin: -0.18em 0; font-size: calc(var(--u) * 0.9); font-variant-numeric: tabular-nums; table-layout: fixed; }
+td { padding: 0.14em 0.32em; background: var(--pane); color: var(--text2); font-weight: 400; }
 tr > td:first-child { border-radius: 5px 0 0 5px; }
 tr > td:last-child { border-radius: 0 5px 5px 0; }
-.amount { text-align: right; color: var(--text); font-size: calc(var(--u) * 1.0); font-weight: 700; width: 3em; }
-.currency { white-space: nowrap; }
-.currency img { width: 1.35em; height: 1.35em; vertical-align: -0.3em; margin-right: 0.25em; }
-.age { color: var(--muted); white-space: nowrap; font-size: calc(var(--u) * 0.86); }
-.seller { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.you-badge { display: inline-block; margin-right: 0.3em; padding: 0.02em 0.35em; border-radius: 4px; background: var(--accent); color: var(--main-ink); font-size: calc(var(--u) * 0.7); font-weight: 700; vertical-align: 0.06em; }
-.instant { margin-right: 0.2em; }
-.go { width: 7.2em; text-align: right; white-space: nowrap; }
-.go button { padding: 0.26em 0.52em; line-height: 1; vertical-align: middle; }
-.go button + button { margin-left: 0.2em; }
+.amount { text-align: right; color: var(--text); font-size: calc(var(--u) * 0.98); font-weight: 700; width: 2.8em; }
+.currency { white-space: nowrap; width: 4.5em; overflow: hidden; text-overflow: ellipsis; }
+.currency img { width: 1.3em; height: 1.3em; vertical-align: -0.28em; margin-right: 0.2em; }
+.age { color: var(--muted); white-space: nowrap; font-size: calc(var(--u) * 0.84); width: 3.4em; }
+.seller { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.you-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; background: var(--accent); color: var(--main-ink); font-size: calc(var(--u) * 0.68); font-weight: 700; vertical-align: 0.06em; }
+.instant { margin-right: 0.15em; }
+.go { width: 2.3em; text-align: right; white-space: nowrap; }
+.go button { padding: 0.24em 0.45em; line-height: 1; vertical-align: middle; }
 /* The verdict's colour fills the score; a dimmed listing keeps a hollow one and readable greys. */
-tr > td.score { width: 3.1em; border-radius: 9px 3px 3px 9px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-weight: 700; text-align: center; }
+tr > td.score { width: 2.7em; border-radius: 9px 3px 3px 9px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-weight: 700; text-align: center; }
 tr.dim > td { background: color-mix(in srgb, var(--page) var(--glass), transparent); color: var(--muted); }
 tr.dim > td.amount { font-weight: 500; }
 tr.dim > td.score { background: var(--field); color: var(--verdict); box-shadow: inset 0 0 0 2px var(--verdict); }

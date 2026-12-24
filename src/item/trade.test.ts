@@ -435,3 +435,31 @@ Item Level: 80
     expect(idsOrigin.some((id: string) => id.startsWith("desecrated.stat_"))).toBe(true);
   });
 });
+
+describe("corrupted enchantments on armour", () => {
+  const helmet = parseItem(`Item Class: Helmets
+Rarity: Rare
+Honour Corona
+Ancestral Tiara
+--------
+Quality: +20% (augmented)
+Energy Shield: 330 (augmented)
+--------
+Item Level: 82
+--------
+21% increased Energy Shield (enchant)
++30 to Spirit (enchant)
+--------
+{ Prefix Modifier "Resplendent" (Tier: 1) }
+99(92-100)% increased Energy Shield
+--------
+Corrupted`)!;
+
+  it("exposes corrupted enchantment stats as trade rows", () => {
+    expect(helmet.enchants).toEqual(["21% increased Energy Shield", "+30 to Spirit"]);
+    const found = tradeRows(helmet, data);
+    const enchRows = found.rows.filter((r) => r.group === "enchant");
+    expect(enchRows.length).toBe(2);
+    expect(enchRows.map((r) => r.target.id)).toEqual(["enchant.stat_4015621042", "enchant.stat_3981240776"]);
+  });
+});

@@ -1,15 +1,15 @@
 /*
  * The "midnight" theme (Midnight Copper): deep night-mode midnight navy over a full-window
- * PoE2-inspired feathered botanical relief background, framed in grim-copper capsule borders
+ * PoE2-inspired feathered botanical relief background, framed in dark grim-copper capsule borders
  * with crisp warm-ivory typography. Scoped entirely inside :root[data-theme="midnight"].
  */
 :root[data-theme="midnight"] {
   --relief: url("./assets/midnight/relief.webp");
   --relief-glass: -webkit-cross-fade(linear-gradient(#0000, #0000), var(--relief), var(--glass));
-  --copper-line: color-mix(in srgb, var(--edge) 42%, transparent);
-  --copper-strong: color-mix(in srgb, var(--line2) 72%, transparent);
-  --copper-frame: color-mix(in srgb, var(--edge) 62%, transparent);
-  --copper-sheen: color-mix(in srgb, var(--accent) 18%, transparent);
+  --copper-line: color-mix(in srgb, var(--edge) 34%, transparent);
+  --copper-strong: color-mix(in srgb, var(--line2) 64%, transparent);
+  --copper-frame: color-mix(in srgb, var(--edge) 52%, transparent);
+  --copper-sheen: color-mix(in srgb, var(--accent) 14%, transparent);
   --surface: color-mix(in srgb, var(--pane-solid) 76%, transparent);
   --surface-lit: color-mix(in srgb, var(--plain-lit) 86%, transparent);
   --surface-raised: color-mix(in srgb, var(--raised) 84%, transparent);
@@ -26,6 +26,10 @@
   --suffix-lit: var(--surface-lit);
   --plain-lit: var(--surface-lit);
   --info-pane: color-mix(in srgb, var(--raised) 88%, transparent);
+
+  /* Quiet dark-copper scrollbar */
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--edge) 50%, var(--raised)); border-color: var(--lead-solid); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--line2); }
 
   /* Full-window PoE2 feathered botanical relief background with grim-copper outer frame */
   :is(.panel, .window, .dialog) {
@@ -49,7 +53,7 @@
     padding-bottom: 0.35em;
   }
 
-  /* Bento-style rounded panes & capsules with grim-copper borders */
+  /* Bento-style rounded panes & capsules with dark grim-copper borders */
   .pane {
     background: var(--surface);
     border: 1px solid var(--copper-line);
@@ -69,12 +73,13 @@
     box-shadow: inset 0 1px 0 var(--copper-sheen);
   }
 
-  /* Quiet section labels */
+  /* Coloured, crisp section tabs (like Minimal) so Weapon/Implicit/Prefixes/Suffixes stand out clearly */
   .tab-label {
     background: transparent;
-    color: var(--muted);
+    color: var(--role-text);
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
   }
 
   /* Toolbar ghost buttons + crisp active pill */
@@ -103,15 +108,15 @@
     border-color: var(--copper-strong);
   }
 
-  /* Listings table rows: translucent midnight with subtle grim-copper accent */
-  .listings td {
+  /* Listings table rows: keep td.score verdict colour intact! */
+  .listings td:not(.score) {
     background: color-mix(in srgb, var(--raised) 68%, transparent);
     border-top: 1px solid color-mix(in srgb, var(--edge) 18%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--edge) 18%, transparent);
   }
-  .listings tr > td:first-child { border-left: 1px solid color-mix(in srgb, var(--edge) 22%, transparent); border-radius: 7px 0 0 7px; }
+  .listings tr > td:first-child:not(.score) { border-left: 1px solid color-mix(in srgb, var(--edge) 22%, transparent); border-radius: 7px 0 0 7px; }
   .listings tr > td:last-child { border-right: 1px solid color-mix(in srgb, var(--edge) 22%, transparent); border-radius: 0 7px 7px 0; }
-  .listings tr.mine > td {
+  .listings tr.mine > td:not(.score) {
     background: color-mix(in srgb, var(--plain-lit) 88%, transparent);
     border-color: var(--copper-strong);
   }

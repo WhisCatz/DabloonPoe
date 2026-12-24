@@ -401,7 +401,7 @@ watch([found, () => props.league], () => {
           <div class="pane core-filters">
             <label v-if="!found.unique && found.category && found.resolved" class="check base">
               <input v-model="sameBase" type="checkbox" />
-              {{ t("Only {base}", { base: found.base }) }}
+              <span>{{ t("Only") }} <span class="base-name">{{ found.base }}</span></span>
             </label>
             <label v-if="!item.gem" class="check base ilvl">
               <input v-model="useItemLevel" type="checkbox" />
@@ -630,6 +630,7 @@ p { margin: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
 .core-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.75em; padding: 0.3em 0.55em; }
 .core-filters .ilvl { margin-left: auto; }
+.core-filters .base-name { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; color: var(--text); }
 .core-filters .warn { width: 100%; color: var(--warn); font-size: calc(var(--u) * 0.82); }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }

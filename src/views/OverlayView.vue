@@ -816,7 +816,7 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .actions {
   /* Above the resize edges: a click on the corner of the last button never starts a resize. */
   position: sticky; top: 0.4em; z-index: 11; height: 0;
-  margin: 0; padding-right: 0.45em; display: flex; justify-content: flex-end; gap: 0.25rem;
+  margin: 0; padding-right: 0.45em; display: flex; justify-content: flex-end; gap: 0.42rem;
 }
 /* "Support DabloonPoe", kept at the bottom edge (sticky offsets count from inside the panel's padding). */
 .donate { position: sticky; bottom: 0; z-index: 2; margin-top: 0.25em; border-radius: 5px 5px 12px 12px; box-shadow: 0 0.4em 0 0.3em var(--cover); }
