@@ -213,6 +213,10 @@ onUnmounted(() => unlisten?.());
       <input type="checkbox" :checked="trade().autoSearch === true" @change="update({ autoSearch: ($event.target as HTMLInputElement).checked })" />
       {{ t("Search automatically when opening price check (off by default to save GGG trade API rate limit)") }}
     </label>
+    <label class="check">
+      <input type="checkbox" :checked="trade().autoOpenComplex === true" @change="update({ autoOpenComplex: ($event.target as HTMLInputElement).checked })" />
+      {{ t("Automatically open the trade site in your browser when a query is too complex (off = show button)") }}
+    </label>
     <div class="row">
       <span class="name">{{ t("Relax button step") }}</span>
       <input

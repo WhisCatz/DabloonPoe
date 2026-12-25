@@ -637,6 +637,13 @@ Item Level: 82
     expect(weightGroup!.value?.min).toBe(65);
     expect(weightGroup!.filters.map((f) => f.id)).toContain("implicit.stat_3917489142");
     expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_3917489142");
+    // In-overlay query prunes unused buckets to stay under GGG's unauthenticated complexity cap.
+    expect(weightGroup!.filters.length).toBeLessThanOrEqual(3);
+    // Browser trade site query keeps all 7 buckets.
+    const siteQ = tradeQuery(found, { "t-total_rarity": { checked: true, min: 65 } }, DEFAULT_TRADE_OPTIONS, goldRing, true) as {
+      query: { stats: { type: string; filters: { id: string }[] }[] };
+    };
+    expect(siteQ.query.stats.find((s) => s.type === "weight")!.filters).toHaveLength(7);
   });
 
   it("sums Implicit + Explicit Spirit, % max ES, and 2+ Attributes on a Solar Amulet", () => {

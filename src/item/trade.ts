@@ -58,6 +58,8 @@ export interface TradeOptions {
   autoTickPremium?: boolean;
   /** Minimum stat rank to auto-tick on Similar price checks ("S+", "S", "A", or "off"). */
   autoTickRank?: "off" | "S+" | "S" | "A";
+  /** Automatically open the official trade site when an in-overlay query hits GGG's complexity limit (off by default). */
+  autoOpenComplex?: boolean;
   /** Currency highlighted in the Estimated Value hover conversion popover ("chaos" by default, or "none"). */
   highlightConversion?: "chaos" | "exalted" | "annul" | "none";
 }
@@ -121,6 +123,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   relaxStep: 5,
   showEstimate: true,
   autoSearch: false,
+  autoOpenComplex: false,
   autoTickPremium: true,
   autoTickRank: "A",
   highlightConversion: "chaos",
@@ -195,8 +198,8 @@ export interface TradeRow {
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
   /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
-  /** alts: the same text's other stat ids; weighted: combined stats (count in-overlay, weighted sum on site). */
-  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; alwaysWeight?: boolean; explicitId?: string } | { kind: "equipment"; id: string };
+  /** alts: the same text's other stat ids; weighted: combined stats (weightedOverlay in-overlay to stay under unauthenticated complexity limits, full weighted on site). */
+  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; weightedOverlay?: string[]; alwaysWeight?: boolean; explicitId?: string } | { kind: "equipment"; id: string };
   /** Special mod origin (Fractured, Desecrated, Crafted, Corrupted) that can be searched specifically or as a generic explicit. */
   origin?: ModOrigin;
   /** The item's value (negative for a "reduced" line searched as "increased"). */
@@ -722,10 +725,14 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 
   // Multi-bucket stats without an official GGG pseudo (e.g. Gold Ring/Amulet triple Rarity, Solar Amulet Spirit):
   // combined into one weighted-sum total row when 2+ lines roll on the item.
+  // In-overlay queries use `weightedOverlay` (only the buckets present on the item + explicit) to stay under
+  // GGG's unauthenticated query-complexity cap; opening on the trade site uses all buckets.
   if (!relic) {
     const rarityLines = lines.filter((x) => x.id && /^#% increased rarity of items found$/i.test(x.english));
     if (rarityLines.length >= 2) {
       const value = round(rarityLines.reduce((a, x) => a + x.value, 0));
+      const allRarity = ["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3917489142`);
+      const overlayRarity = [...new Set(["explicit.stat_3917489142", ...rarityLines.map((x) => x.id!)])];
       const row: TradeRow = {
         key: "t-total_rarity",
         group: "total",
@@ -734,7 +741,8 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
           kind: "stat",
           id: "custom.total_rarity",
           alwaysWeight: true,
-          weighted: ["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3917489142`),
+          weighted: allRarity,
+          weightedOverlay: overlayRarity,
         },
         value,
       };
@@ -744,6 +752,11 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     const spiritLines = lines.filter((x) => x.id && /^# to spirit$/i.test(x.english));
     if (spiritLines.length >= 2) {
       const value = round(spiritLines.reduce((a, x) => a + x.value, 0));
+      const allSpirit = [
+        ...["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3981240776`),
+        ...["explicit", "fractured", "rune", "desecrated"].map((g) => `${g}.stat_2704225257`),
+      ];
+      const overlaySpirit = [...new Set(["explicit.stat_3981240776", ...spiritLines.map((x) => x.id!)])];
       const row: TradeRow = {
         key: "t-total_spirit",
         group: "total",
@@ -752,10 +765,8 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
           kind: "stat",
           id: "custom.total_spirit",
           alwaysWeight: true,
-          weighted: [
-            ...["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3981240776`),
-            ...["explicit", "fractured", "rune", "desecrated"].map((g) => `${g}.stat_2704225257`),
-          ],
+          weighted: allSpirit,
+          weightedOverlay: overlaySpirit,
         },
         value,
       };
@@ -915,11 +926,12 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
     else if (r.target.weighted) {
+      const ids = forSite ? r.target.weighted : (r.target.weightedOverlay ?? r.target.weighted);
       if (forSite || r.target.alwaysWeight) {
         either.push({
           type: "weight",
           value,
-          filters: r.target.weighted.map((id) => ({ id, value: { weight: 1 }, disabled: false })),
+          filters: ids.map((id) => ({ id, value: { weight: 1 }, disabled: false })),
         });
       } else {
         const minCount = Math.min(2, r.parts?.length ?? 2);
@@ -927,7 +939,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
         either.push({
           type: "count",
           value: { min: minCount },
-          filters: r.target.weighted.map((id) => statFilter(id, perStat)),
+          filters: ids.map((id) => statFilter(id, perStat)),
         });
       }
     } else if (r.target.alts)

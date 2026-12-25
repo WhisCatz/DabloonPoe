@@ -675,3 +675,91 @@ export async function importPob2Code(raw: string): Promise<Pob2ImportResult> {
     rules: { ...rules, preset: "pob2" },
   };
 }
+
+export interface SynergyResult {
+  rank: StatRank;
+  /** Beginner-friendly explanation shown in the rank badge tooltip when adjusted. */
+  reason?: string;
+}
+
+const CASTER_SLOTS = /^(?:wands?|staves|staff|foci|focus|sceptres?)$/i;
+const ARMOUR_SLOTS = /^(?:body armours?|helmets?|gloves|boots|shields?|bucklers?|foci|focus)$/i;
+const WEAPON_SLOTS = /(?:sword|axe|mace|bow|crossbow|spear|dagger|claw|quarterstaff|warstaff|flail|talisman)/i;
+
+function demoteOne(rank: StatRank): StatRank {
+  if (rank === "S+") return "S";
+  if (rank === "S") return "A";
+  if (rank === "A") return "B";
+  return rank;
+}
+
+/**
+ * Adjusts a stat's rank based on item-level synergy: "% increased X" mods are worth far less
+ * when the same item lacks the corresponding flat "Adds / +to X" stat (or spell/cast synergy).
+ */
+export function synergyAdjust(
+  rawStatKey: string,
+  itemClass: string,
+  rank: StatRank,
+  itemStatKeys: readonly string[],
+): SynergyResult {
+  if (rank !== "S+" && rank !== "S" && rank !== "A") return { rank };
+  const key = rawStatKey.trim().toLowerCase();
+  const normalized = itemStatKeys.map((k) => k.trim().toLowerCase());
+
+  // 1. Standalone "% increased Cold/Fire/Lightning Damage" on non-caster slots (e.g. Rings).
+  const elemMatch = /^#% increased (cold|fire|lightning) damage$/.exec(key);
+  if (elemMatch && !CASTER_SLOTS.test(itemClass)) {
+    const elem = elemMatch[1]!;
+    const hasFlatElem = normalized.some((k) => new RegExp(`^adds # to # ${elem} damage(?: to attacks)?$`).test(k));
+    const hasCasterSynergy = normalized.some((k) =>
+      k === "#% increased cast speed" ||
+      k === "#% increased spell damage" ||
+      /^# to level of all .*spell skills$/.test(k),
+    );
+    if (!hasFlatElem && !hasCasterSynergy) {
+      const label = elem[0]!.toUpperCase() + elem.slice(1);
+      return {
+        rank: "B",
+        reason: `Lowered from ${rank} to B: standalone % increased ${label} Damage is much weaker without matching flat Adds ${label} Damage (or Spell/Cast synergy) on this item.`,
+      };
+    }
+  }
+
+  // 2. Local "% increased Armour / Evasion / Energy Shield" on armour without matching flat defence.
+  if (ARMOUR_SLOTS.test(itemClass)) {
+    const defMatch = /^#% increased (armour|evasion rating|energy shield|armour and evasion|armour and energy shield|evasion and energy shield|armour, evasion and energy shield)$/.exec(key);
+    if (defMatch) {
+      const text = defMatch[1]!;
+      const wantsArmour = text.includes("armour");
+      const wantsEvasion = text.includes("evasion");
+      const wantsEs = text.includes("energy shield");
+      const hasMatchingFlat = normalized.some((k) =>
+        (wantsArmour && k === "# to armour") ||
+        (wantsEvasion && k === "# to evasion rating") ||
+        (wantsEs && k === "# to maximum energy shield"),
+      );
+      if (!hasMatchingFlat) {
+        const next = demoteOne(rank);
+        return {
+          rank: next,
+          reason: `Lowered from ${rank} to ${next}: % increased defence is much stronger when paired with a flat +Armour/Evasion/ES roll on the same item.`,
+        };
+      }
+    }
+  }
+
+  // 3. Weapon "% increased Physical Damage" without flat "Adds # to # Physical Damage".
+  if (WEAPON_SLOTS.test(itemClass) && key === "#% increased physical damage") {
+    const hasFlatPhys = normalized.some((k) => k === "adds # to # physical damage");
+    if (!hasFlatPhys) {
+      const next = demoteOne(rank);
+      return {
+        rank: next,
+        reason: `Lowered from ${rank} to ${next}: % increased Physical Damage needs flat Adds Physical Damage on the weapon for top pDPS.`,
+      };
+    }
+  }
+
+  return { rank };
+}

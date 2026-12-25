@@ -85,9 +85,7 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
         if in_game && overlay::is_visible(app) {
             active.push((shortcuts.close_overlay, Action::CloseOverlay));
         }
-        // Works anywhere, not only in the game. A key is watched by `watch_show_window_key`
-        // (never reserved); a mouse button goes through the mouse hook.
-        if shortcuts.show_window.is_set() && shortcuts.show_window.is_mouse() {
+        if in_game && shortcuts.show_window.is_set() && shortcuts.show_window.is_mouse() {
             active.push((shortcuts.show_window, Action::ShowWindow));
         }
     }
@@ -269,13 +267,19 @@ pub fn watch_show_window_key(app: AppHandle) {
                 .collect();
             refreshed = Instant::now();
         }
+        // Only trigger while PoE2 or the DabloonPoe overlay is focused, so accidental Shift + Space
+        // while typing in Discord/browser never pops up the window.
+        if !is_game_focused() && !overlay::is_focused(&app) {
+            was_down = false;
+            continue;
+        }
         // Down: one of the keys (main or alternate) with its modifiers.
         let pressed = bindings.iter().find(|b| {
             is_key_down(windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(b.vk as u16)) && modifiers_match(b)
         });
         let down = pressed.is_some();
         if let Some(b) = pressed.filter(|_| !was_down) {
-            debug::line(format!("[keys] {} seen: opening the LazyPoe2 window (the key still reaches other apps)", b.label));
+            debug::line(format!("[keys] {} seen: opening the DabloonPoe window", b.label));
             let app = app.clone();
             std::thread::spawn(move || run_action(&app, Action::ShowWindow));
         }
