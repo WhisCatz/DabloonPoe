@@ -239,7 +239,7 @@ const activeSet = computed(() => settings.value?.itemCheck?.activeSet ?? 1);
 /** The saved gear's total gear score (uniques, items without known tiers and the set not in use left out). */
 const gearTotal = computed(() => {
   const scored = myGear.value.filter((g) => g.scored && !g.inactive);
-  return { total: Math.round(scored.reduce((sum, g) => sum + (g.scored?.total ?? 0), 0) * 10) / 10, count: scored.length, left: myGear.value.filter((g) => !g.scored && !g.inactive).length };
+  return { total: Math.round(scored.reduce((sum, g) => sum + (g.scored?.total ?? 0), 0)), count: scored.length, left: myGear.value.filter((g) => !g.scored && !g.inactive).length };
 });
 /** "Ring 1" translated; an item type as it is. */
 const slotName = (slot: string) => {
