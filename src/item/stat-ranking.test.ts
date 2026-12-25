@@ -179,4 +179,28 @@ describe("synergyAdjust", () => {
     const physPaired = synergyAdjust("#% increased physical damage", "Bows", "S+", ["#% increased physical damage", "adds # to # physical damage"]);
     expect(physPaired.rank).toBe("S+");
   });
+
+  it("handles real PoE2 advanced-copy labels with (min-max) roll ranges (e.g. Gold Ring)", async () => {
+    const { ruleKey } = await import("./item-rules");
+    const { synergyAdjust } = await import("./stat-ranking");
+    expect(ruleKey("37(35-40)% increased Cold Damage")).toBe("#% increased cold damage");
+    expect(ruleKey("Adds 12(10-15) to 24(20-28) Cold Damage to Attacks")).toBe("adds # to # cold damage to attacks");
+    expect(ruleKey("30.2(29.1-33) Life Regeneration per second")).toBe("# life regeneration per second");
+
+    const ringRows = [
+      "14(12-15)% increased Rarity of Items found",
+      "37(35-40)% increased Cold Damage",
+      "33(29-34)% increased Fire Damage",
+      "+36(36-40)% to Cold Resistance",
+      "+28(28-30) to Intelligence",
+      "17(15-18)% increased Rarity of Items found",
+    ];
+    const cold = synergyAdjust(ruleKey("37(35-40)% increased Cold Damage"), "Rings", "S", ringRows.map(ruleKey));
+    const fire = synergyAdjust(ruleKey("33(29-34)% increased Fire Damage"), "Rings", "S", ringRows.map(ruleKey));
+    expect(cold.rank).toBe("B");
+    expect(fire.rank).toBe("B");
+
+    const pairedRing = [...ringRows, "Adds 12(10-15) to 24(20-28) Cold Damage to Attacks"];
+    expect(synergyAdjust(ruleKey("37(35-40)% increased Cold Damage"), "Rings", "S", pairedRing.map(ruleKey)).rank).toBe("S");
+  });
 });

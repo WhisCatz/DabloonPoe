@@ -6,8 +6,10 @@
  * Usage:
  *   node scripts/update-meta-weights.mjs [--league "Conquerors of Wraeclast"] [--high-min 100] [--delay-ms 2500] [--dry-run]
  *
- * Designed to work as early as Day 1–4 of a league (using adaptive Exalted thresholds when
- * Divine listings are sparse) as well as mid-league. Respects GGG rate limits strictly.
+ * Samples the newest listings first (`indexed: desc`, with automatic fallback to `price: asc`)
+ * at >= 2 Divine (falling back to >= 1 Divine, then >= 40 Exalted on Day 1-2) vs. a 3-20 Exalted
+ * mid-price band (30 items per band). Preserves curated baseline entries while allowing previously
+ * auto-promoted stats to cool off if they lose lift in newer meta snapshots.
  */
 
 import fs from "node:fs";
@@ -19,6 +21,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PRESETS_PATH = path.join(ROOT, "src", "data", "stat-presets.json");
 const MOD_DATA_PATH = path.join(ROOT, "src", "data", "mod-data.json");
+
+const SAMPLE_SIZE = 30;
+const MIN_BAND_ITEMS = 8;
 
 const CATEGORIES = [
   { tradeType: "armour.boots", itemClass: "Boots" },
@@ -38,7 +43,11 @@ const CATEGORIES = [
   { tradeType: "armour.quiver", itemClass: "Quivers" },
 ];
 
-const displayText = (text) => text.replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#").replace(/\n/g, " / ");
+const displayText = (text) =>
+  text
+    .replace(/[+-]?\d+(?:\.\d+)?\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "#")
+    .replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#")
+    .replace(/\n/g, " / ");
 const ruleKey = (text) => displayText(text).toLowerCase().trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -70,7 +79,11 @@ async function fetchJson(url, options = {}) {
     await sleep((retry + 2) * 1000);
     return fetchJson(url, options);
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status} for ${url}`);
+    err.status = res.status;
+    throw err;
+  }
   return res.json();
 }
 
@@ -82,7 +95,7 @@ async function resolveLeague(explicit) {
   return softcore?.id || leagues[0]?.id || "Standard";
 }
 
-async function sampleBand(league, tradeType, minPrice, maxPrice, currency, delayMs) {
+async function searchBand(league, tradeType, minPrice, maxPrice, currency, sort, delayMs) {
   const query = {
     query: {
       status: { option: "securable" },
@@ -99,14 +112,29 @@ async function sampleBand(league, tradeType, minPrice, maxPrice, currency, delay
         },
       },
     },
-    sort: { price: "asc" },
+    sort,
   };
   await sleep(delayMs);
-  const search = await fetchJson(`https://www.pathofexile.com/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
+  return fetchJson(`https://www.pathofexile.com/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
     method: "POST",
     body: JSON.stringify(query),
   });
-  const ids = (search.result || []).slice(0, 20);
+}
+
+async function sampleBand(league, tradeType, minPrice, maxPrice, currency, delayMs) {
+  let search;
+  try {
+    // Sample newest listings first to capture freshly posted high-value items before sniping.
+    search = await searchBand(league, tradeType, minPrice, maxPrice, currency, { indexed: "desc" }, delayMs);
+  } catch (err) {
+    if (err.status === 400) {
+      console.warn(`  indexed:desc rejected for ${tradeType}, falling back to price:asc`);
+      search = await searchBand(league, tradeType, minPrice, maxPrice, currency, { price: "asc" }, delayMs);
+    } else {
+      throw err;
+    }
+  }
+  const ids = (search.result || []).slice(0, SAMPLE_SIZE);
   if (!ids.length) return [];
 
   const items = [];
@@ -143,14 +171,24 @@ function countModKeys(items, knownKeys) {
 
 function rankFromSignal(highFreq, midFreq) {
   const lift = (highFreq + 0.05) / (midFreq + 0.05);
-  if (highFreq >= 0.35 && lift >= 2.0) return "S+";
-  if (highFreq >= 0.25 && lift >= 1.5) return "S";
-  if (highFreq >= 0.18 && lift >= 1.15) return "A";
-  if (highFreq >= 0.12) return "B";
+  if (highFreq >= 0.4 && lift >= 2.2) return "S+";
+  if (highFreq >= 0.3 && lift >= 1.7) return "S";
+  if (highFreq >= 0.2 && lift >= 1.25) return "A";
+  if (highFreq >= 0.14) return "B";
   return null;
 }
 
 const RANK_ORDER = { "S+": 5, S: 4, A: 3, B: 2, C: 1, ignore: 0 };
+
+/** Strips previously auto-promoted keys so stale meta stats can cool off on fresh runs. */
+function stripAutoPromoted(map, prevAuto) {
+  const base = { ...(map || {}) };
+  for (const [k, prevBaseline] of Object.entries(prevAuto || {})) {
+    if (prevBaseline === null) delete base[k];
+    else base[k] = prevBaseline;
+  }
+  return base;
+}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -163,7 +201,12 @@ async function main() {
   );
 
   const league = await resolveLeague(args.league);
-  console.log(`Sampling PoE2 league: ${league} (delay ${args.delayMs}ms)...`);
+  console.log(`Sampling PoE2 league: ${league} (sample=${SAMPLE_SIZE}/band, delay=${args.delayMs}ms)...`);
+
+  const prevAutoGlobal = current.autoPromoted?.global || {};
+  const prevAutoByClass = current.autoPromoted?.byClass || {};
+  const nextAutoGlobal = {};
+  const nextAutoByClass = {};
 
   const globalHigh = new Map();
   const globalMid = new Map();
@@ -173,30 +216,42 @@ async function main() {
 
   for (const cat of CATEGORIES) {
     try {
-      const highCurrency = args.highMin > 0 ? "exalted" : "divine";
-      const highMin = args.highMin > 0 ? args.highMin : 1;
-      let highItems = await sampleBand(league, cat.tradeType, highMin, null, highCurrency, args.delayMs);
-      // Day 1–2 fallback: if < 5 Divine listings exist, sample >= 40 Exalted instead.
-      if (highItems.length < 5 && highCurrency === "divine") {
-        highItems = await sampleBand(league, cat.tradeType, 40, null, "exalted", args.delayMs);
+      let highItems;
+      if (args.highMin > 0) {
+        highItems = await sampleBand(league, cat.tradeType, args.highMin, null, "exalted", args.delayMs);
+      } else {
+        // Prefer >= 2 Divine to avoid noisy 1-Div floor listings, with graceful early-league fallbacks.
+        highItems = await sampleBand(league, cat.tradeType, 2, null, "divine", args.delayMs);
+        if (highItems.length < MIN_BAND_ITEMS) {
+          highItems = await sampleBand(league, cat.tradeType, 1, null, "divine", args.delayMs);
+        }
+        if (highItems.length < 5) {
+          highItems = await sampleBand(league, cat.tradeType, 40, null, "exalted", args.delayMs);
+        }
       }
       const midItems = await sampleBand(league, cat.tradeType, 3, 20, "exalted", args.delayMs);
 
       console.log(`  ${cat.itemClass}: ${highItems.length} high, ${midItems.length} mid`);
-      if (highItems.length < 4 || midItems.length < 4) continue;
+      if (highItems.length < MIN_BAND_ITEMS || midItems.length < MIN_BAND_ITEMS) {
+        // Keep previous auto-promoted state for skipped slots rather than wiping them on a transient miss.
+        if (prevAutoByClass[cat.itemClass]) nextAutoByClass[cat.itemClass] = prevAutoByClass[cat.itemClass];
+        continue;
+      }
 
       const hc = countModKeys(highItems, knownKeys);
       const mc = countModKeys(midItems, knownKeys);
       totalHighItems += highItems.length;
       totalMidItems += midItems.length;
 
-      const classMap = { ...(nextByClass[cat.itemClass] || {}) };
+      const classMap = stripAutoPromoted(nextByClass[cat.itemClass], prevAutoByClass[cat.itemClass]);
+      const classAuto = {};
       for (const [k, count] of hc.entries()) {
         globalHigh.set(k, (globalHigh.get(k) || 0) + count);
         const hf = count / highItems.length;
         const mf = (mc.get(k) || 0) / midItems.length;
         const rk = rankFromSignal(hf, mf);
         if (rk && (!classMap[k] || RANK_ORDER[rk] > RANK_ORDER[classMap[k]])) {
+          classAuto[k] = classMap[k] ?? null;
           classMap[k] = rk;
         }
       }
@@ -204,30 +259,38 @@ async function main() {
         globalMid.set(k, (globalMid.get(k) || 0) + count);
       }
       if (Object.keys(classMap).length) nextByClass[cat.itemClass] = classMap;
+      if (Object.keys(classAuto).length) nextAutoByClass[cat.itemClass] = classAuto;
     } catch (err) {
       console.warn(`  Skipping ${cat.itemClass}: ${err.message}`);
+      if (prevAutoByClass[cat.itemClass]) nextAutoByClass[cat.itemClass] = prevAutoByClass[cat.itemClass];
     }
   }
 
-  const nextGlobal = { ...(current.global || {}) };
-  if (totalHighItems >= 20 && totalMidItems >= 20) {
+  let nextGlobal = { ...(current.global || {}) };
+  if (totalHighItems >= 40 && totalMidItems >= 40) {
+    nextGlobal = stripAutoPromoted(nextGlobal, prevAutoGlobal);
     for (const [k, count] of globalHigh.entries()) {
       const hf = count / totalHighItems;
       const mf = (globalMid.get(k) || 0) / totalMidItems;
       const rk = rankFromSignal(hf, mf);
       if (rk && (!nextGlobal[k] || RANK_ORDER[rk] > RANK_ORDER[nextGlobal[k]])) {
+        nextAutoGlobal[k] = nextGlobal[k] ?? null;
         nextGlobal[k] = rk;
       }
     }
+  } else {
+    Object.assign(nextAutoGlobal, prevAutoGlobal);
   }
 
+  const hasAuto = Object.keys(nextAutoGlobal).length > 0 || Object.keys(nextAutoByClass).length > 0;
   const updated = {
     version: current.version || 1,
     league,
     updatedAt: new Date().toISOString(),
-    source: totalHighItems >= 20 ? "trade2-sample" : current.source || "curated-baseline",
+    source: totalHighItems >= 40 ? "trade2-sample" : current.source || "curated-baseline",
     global: nextGlobal,
     byClass: nextByClass,
+    ...(hasAuto ? { autoPromoted: { global: nextAutoGlobal, byClass: nextAutoByClass } } : {}),
   };
 
   if (args.dryRun) {

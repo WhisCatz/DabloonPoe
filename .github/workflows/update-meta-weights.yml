@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       high_min_exalt:
-        description: "Optional minimum Exalted price for high-value band (useful on Day 1–3; 0 = 1 Divine with Day-1 fallback)"
+        description: "Optional minimum Exalted price for high-value band (useful on Day 1–3; 0 = 2 Divine with 1 Divine / Day-1 Exalted fallback)"
         required: false
         default: "0"
       delay_ms:
