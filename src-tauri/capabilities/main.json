@@ -46,6 +46,7 @@
     "allow-debug-line",
     "allow-price-leagues",
     "allow-price-overview",
+    "allow-price-unique-overview",
     "allow-back-to-overlay",
     "allow-diagnostic-info",
     "allow-open-log",
