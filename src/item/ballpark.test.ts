@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSearchCache, estimateBallpark, relaxPicks, type RateSnapshot } from "./ballpark";
+import { convertPrice, createSearchCache, estimateBallpark, relaxPicks, type RateSnapshot } from "./ballpark";
 import type { Listing } from "./trade-listing";
 import type { Picks, TradeRows } from "./trade";
 
@@ -105,6 +105,26 @@ describe("estimateBallpark", () => {
 
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
+  });
+});
+
+describe("convertPrice", () => {
+  it("converts a listing price into the other major currencies", () => {
+    const convSnapshot: RateSnapshot = {
+      values: { "Divine Orb": 1, "Chaos Orb": 0.05, "Exalted Orb": 0.005, "Orb of Annulment": 0.25 },
+      units: { divine: 1, chaos: 0.05, exalted: 0.005 },
+    };
+    expect(convertPrice(4, "divine", convSnapshot)).toEqual([
+      { currency: "exalted", amount: "800" },
+      { currency: "chaos", amount: "80" },
+      { currency: "annul", amount: "16" },
+    ]);
+    expect(convertPrice(40, "chaos", convSnapshot)).toEqual([
+      { currency: "divine", amount: "2" },
+      { currency: "exalted", amount: "400" },
+      { currency: "annul", amount: "8" },
+    ]);
+    expect(convertPrice(4, "divine", null)).toEqual([]);
   });
 });
 

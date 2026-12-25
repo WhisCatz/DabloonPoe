@@ -687,6 +687,7 @@ watch([found, () => props.league], () => {
               :account="opts.account"
               :compare-stats="itemStatKeys"
               :compare-item="item"
+              :highlight-conversion="opts.highlightConversion"
               @layout="emit('layout')"
               @error="(text) => (priceError = text)"
             />
@@ -777,11 +778,11 @@ p { margin: 0; }
 .trade-right { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; padding: 0.4em 0.5em; }
 .estimate-card { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.7em; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); text-align: center; }
 .estimate-card.has-conv { cursor: default; }
-.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; min-width: 12.5em; padding: 0.44em 0.56em; border-radius: 8px; background: var(--pane-solid); border: 1px solid var(--line2); box-shadow: 0 8px 24px color-mix(in srgb, var(--page) 85%, transparent); }
+.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; min-width: 12.5em; padding: 0.44em 0.56em; border-radius: 8px; background: var(--field); border: 1px solid var(--line2); box-shadow: 0 10px 28px var(--lead-solid); pointer-events: none; }
 .estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.2em; }
 .est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.22em 0.42em; border-radius: 5px; font-size: calc(var(--u) * 0.88); font-variant-numeric: tabular-nums; color: var(--text); }
 .est-conv-row + .est-conv-row { border-top: 1px solid var(--line); }
-.est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 18%, var(--raised)); box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); font-weight: 700; }
+.est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 22%, var(--field)); box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); font-weight: 700; }
 .est-conv-row.highlight strong { color: var(--accent); }
 .est-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
 .est-conv-side img { width: 1.35em; height: 1.35em; object-fit: contain; }

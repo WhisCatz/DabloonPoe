@@ -14,7 +14,7 @@ export interface RateSnapshot {
 export type Reliability = "high" | "medium" | "low";
 
 export interface BallparkConversion {
-  currency: "exalted" | "chaos" | "annul";
+  currency: "divine" | "exalted" | "chaos" | "annul";
   amount: string;
 }
 
@@ -105,6 +105,29 @@ export function fmtPrice(n: number): string {
   if (n >= 10) return String(Math.round(n));
   const rounded = Math.round(n * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function fmtConv(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n >= 1000) return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}K`;
+  if (n >= 100) return String(Math.round(n));
+  const r = Math.round(n * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+/** Converts an amount in `currency` into the other major currencies (Divine, Exalted, Chaos, Annulment). */
+export function convertPrice(amount: number, currency: string, snapshot?: RateSnapshot | null): BallparkConversion[] {
+  if (!snapshot || !Number.isFinite(amount) || amount <= 0 || !currency) return [];
+  const baseRate = rateOf(currency, snapshot);
+  if (!baseRate || baseRate <= 0) return [];
+  const primary = amount * baseRate;
+  const out: BallparkConversion[] = [];
+  for (const target of ["divine", "exalted", "chaos", "annul"] as const) {
+    if (target === currency) continue;
+    const r = rateOf(target, snapshot);
+    if (r && r > 0) out.push({ currency: target, amount: fmtConv(primary / r) });
+  }
+  return out;
 }
 
 /** Computes Estimated Value (median), Range (P25–P75), and Reliability from fetched listings. */
@@ -200,21 +223,15 @@ export function estimateBallpark(
   const highStr = fmtPrice(high);
   const medStr = fmtPrice(med);
 
-  const fmtConv = (n: number): string => {
-    if (!Number.isFinite(n) || n <= 0) return "0";
-    if (n >= 1000) return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}K`;
-    if (n >= 100) return String(Math.round(n));
-    const r = Math.round(n * 10) / 10;
-    return Number.isInteger(r) ? String(r) : r.toFixed(1);
-  };
-  const conversions: BallparkConversion[] = [];
-  const primary = medPrimaryValue ?? (snapshot ? (() => { const r = rateOf(unitId, snapshot); return r ? med * r : undefined; })() : undefined);
-  if (primary && primary > 0 && snapshot) {
-    for (const currency of ["exalted", "chaos", "annul"] as const) {
-      const r = rateOf(currency, snapshot);
-      if (r && r > 0) conversions.push({ currency, amount: fmtConv(primary / r) });
-    }
-  }
+  const conversions: BallparkConversion[] =
+    medPrimaryValue && medPrimaryValue > 0 && snapshot
+      ? (["divine", "exalted", "chaos", "annul"] as const)
+          .filter((c) => c !== unitId)
+          .flatMap((currency) => {
+            const r = rateOf(currency, snapshot);
+            return r && r > 0 ? [{ currency, amount: fmtConv(medPrimaryValue! / r) }] : [];
+          })
+      : convertPrice(med, unitId, snapshot);
 
   const spread = med > 0 ? (high - low) / med : Infinity;
   const n = pairs.length;
