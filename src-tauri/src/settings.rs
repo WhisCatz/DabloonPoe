@@ -82,7 +82,6 @@ pub struct Shortcuts {
     /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
     pub advanced_trading: Binding,
     /// Toggles the Expedition cheatsheet overlay. Not set by default.
-    #[serde(default)]
     pub expedition_cheatsheet: Binding,
 }
 
