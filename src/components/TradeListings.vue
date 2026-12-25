@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The listings of a trade site search: price, age, seller, the listed item on request, a link to the
 // trade site and, once the user turned it on, the site's Travel to Hideout. The price check and Advanced Trading show the same.
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onUnmounted, ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import { tierClass } from "../glass";
 import { readable } from "../readable-color";
@@ -13,7 +13,9 @@ import type { ListingItem, ListingLine, ListingRarity, ListingSection } from "..
 import type { ParsedItem } from "../item/parser";
 import { statKey } from "../item/stat-key";
 import { shownAmount, type Listing } from "../item/trade-listing";
+import { convertPrice, fmtPrice, type BallparkConversion } from "../item/ballpark";
 import { modData } from "../mod-data";
+import { prices } from "../prices";
 
 const props = defineProps<{
   listings: Listing[];
@@ -31,8 +33,53 @@ const props = defineProps<{
   compareStats?: string[];
   /** User's own price-checked item, for inline upgrade comparison pills inside expanded listings. */
   compareItem?: ParsedItem;
+  /** Preferred currency to highlight in the hover conversion popover. */
+  highlightConversion?: "chaos" | "exalted" | "annul" | "none";
 }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
+
+interface HoveredConversion {
+  amount: string;
+  currency: string;
+  conversions: BallparkConversion[];
+  x: number;
+  y: number;
+  above: boolean;
+}
+const hoveredConv = ref<HoveredConversion | null>(null);
+function showPriceConv(l: Listing, e: MouseEvent) {
+  if (l.amount === undefined || l.amount <= 0 || !l.currency) {
+    hoveredConv.value = null;
+    return;
+  }
+  const conversions = convertPrice(l.amount, l.currency, prices.snapshot);
+  if (!conversions.length) {
+    hoveredConv.value = null;
+    return;
+  }
+  const target = e.currentTarget as HTMLElement | null;
+  const row = target?.closest("tr");
+  const amtCell = row?.querySelector("td.amount") ?? target;
+  const curCell = row?.querySelector("td.currency") ?? target;
+  const aRect = amtCell?.getBoundingClientRect();
+  const cRect = curCell?.getBoundingClientRect();
+  const left = aRect && cRect ? (aRect.left + cRect.right) / 2 : e.clientX;
+  const bottom = aRect ? aRect.bottom : e.clientY;
+  const top = aRect ? aRect.top : e.clientY;
+  const above = bottom + 150 > window.innerHeight && top > 150;
+  hoveredConv.value = {
+    amount: fmtPrice(l.amount),
+    currency: l.currency,
+    conversions,
+    x: Math.max(108, Math.min(window.innerWidth - 108, left)),
+    y: above ? top - 6 : bottom + 6,
+    above,
+  };
+}
+function hidePriceConv() {
+  hoveredConv.value = null;
+}
+onUnmounted(hidePriceConv);
 
 const ownMetrics = computed(() => (props.compareItem ? parsedItemMetrics(props.compareItem, modData) : undefined));
 const metricsOf = (l: { item?: ListingItem }) => (l.item ? listingItemMetrics(l.item, modData) : undefined);
@@ -148,8 +195,17 @@ function toggleItem(l: Listing) {
     <template v-for="l in listings" :key="l.id">
     <tr :class="{ open: opened[l.id], ...scoreClass(l) }" :style="scoreStyle(l)">
       <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
-      <td class="amount" :title="l.amount === undefined || shownAmount(l.amount) === l.amount ? undefined : String(l.amount)">{{ l.amount === undefined ? "–" : shownAmount(l.amount) }}</td>
-      <td class="currency">
+      <td
+        class="amount price-cell"
+        :title="l.amount === undefined || shownAmount(l.amount) === l.amount ? undefined : String(l.amount)"
+        @mouseenter="showPriceConv(l, $event)"
+        @mouseleave="hidePriceConv"
+      >{{ l.amount === undefined ? "–" : shownAmount(l.amount) }}</td>
+      <td
+        class="currency price-cell"
+        @mouseenter="showPriceConv(l, $event)"
+        @mouseleave="hidePriceConv"
+      >
         <template v-if="l.amount === undefined">{{ t("No price") }}</template>
           <template v-else><img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}</template>
       </td>
@@ -209,6 +265,33 @@ function toggleItem(l: Listing) {
     </tr>
     </template>
   </table>
+  <Teleport to="body">
+    <div
+      v-if="hoveredConv"
+      class="listing-conv-popover"
+      :class="{ above: hoveredConv.above }"
+      :style="{ left: `${hoveredConv.x}px`, top: `${hoveredConv.y}px` }"
+    >
+      <div
+        v-for="c in hoveredConv.conversions"
+        :key="c.currency"
+        class="listing-conv-row"
+        :class="{ highlight: (props.highlightConversion ?? 'chaos') === c.currency }"
+      >
+        <span class="listing-conv-side">
+          <strong>{{ hoveredConv.amount }}</strong>
+          <img v-if="currencyIcon(hoveredConv.currency)" :src="currencyIcon(hoveredConv.currency)" :alt="currencyName(hoveredConv.currency)" />
+          <span v-else>{{ currencyName(hoveredConv.currency) }}</span>
+        </span>
+        <span class="listing-conv-arrow">⇄</span>
+        <span class="listing-conv-side">
+          <strong>{{ c.amount }}</strong>
+          <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+          <span v-else>{{ currencyName(c.currency) }}</span>
+        </span>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -264,4 +347,44 @@ tr.item > td { padding: 0; background: none; }
 .listed .upgrade-pill.down { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--field)); color: var(--bad); }
 .listed .pts { margin-left: auto; color: var(--good); font-weight: 600; }
 .risk { margin: 0; font-size: calc(var(--u) * 0.9); }
+.price-cell { cursor: default; }
+.listing-conv-popover {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 9999;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  min-width: 12.5em;
+  padding: 0.44em 0.56em;
+  border-radius: 8px;
+  background: var(--field);
+  border: 1px solid var(--line2);
+  box-shadow: 0 10px 28px var(--lead-solid);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.listing-conv-popover.above { transform: translate(-50%, -100%); }
+.listing-conv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65em;
+  padding: 0.22em 0.42em;
+  border-radius: 5px;
+  font-size: calc(var(--u, 1em) * 0.88);
+  color: var(--text);
+}
+.listing-conv-row + .listing-conv-row { border-top: 1px solid var(--line); }
+.listing-conv-row.highlight {
+  background: color-mix(in srgb, var(--accent) 22%, var(--field));
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+.listing-conv-row.highlight strong { color: var(--accent); }
+.listing-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
+.listing-conv-side img { width: 1.35em; height: 1.35em; object-fit: contain; }
+.listing-conv-arrow { color: var(--muted); font-size: 0.9em; }
 </style>
