@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { ruleFor } from "./item-rules";
+import {
+  ASCENDANCY_PICKS,
+  STAT_PRESETS,
+  STAT_RANKS,
+  applyPreset,
+  decodeProfileCode,
+  defaultMarketPresetRules,
+  encodeProfileCode,
+  importPob2Code,
+  rankMeetsCutoff,
+  rankOfRule,
+  ruleFromRank,
+} from "./stat-ranking";
+import { isDefaultMarketProfile, resolveProfileRules } from "../profiles";
+
+describe("stat ranking scale", () => {
+  it("maps every StatRank to scores/marks and infers the same rank back", () => {
+    for (const info of STAT_RANKS) {
+      const ranges = ruleFromRank(info.id);
+      const rule = {
+        type: "# to maximum life",
+        itemClass: "",
+        score: ranges.score,
+        good: ranges.good ?? undefined,
+        fair: ranges.fair ?? undefined,
+        low: ranges.low ?? undefined,
+      };
+      expect(rankOfRule(rule)).toBe(info.id);
+    }
+    expect(rankOfRule(undefined)).toBeUndefined();
+  });
+
+  it("checks auto-tick cutoffs cleanly", () => {
+    expect(rankMeetsCutoff("S+", "S+")).toBe(true);
+    expect(rankMeetsCutoff("S", "S+")).toBe(false);
+    expect(rankMeetsCutoff("S", "S")).toBe(true);
+    expect(rankMeetsCutoff("A", "S")).toBe(false);
+    expect(rankMeetsCutoff("A", "A")).toBe(true);
+    expect(rankMeetsCutoff("B", "A")).toBe(false);
+    expect(rankMeetsCutoff("S+", "off")).toBe(false);
+    expect(rankMeetsCutoff(undefined, "A")).toBe(false);
+  });
+});
+
+describe("starter presets & merging", () => {
+  it("loads the bundled Market Value preset with slot-aware S+ chase mods", () => {
+    const market = defaultMarketPresetRules();
+    expect(market.mode).toBe("exceptions");
+    expect(market.preset).toBe("market");
+    expect(rankOfRule(ruleFor(market, "#% increased movement speed", "Boots"))).toBe("S+");
+    expect(rankOfRule(ruleFor(market, "# to spirit", "Amulets"))).toBe("S+");
+    expect(rankOfRule(ruleFor(market, "# to level of all spell skills", "Wands"))).toBe("S+");
+  });
+
+  it("merges multiple archetype presets keeping the higher rank on overlaps", () => {
+    const es = applyPreset({ mode: "exceptions", rules: [] }, "es-ci", "replace");
+    expect(rankOfRule(ruleFor(es, "# to maximum life", ""))).toBe("ignore");
+    expect(rankOfRule(ruleFor(es, "# to maximum energy shield", ""))).toBe("S+");
+
+    const stacked = applyPreset(es, "attack-crit", "merge");
+    expect(rankOfRule(ruleFor(stacked, "# to maximum energy shield", ""))).toBe("S+");
+    expect(rankOfRule(ruleFor(stacked, "#% increased attack speed", ""))).toBe("S+");
+    // Life upgraded from ignore (0) to A (100) when merged with attack-crit.
+    expect(rankOfRule(ruleFor(stacked, "# to maximum life", ""))).toBe("A");
+  });
+
+  it("supports Ascendancy quick-picks with signature boosts", () => {
+    const sw = applyPreset({ mode: "exceptions", rules: [] }, "stormweaver", "replace");
+    expect(sw.preset).toBe("stormweaver");
+    expect(rankOfRule(ruleFor(sw, "# to maximum mana", ""))).toBe("S+");
+    expect(rankOfRule(ruleFor(sw, "# to level of all spell skills", ""))).toBe("S+");
+    expect(ASCENDANCY_PICKS.length).toBeGreaterThan(10);
+    expect(STAT_PRESETS.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe("default profile resolution", () => {
+  it("auto-applies Market Value to empty profiles without overwriting custom or cleared ones", () => {
+    expect(isDefaultMarketProfile({ name: "Default", danger: [], wanted: [] })).toBe(true);
+    expect(resolveProfileRules({ name: "Default", danger: [], wanted: [] }).preset).toBe("market");
+
+    const cleared = { name: "Default", danger: [], wanted: [], items: { mode: "global" as const, preset: "none", rules: [] } };
+    expect(isDefaultMarketProfile(cleared)).toBe(false);
+    expect(resolveProfileRules(cleared).rules).toEqual([]);
+
+    const custom = { name: "Mine", danger: [], wanted: [], items: { mode: "global" as const, rules: [{ type: "# to maximum life", itemClass: "", score: 150 }] } };
+    expect(isDefaultMarketProfile(custom)).toBe(false);
+    expect(resolveProfileRules(custom).rules).toHaveLength(1);
+  });
+});
+
+describe("profile share codes & PoB2 import", () => {
+  it("encodes and decodes DBP1 share codes losslessly", () => {
+    const rules = applyPreset({ mode: "exceptions", rules: [] }, "spell-caster", "replace");
+    const code = encodeProfileCode("My Caster", rules);
+    expect(code.startsWith("DBP1:")).toBe(true);
+    const decoded = decodeProfileCode(code);
+    expect(decoded.name).toBe("My Caster");
+    expect(decoded.rules.mode).toBe(rules.mode);
+    expect(decoded.rules.rules).toEqual(rules.rules);
+    expect(() => decodeProfileCode("not-a-code")).toThrow(/DBP1:/);
+  });
+
+  it("infers a starter stat ranking from Path of Building 2 XML", async () => {
+    const sampleXml = `
+      <PathOfBuilding>
+        <Build className="Monk" ascendClassName="Invoker" level="92" />
+        <Items>
+          <Item id="1">
+            Rarity: RARE
+            +30% increased Movement Speed
+            +40 to Spirit
+            +28% to Chaos Resistance
+          </Item>
+          <Item id="2">
+            Rarity: RARE
+            +45 to Spirit
+            +31% to Chaos Resistance
+          </Item>
+        </Items>
+      </PathOfBuilding>
+    `;
+    const imported = await importPob2Code(sampleXml);
+    expect(imported.name).toBe("Invoker (PoB2)");
+    expect(imported.rules.preset).toBe("pob2");
+    expect(rankOfRule(ruleFor(imported.rules, "# to spirit", ""))).toBe("S+");
+    expect(rankOfRule(ruleFor(imported.rules, "#% to chaos resistance", ""))).toBe("S");
+  });
+});

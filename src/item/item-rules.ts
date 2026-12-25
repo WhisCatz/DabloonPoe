@@ -37,6 +37,8 @@ export const GRADES: Grade[] = ["low", "fair", "good"];
 
 export interface ItemRules {
   mode: RuleMode;
+  /** Starter preset id ("market", "life-res", "custom", "none"…); omitted on legacy profiles. */
+  preset?: string;
   rules: ItemRule[];
 }
 
@@ -73,13 +75,12 @@ export function autoScore(score: number, tier: number): number {
   return Math.round(Math.max(0, score * (1 - 0.1 * (tier - 1))) * 10) / 10;
 }
 
-/** A tier's gear score by the rule: typed for that tier, else from T1's points (undefined: none). */
-/** T1's points of a modifier without its own: 100, then 90, 80… down the tiers. */
-export const DEFAULT_T1_POINTS = 100;
+/** T1's points of an unranked modifier (C-tier): 25, then 22.5, 20… so junk mods don't inflate gear scores. */
+export const DEFAULT_T1_POINTS = 25;
 
 /**
- * A tier's gear score: typed for that tier, else from T1's points (the rule's, or 100 by default,
- * so every modifier counts from the start).
+ * A tier's gear score: typed for that tier, else from T1's points (the rule's, or 25 by default
+ * for unranked C-tier modifiers).
  */
 export function tierScore(rule: ItemRule | undefined, tier: number | undefined): number | undefined {
   if (!tier) return undefined;

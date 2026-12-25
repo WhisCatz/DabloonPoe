@@ -7,8 +7,23 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
-import { activeProfile, withProfile } from "../profiles";
-import { DEFAULT_SKIP, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import { activeProfile, isDefaultMarketProfile, resolveProfileRules, withProfile } from "../profiles";
+import { DEFAULT_SKIP, DEFAULT_T1_POINTS, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import {
+  ASCENDANCY_PICKS,
+  META_PRESET_DATA,
+  STAT_CATEGORIES,
+  STAT_PRESETS,
+  STAT_RANKS,
+  applyPreset,
+  categoryOfStat,
+  decodeProfileCode,
+  encodeProfileCode,
+  importPob2Code,
+  rankOfRule,
+  ruleFromRank,
+  type StatRank,
+} from "../item/stat-ranking";
 import TierMarks from "./TierMarks.vue";
 import { readable } from "../readable-color";
 import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
@@ -22,10 +37,23 @@ const onlyRuled = remembered("items.onlyRuled", false);
 const scope = remembered("items.scope", "");
 /** "Item types left out", unfolded. */
 const skipOpen = remembered("items.skipOpen", false);
+/** Simple 5-tier priority builder (default) vs. Advanced raw tier marks & points. */
+const editorMode = remembered("items.editorMode", "simple");
+/** Active stat category filter in Simple mode ("all" or a STAT_CATEGORIES id). */
+const category = remembered("items.category", "all");
+/** Selected starter preset / ascendancy in the preset bar. */
+const selectedPreset = ref("market");
+const selectedAscendancy = ref("");
+/** Import/Export & optional PoB2 panels. */
+const importPanel = ref<"none" | "code" | "pob2">("none");
+const importInput = ref("");
+const importStatus = ref<{ ok: boolean; text: string } | null>(null);
+const copyDone = ref(false);
 
 const check = computed(() => settings.value!.mapCheck);
 const profile = computed(() => activeProfile(check.value));
-const rules = computed<ItemRules>(() => profile.value.items ?? NO_RULES);
+const usingDefaultMarket = computed(() => isDefaultMarketProfile(profile.value));
+const rules = computed<ItemRules>(() => resolveProfileRules(profile.value));
 const classes = computed(() => ruleClasses(modData));
 const families = computed(() => ruleFamilies(modData));
 const shown = (text: string) => text;
@@ -51,11 +79,12 @@ const rows = computed(() => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   return families.value
     .filter((f) => !scope.value || f.classes.includes(scope.value))
+    .filter((f) => editorMode.value !== "simple" || category.value === "all" || categoryOfStat(f.type) === category.value)
     .map((f) => {
       const own = rules.value.rules.find((r) => r.type === f.type && r.itemClass === scope.value);
       // In exceptions mode, a type without its own rule follows the global one.
       const inherited = !own && scope.value && rules.value.mode === "exceptions" ? rules.value.rules.find((r) => r.type === f.type && r.itemClass === "") : undefined;
-      return { ...f, label: shown(f.text), own, inherited };
+      return { ...f, label: shown(f.text), own, inherited, rank: rankOfRule(own ?? inherited), ownRank: rankOfRule(own) };
     })
     .filter((f) => (!onlyRuled.value || f.own) && words.every((w) => f.label.toLowerCase().includes(w)));
 });
@@ -98,15 +127,80 @@ const resetLevels = () => saveScore({ levels: DEFAULT_LEVELS });
 const confirmClear = ref<"all" | "points" | null>(null);
 async function clearAll() {
   confirmClear.value = null;
-  await saveRules({ ...rules.value, rules: [] });
+  await saveRules({ mode: rules.value.mode, preset: "none", rules: [] });
 }
-/** Typed points removed (back to 100 for T1, 90 for T2…), tier marks kept; verdicts back to 300 / 420. */
+/** Reset active profile back to inheriting the bundled Market Value (League Meta) preset. */
+async function resetToMarket() {
+  confirmClear.value = null;
+  await saveRules({ mode: "exceptions", preset: "market", rules: [] });
+}
+/** Apply selected archetype or ascendancy preset (replace or merge keeping higher tiers). */
+async function applySelectedPreset(mode: "replace" | "merge") {
+  const id = selectedAscendancy.value || selectedPreset.value;
+  if (!id) return;
+  if (mode === "replace" && id === "market") {
+    await resetToMarket();
+    return;
+  }
+  const next = applyPreset(rules.value, id, mode);
+  await saveRules(next);
+}
+/** Set a stat's rank in Simple mode (clicking the active rank removes the override). */
+async function setRank(type: string, rank: StatRank) {
+  const existing = rules.value.rules.find((r) => r.type === type && r.itemClass === scope.value);
+  const next = rankOfRule(existing) === rank ? withRule(rules.value, type, scope.value, null) : withRule(rules.value, type, scope.value, ruleFromRank(rank));
+  await saveRules({ ...next, preset: "custom" });
+}
+/** Copy a DBP1:... share code for the active profile's stat rankings. */
+async function copyShareCode() {
+  try {
+    const code = encodeProfileCode(profile.value.name, rules.value);
+    await navigator.clipboard.writeText(code);
+    copyDone.value = true;
+    window.setTimeout(() => (copyDone.value = false), 2200);
+  } catch {
+    importPanel.value = "code";
+    importInput.value = encodeProfileCode(profile.value.name, rules.value);
+    importStatus.value = { ok: true, text: "Clipboard unavailable — copy the share code above." };
+  }
+}
+function toggleImport(panel: "code" | "pob2") {
+  importPanel.value = importPanel.value === panel ? "none" : panel;
+  importInput.value = "";
+  importStatus.value = null;
+}
+async function runImport(mode: "replace" | "merge") {
+  importStatus.value = null;
+  try {
+    if (importPanel.value === "code") {
+      const decoded = decodeProfileCode(importInput.value);
+      const next: ItemRules = mode === "replace"
+        ? decoded.rules
+        : {
+            mode: rules.value.mode === "perType" ? "perType" : "exceptions",
+            preset: "custom",
+            rules: [...rules.value.rules, ...decoded.rules.rules.filter((r) => !rules.value.rules.some((e) => e.type === r.type && e.itemClass === r.itemClass))],
+          };
+      await saveRules(next);
+      importStatus.value = { ok: true, text: `Imported "${decoded.name}" (${decoded.rules.rules.length} rules).` };
+      importInput.value = "";
+    } else if (importPanel.value === "pob2") {
+      const res = await importPob2Code(importInput.value);
+      await saveRules(res.rules);
+      importStatus.value = { ok: true, text: res.summary };
+      importInput.value = "";
+    }
+  } catch (e) {
+    importStatus.value = { ok: false, text: e instanceof Error ? e.message : String(e) };
+  }
+}
+/** Typed points removed (back to C-tier 25 for T1…), tier marks kept; verdicts back to 300 / 420. */
 async function resetPoints() {
   confirmClear.value = null;
   const kept = rules.value.rules
     .map(({ score: _s, scores: _t, ...rest }) => rest)
     .filter((r) => r.good || r.fair || r.low);
-  await saveRules({ ...rules.value, rules: kept });
+  await saveRules({ ...rules.value, preset: "custom", rules: kept });
   await resetLevels();
 }
 const levels = computed(() => {
@@ -170,7 +264,7 @@ const numberOrNull = (v: string) => {
   const n = Number(v.trim().replace(",", "."));
   return v.trim() && Number.isFinite(n) ? n : null;
 };
-const setRule = (type: string, ranges: RuleRanges) => saveRules(withRule(rules.value, type, scope.value, ranges));
+const setRule = (type: string, ranges: RuleRanges) => saveRules({ ...withRule(rules.value, type, scope.value, ranges), preset: "custom" });
 /** "★ T1 · ⛔ T8–T9" */
 const rulesLabel = (rule: RuleRanges) =>
   [
@@ -338,7 +432,63 @@ onUnmounted(() => unlisten?.());
         <span class="help inline">{{ t("Create, copy or rename profiles in Build profiles.") }}</span>
       </div>
 
-      <div class="modes">
+      <div class="block preset-bar">
+        <div class="preset-head">
+          <span class="label">{{ t("Stat ranking presets") }}</span>
+          <span v-if="usingDefaultMarket" class="preset-tag">{{ t("Active: Market Value ({league})", { league: META_PRESET_DATA.league }) }}</span>
+          <span v-else-if="rules.preset && rules.preset !== 'none' && rules.preset !== 'custom'" class="preset-tag">{{ t("Preset: {id}", { id: rules.preset }) }}</span>
+        </div>
+        <div class="row preset-controls">
+          <select v-model="selectedPreset" :title="t('Starter archetype preset')" @change="selectedAscendancy = ''">
+            <option v-for="p in STAT_PRESETS" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <select v-model="selectedAscendancy" :title="t('Optional Ascendancy quick-pick')">
+            <option value="">{{ t("Ascendancy (optional)…") }}</option>
+            <option v-for="a in ASCENDANCY_PICKS" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+          <button type="button" class="small" :title="t('Replace this profile with the chosen preset')" @click="applySelectedPreset('replace')">{{ t("Apply") }}</button>
+          <button type="button" class="small" :title="t('Stack onto current rules, keeping the higher tier for overlapping stats')" @click="applySelectedPreset('merge')">{{ t("Merge") }}</button>
+        </div>
+        <p class="help">
+          {{ STAT_PRESETS.find((p) => p.id === selectedPreset)?.shortDesc }}
+        </p>
+        <div class="row share-row">
+          <button type="button" class="small" @click="copyShareCode">{{ copyDone ? t("Copied!") : t("Copy share code") }}</button>
+          <button type="button" class="small" :class="{ active: importPanel === 'code' }" @click="toggleImport('code')">{{ t("Import code") }}</button>
+          <button type="button" class="small" :class="{ active: importPanel === 'pob2' }" :title="t('Optional: paste a Path of Building 2 export string to infer starter stat rankings')" @click="toggleImport('pob2')">
+            {{ t("Import PoB2 (optional)") }}
+          </button>
+        </div>
+        <div v-if="importPanel !== 'none'" class="import-box">
+          <textarea
+            v-model="importInput"
+            rows="2"
+            :placeholder="importPanel === 'code' ? t('Paste a DBP1:… DabloonPoe share code') : t('Paste a Path of Building 2 export string (base64) or XML')"
+          />
+          <div class="row">
+            <button type="button" class="small" :disabled="!importInput.trim()" @click="runImport('replace')">{{ t("Import (replace)") }}</button>
+            <button v-if="importPanel === 'code'" type="button" class="small" :disabled="!importInput.trim()" @click="runImport('merge')">{{ t("Import (merge)") }}</button>
+            <button type="button" class="small" @click="importPanel = 'none'">{{ t("Close") }}</button>
+          </div>
+          <p v-if="importStatus" class="help" :class="{ err: !importStatus.ok, ok: importStatus.ok }">{{ importStatus.text }}</p>
+        </div>
+      </div>
+
+      <div class="row builder-bar">
+        <span class="label">{{ t("Editor") }}</span>
+        <div class="seg">
+          <button type="button" class="small" :class="{ active: editorMode === 'simple' }" @click="editorMode = 'simple'">{{ t("Simple (S+ / S / A / B / C)") }}</button>
+          <button type="button" class="small" :class="{ active: editorMode === 'advanced' }" @click="editorMode = 'advanced'">{{ t("Advanced (tiers & pts)") }}</button>
+        </div>
+        <span class="help inline">{{ t("Unranked mods default to C ({n} pts).", { n: DEFAULT_T1_POINTS }) }}</span>
+      </div>
+
+      <div v-if="editorMode === 'simple'" class="cat-pills">
+        <button type="button" class="small" :class="{ active: category === 'all' }" @click="category = 'all'">{{ t("All") }}</button>
+        <button v-for="c in STAT_CATEGORIES" :key="c.id" type="button" class="small" :class="{ active: category === c.id }" @click="category = c.id">{{ t(c.label) }}</button>
+      </div>
+
+      <div v-if="editorMode === 'advanced'" class="modes">
         <label v-for="m in MODES" :key="m.id" class="check">
           <input type="radio" name="rule-mode" :checked="rules.mode === m.id" @change="setMode(m.id)" />
           <span>
@@ -357,27 +507,30 @@ onUnmounted(() => unlisten?.());
           </select>
         </template>
         <input v-model="search" class="search" type="search" :placeholder="t('Search a modifier…')" />
-        <label class="check small"><input v-model="onlyRuled" type="checkbox" /> {{ t("Only with a rule") }}</label>
+        <label class="check small"><input v-model="onlyRuled" type="checkbox" /> {{ t("Only ranked") }}</label>
         <span class="count">{{ t("{n} rules", { n: ruled }) }}</span>
       </div>
       <p v-if="rules.mode === 'exceptions' && scope" class="help">
-        {{ t("Rules for {type} replace the global ones on that item type. Without one, the global rule applies (shown greyed).", { type: scope }) }}
+        {{ t("Rules for {type} replace the global ones on that item type. Without one, the global rule applies.", { type: scope }) }}
       </p>
 
       <div class="clear-all">
         <template v-if="!confirmClear">
-          <button type="button" class="small" :title="t('Points back to 100 for T1, 90 for T2… and verdicts back to 300 / 420. Tier marks (★ ⚠ ⛔) are kept.')" @click="confirmClear = 'points'">
+          <button v-if="!usingDefaultMarket" type="button" class="small" :title="t('Restore the bundled League Meta Market Value rankings')" @click="resetToMarket">
+            {{ t("Reset to Market Value") }}
+          </button>
+          <button v-if="editorMode === 'advanced'" type="button" class="small" :title="t('Points back to C-tier (25 for T1) and verdicts back to 300 / 420. Tier marks (★ ⚠ ⛔) are kept.')" @click="confirmClear = 'points'">
             {{ t("Default points") }}
           </button>
           <button type="button" class="small danger" :disabled="!rules.rules.length" @click="confirmClear = 'all'">{{ t("Clear all") }}</button>
         </template>
         <div v-else-if="confirmClear === 'points'" class="confirm">
-          <p>⚠ {{ t("This removes the points you typed on every modifier of the profile \"{name}\" (back to 100 for T1, 90 for T2…) and sets the verdicts back to 300 / 420. Your tier marks (★ ⚠ ⛔) are kept. It can't be undone.", { name: profile.name }) }}</p>
+          <p>⚠ {{ t("This removes the points you typed on every modifier of the profile \"{name}\" and sets the verdicts back to 300 / 420. Your tier marks (★ ⚠ ⛔) are kept. It can't be undone.", { name: profile.name }) }}</p>
           <button type="button" class="small danger" @click="resetPoints">{{ t("Yes, back to the default points") }}</button>
           <button type="button" class="small" @click="confirmClear = null">{{ t("Cancel") }}</button>
         </div>
         <div v-else class="confirm">
-          <p>⚠ {{ t("This removes every rule of the profile \"{name}\": all the tier marks (★ ⚠ ⛔) and the points you typed, on every item type. It can't be undone.", { name: profile.name }) }}</p>
+          <p>⚠ {{ t("This removes every rule of the profile \"{name}\": all stat ranks, tier marks and custom points, on every item type. It can't be undone.", { name: profile.name }) }}</p>
           <button type="button" class="small danger" @click="clearAll">{{ t("Yes, remove everything") }}</button>
           <button type="button" class="small" @click="confirmClear = null">{{ t("Cancel") }}</button>
         </div>
@@ -387,8 +540,21 @@ onUnmounted(() => unlisten?.());
           <span class="text" :title="`${t('{n} tiers at most', { n: r.tiers })}\n${r.classes.join(', ')}`"
             >{{ r.label }} <span class="kind">{{ t(r.kind === "prefix" ? "prefix" : "suffix") }}<template v-if="!scope"> · {{ classesShort(r.classes) }}</template></span></span
           >
-          <span v-if="r.inherited" class="inherited" :title="t('The global rule applies here, until you set one for this item type.')">{{ t("global: {rule}", { rule: rulesLabel(r.inherited) }) }}</span>
-          <TierMarks :ranges="r.own" :tiers="r.tiers" @change="(ranges) => setRule(r.type, ranges)" />
+          <span v-if="r.inherited" class="inherited" :title="t('The global rule applies here, until you set one for this item type.')">{{ t("global: {rule}", { rule: editorMode === 'simple' && r.rank ? r.rank : rulesLabel(r.inherited) }) }}</span>
+          <div v-if="editorMode === 'simple'" class="rank-btns">
+            <button
+              v-for="rk in STAT_RANKS"
+              :key="rk.id"
+              type="button"
+              class="rank-btn"
+              :class="[`rk-${rk.id.replace('+', 'p')}`, { on: r.ownRank === rk.id, inherited: !r.ownRank && r.rank === rk.id }]"
+              :title="`${rk.label} (${rk.score} pts) — ${rk.description}`"
+              @click="setRank(r.type, rk.id)"
+            >
+              {{ rk.short }}
+            </button>
+          </div>
+          <TierMarks v-else :ranges="r.own" :tiers="r.tiers" @change="(ranges) => setRule(r.type, ranges)" />
         </div>
         <p v-if="!rows.length" class="help">{{ t("No modifier matches.") }}</p>
       </div>
@@ -449,4 +615,28 @@ input.search { width: 16em; }
 .skip td { padding: 0.1em 0.8em 0.1em 0; }
 .skip td:not(:first-child) { text-align: center; }
 .skip tr.unique td:first-child { color: var(--defence-text); }
+.preset-bar { display: flex; flex-direction: column; gap: 0.35em; }
+.preset-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
+.preset-tag { font-size: calc(var(--u) * 0.84); padding: 0.1em 0.5em; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, var(--pane)); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.preset-controls { flex-wrap: wrap; gap: 0.35em; }
+.share-row { flex-wrap: wrap; gap: 0.35em; margin-top: 0.1em; }
+.import-box { display: flex; flex-direction: column; gap: 0.35em; margin-top: 0.2em; }
+.import-box textarea { width: 100%; box-sizing: border-box; resize: vertical; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 0.35em 0.5em; font-family: inherit; font-size: calc(var(--u) * 0.88); }
+.import-box .ok { color: var(--good); }
+.import-box .err { color: var(--bad); }
+.builder-bar { margin: 0.4em 0 0.25em; flex-wrap: wrap; gap: 0.45em; }
+.seg { display: inline-flex; gap: 0.25em; }
+.cat-pills { display: flex; flex-wrap: wrap; gap: 0.25em; margin: 0.2em 0 0.45em; }
+button.active { background: var(--sel); color: var(--sel-ink); border-color: var(--sel); }
+.rank-btns { display: inline-flex; gap: 0.2em; flex-shrink: 0; }
+.rank-btn { min-width: 2.1em; padding: 0.14em 0.38em; font-size: calc(var(--u) * 0.82); font-weight: 600; border-radius: 4px; border: 1px solid var(--line); background: var(--btn-off); color: var(--muted); cursor: pointer; }
+.rank-btn:hover { border-color: var(--line2); color: var(--text); }
+.rank-btn.inherited { border-style: dashed; opacity: 0.8; }
+.rank-btn.rk-Sp.on, .rank-btn.rk-Sp.inherited { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); border-color: var(--accent); }
+.rank-btn.rk-S.on, .rank-btn.rk-S.inherited { background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border-color: var(--good); }
+.rank-btn.rk-A.on, .rank-btn.rk-A.inherited { background: color-mix(in srgb, var(--info) 18%, var(--field)); color: var(--info); border-color: var(--info); }
+.rank-btn.rk-B.on, .rank-btn.rk-B.inherited { background: color-mix(in srgb, var(--warn) 18%, var(--field)); color: var(--warn); border-color: var(--warn); }
+.rank-btn.rk-C.on, .rank-btn.rk-C.inherited { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
+.rank-btn.rk-ignore.on, .rank-btn.rk-ignore.inherited { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
 </style>
+

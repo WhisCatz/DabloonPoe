@@ -56,6 +56,8 @@ export interface TradeOptions {
   autoSearch?: boolean;
   /** Automatically tick premium stats from the active build profile on Similar price checks. */
   autoTickPremium?: boolean;
+  /** Minimum stat rank to auto-tick on Similar price checks ("S+", "S", "A", or "off"). */
+  autoTickRank?: "off" | "S+" | "S" | "A";
   /** Currency highlighted in the Estimated Value hover conversion popover ("chaos" by default, or "none"). */
   highlightConversion?: "chaos" | "exalted" | "annul" | "none";
 }
@@ -119,7 +121,8 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   relaxStep: 5,
   showEstimate: true,
   autoSearch: true,
-  autoTickPremium: false,
+  autoTickPremium: true,
+  autoTickRank: "A",
   highlightConversion: "chaos",
 };
 

@@ -369,12 +369,14 @@ pub struct MapProfile {
 #[serde(rename_all = "camelCase", default)]
 pub struct ItemRules {
     pub mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
     pub rules: Vec<ItemRule>,
 }
 
 impl Default for ItemRules {
     fn default() -> Self {
-        Self { mode: "global".into(), rules: Vec::new() }
+        Self { mode: "global".into(), preset: None, rules: Vec::new() }
     }
 }
 
@@ -566,13 +568,15 @@ pub struct TradeSettings {
     pub auto_search: bool,
     /// Automatically tick premium stats from the active build profile when price checking.
     pub auto_tick_premium: bool,
+    /// Minimum stat rank auto-ticked on Similar price checks ("S+", "S", "A", or "off").
+    pub auto_tick_rank: String,
     /// Currency highlighted in the Estimated Value hover popover ("chaos", "exalted", "annul", or "none").
     pub highlight_conversion: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: false, highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -601,6 +605,9 @@ pub struct Settings {
     /// Shift + Space to open DabloonPoe and Ctrl + E for Mod check (stays open) became defaults in 0.3.49: applied once.
     #[serde(default)]
     pub shortcuts_v2_migrated: bool,
+    /// Stat ranking v1: auto-tick S+/S/A ranked stats enabled once by default; future manual choices stay.
+    #[serde(default)]
+    pub stat_ranking_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -651,6 +658,7 @@ impl Default for Settings {
             always_tick_migrated: true,
             always_tick_v2_migrated: true,
             shortcuts_v2_migrated: true,
+            stat_ranking_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -830,6 +838,20 @@ impl Settings {
         self.shortcuts_v2_migrated = true;
         true
     }
+
+    /// True when something changed. Enables S+/S/A stat-rank auto-ticking once for existing users
+    /// alongside the default Market Value preset; afterwards any manual choice stays.
+    fn migrate_stat_ranking_v1(&mut self) -> bool {
+        if self.stat_ranking_v1_migrated {
+            return false;
+        }
+        self.trade.auto_tick_premium = true;
+        if self.trade.auto_tick_rank.is_empty() {
+            self.trade.auto_tick_rank = "A".into();
+        }
+        self.stat_ranking_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -858,11 +880,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let theme_changed = settings.migrate_theme();
                 let always_tick_changed = settings.migrate_always_tick();
                 let shortcuts_v2_changed = settings.migrate_shortcuts_v2();
+                let stat_ranking_changed = settings.migrate_stat_ranking_v1();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);

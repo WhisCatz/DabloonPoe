@@ -18,7 +18,7 @@ it("the app's version is the same in package.json and Cargo.toml", () => {
 it("every script that reads pathofexile.com sends it, and no other", () => {
   const scripts = readdirSync(new URL(".", import.meta.url)).filter((f) => /\.(mjs|cjs|js)$/.test(f) && !f.includes(".test.") && f !== "user-agent.mjs");
   const readers = scripts.filter((f) => /["'`]https:\/\/[^"'`]*pathofexile\.com\/api/.test(read(`./${f}`)));
-  expect(readers.sort()).toEqual(["build-instilling.mjs", "build-trade-data.mjs", "trade-site.mjs", "wealth-icons.mjs"]);
+  expect(readers.sort()).toEqual(["build-instilling.mjs", "build-trade-data.mjs", "trade-site.mjs", "update-meta-weights.mjs", "wealth-icons.mjs"]);
   for (const f of readers) {
     const agents = [...read(`./${f}`).matchAll(/"User-Agent":\s*([^\s,}]+)/g)].map((m) => m[1]);
     expect(agents, f).toEqual(["GGG_USER_AGENT"]);

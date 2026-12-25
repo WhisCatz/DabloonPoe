@@ -139,11 +139,19 @@ onUnmounted(() => unlisten?.());
       <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
       {{ t(a.label) }}
     </label>
-    <label class="check">
-      <input type="checkbox" :checked="!!trade().autoTickPremium" @change="update({ autoTickPremium: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Premium stats from your active build profile (★ Good or ≥ 100 pts)") }}
-    </label>
-    <p class="help">{{ t("Only these total rows, never the modifiers themselves (except premium stats when enabled). Unticked: a total is ticked when one of its modifiers is.") }}</p>
+    <div class="row next">
+      <span class="name">{{ t("Auto-tick ranked stats from build profile") }}</span>
+      <select
+        :value="trade().autoTickPremium === false ? 'off' : (trade().autoTickRank ?? 'A')"
+        @change="(() => { const v = ($event.target as HTMLSelectElement).value as 'off' | 'S+' | 'S' | 'A'; update({ autoTickRank: v, autoTickPremium: v !== 'off' }); })()"
+      >
+        <option value="A">{{ t("S+, S & A tiers (recommended)") }}</option>
+        <option value="S">{{ t("S+ & S tiers only") }}</option>
+        <option value="S+">{{ t("S+ tier only") }}</option>
+        <option value="off">{{ t("Off") }}</option>
+      </select>
+    </div>
+    <p class="help">{{ t("Automatically ticks high-ranked stats from your active profile (skipping individual lines already covered by a ticked Total row).") }}</p>
 
     <p class="name next">{{ t("A unique's lines ticked at first") }}</p>
     <label class="check">
