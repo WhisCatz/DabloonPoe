@@ -217,7 +217,10 @@ pub fn on_screen_read(app: &AppHandle) {
 
 fn screen_read(app: &AppHandle) {
     let auto = false;
-    if !may_read(READING.load(std::sync::atomic::Ordering::SeqCst) != 0, labels::input_seen()) {
+    if !may_read(
+        READING.load(std::sync::atomic::Ordering::SeqCst) != 0,
+        labels::input_seen() || labels::read_elapsed_over(std::time::Duration::from_secs(2)),
+    ) {
         debug::line("[ocr] ignored: a screen read is already in progress");
         return;
     }

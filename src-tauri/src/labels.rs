@@ -26,14 +26,26 @@ pub const LABELS: &str = "labels";
 const SHOWN_FOR: Duration = Duration::from_secs(10);
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
+/// Grace window after pressing Screen Read so key-up/micro-input does not silently cancel OCR.
+const INPUT_GRACE: Duration = Duration::from_millis(350);
 /// The player pressed a key, clicked or scrolled since the last screen read began. Only that: not
 /// which key, nor how many times.
 static INPUT_SEEN: AtomicBool = AtomicBool::new(false);
+/// When the latest screen read started.
+static STARTED: Mutex<Option<Instant>> = Mutex::new(None);
 /// When labels last left the screen.
 static CLEARED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Called by the input hooks: a single atomic write, the hiding is done by the labels' own thread.
 pub fn note_input() {
+    if !SHOWN.load(Ordering::SeqCst)
+        && STARTED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|at| at.elapsed() < INPUT_GRACE)
+    {
+        return;
+    }
     INPUT_SEEN.store(true, Ordering::SeqCst);
 }
 
@@ -41,11 +53,20 @@ pub fn input_seen() -> bool {
     INPUT_SEEN.load(Ordering::SeqCst)
 }
 
+/// True when the current screen read has been running longer than `limit` (allows a fresh press to supersede a slow/stuck scan).
+pub fn read_elapsed_over(limit: Duration) -> bool {
+    STARTED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|at| at.elapsed() >= limit)
+}
+
 /// A new screen read: the labels of the last one go first, and the input is watched from now on.
 pub fn start_read(app: &AppHandle) -> u64 {
     if SHOWN.load(Ordering::SeqCst) {
         hide_labels(app.clone());
     }
+    *STARTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     INPUT_SEEN.store(false, Ordering::SeqCst);
     begin_session()
 }

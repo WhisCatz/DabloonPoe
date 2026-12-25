@@ -112,7 +112,7 @@ export function similarityBound(a: string, aCounts: CharCounts, b: string, bCoun
   return shared / longest;
 }
 
-const MIN_SCORE = 0.8;
+const MIN_SCORE = 0.75;
 
 /**
  * The modifiers recognised among the lines read, best match per line, top to bottom. A

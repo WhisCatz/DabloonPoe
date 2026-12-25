@@ -26,7 +26,6 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <p class="help">{{ t("Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.") }}</p>
   <section v-if="settings" class="experimental">
     <h2>{{ t("Experimental") }} <span class="badge">{{ t("beta") }}</span></h2>
     <label class="check">
@@ -35,13 +34,11 @@ onUnmounted(() => unlisten?.());
         <span class="name">{{ t("Read the screen ({key})", { key: settings.shortcuts.screenRead?.label || t("Not set") }) }}</span>
         <span class="help">{{
           t(
-            "For what can't be copied. On the Well of Souls: the tier of each option, for the item shown on screen. On the Runeshape tome: the price of each rune beside its line, until you press a key, click or scroll (10 seconds at most). DabloonPoe reads the screen with Windows' text recognition only when you press the key, and sends nothing to the game. Turned off, the key goes back to the game.",
+            "Reads on-screen text with Windows OCR for things you can't copy: modifier tiers at the Well of Souls, and prices on text reward lists (e.g. Runeshape tomes). Sends nothing to the game; labels hide after 10 seconds or on your next key/click.",
           )
         }}</span>
       </span>
     </label>
-    <p class="help">{{ t("On the game's Currency tab: the price of each stack in its cell, and the total.") }}</p>
-    <p class="help">{{ t("Each screen read needs its own key press. The labels hide as soon as you press a key, click or scroll, when you leave the game, and after 10 seconds at most. Press the shortcut again to read the page again.") }}</p>
     <label class="check sub" :class="{ off: !settings.screenRead }">
       <input type="checkbox" :checked="settings.screenReadBest" :disabled="!settings.screenRead" @change="setBest({ screenReadBest: !settings.screenReadBest })" />
       <span>
@@ -56,7 +53,7 @@ onUnmounted(() => unlisten?.());
             @click.stop
             @change="setBest({ screenReadBestColor: ($event.target as HTMLInputElement).value })"
         /></span>
-        <span class="help">{{ t("Its price label is drawn in this colour, so the best reward of a list (tome, stash tab…) shows at a glance.") }}</span>
+        <span class="help">{{ t("Draws the best reward's price label in this colour so it stands out at a glance.") }}</span>
       </span>
     </label>
   </section>

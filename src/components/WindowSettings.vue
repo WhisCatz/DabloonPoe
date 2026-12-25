@@ -54,7 +54,7 @@ onUnmounted(() => unlisten?.());
     <h2>{{ t("Theme") }}</h2>
     <p class="name">{{ t("Theme") }}</p>
     <ThemePicker :theme="normalizeTheme(settings.theme)" />
-    <p class="help">{{ t("Changes all windows immediately. Screen note styles and item colors stay yours.") }}</p>
+    <p class="help">{{ t("Applies to all windows immediately. Custom item text colours stay yours.") }}</p>
 
     <h2 class="next">{{ t("Startup and window") }}</h2>
     <label class="check startup">

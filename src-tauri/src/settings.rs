@@ -462,12 +462,17 @@ impl ItemCheck {
     /// Verdicts set before every tier had 100 points by default (0, 20, 40…): far too low now,
     /// back to the defaults. Run at each load; does nothing once the bounds are on the new scale.
     fn migrate(&mut self) {
-        let legacy = self.levels.len() == 3 && self.levels.iter().zip([
+        let legacy_v1 = self.levels.len() == 3 && self.levels.iter().zip([
             (Some(0.0), Some(19.0), "Bad gear"),
             (Some(20.0), Some(39.0), "Good gear"),
             (Some(40.0), None, "Awesome gear"),
         ]).all(|(level, (min, max, label))| level.min == min && level.max == max && level.label == label && level.color.is_empty() && level.listing.is_empty());
-        if legacy { self.levels = ItemCheck::default().levels; }
+        let legacy_v2 = self.levels.len() == 3 && self.levels.iter().zip([
+            (None, Some(300.0), "Bad gear"),
+            (Some(300.0), Some(420.0), "Good gear"),
+            (Some(420.0), None, "Awesome gear"),
+        ]).all(|(level, (min, max, label))| level.min == min && level.max == max && level.label == label);
+        if legacy_v1 || legacy_v2 { self.levels = ItemCheck::default().levels; }
         // Tablets, listed since 0.3.24: left out by default, as charms and flasks.
         if !self.tablets_left_out {
             for list in [&mut self.score_skip, &mut self.trade_skip] {
@@ -500,9 +505,10 @@ impl Default for ItemCheck {
             show_score: true,
             compare: true,
             levels: vec![
-                level(None, Some(300.0), "Bad gear", "#ff8a8a", "dim"),
-                level(Some(300.0), Some(420.0), "Good gear", "#f0a65a", "normal"),
-                level(Some(420.0), None, "Awesome gear", "#8fd6a8", "highlight"),
+                level(None, Some(260.0), "Brick", "#ff8a8a", "dim"),
+                level(Some(260.0), Some(440.0), "Good", "#7fb7ff", "normal"),
+                level(Some(440.0), Some(650.0), "Great", "#8fd6a8", "highlight"),
+                level(Some(650.0), None, "Legendary", "#e5c06b", "highlight"),
             ],
             trade_verdicts: true,
             grade_frame: "none".into(),
@@ -556,8 +562,10 @@ pub struct TradeSettings {
     pub always_tick: Vec<String>,
     /// Rows ticked at first: "settings" (as the options say), "all" or "none" (overriding them).
     pub start_ticks: String,
-    /// The user's account ("Name#1234"): their own listings are left out of the prices.
+    /// The user's account ("Name#1234"): their own listings are highlighted with a YOU badge.
     pub account: String,
+    /// One-time first-run prompt for entering PoE Account Name has been dismissed or completed.
+    pub account_prompt_dismissed: bool,
     /// The rarity searched at first: "none" (every rarity but unique) or "item" (the item's own).
     pub rarity_filter: String,
     /// Relax button step in percent (default 5 = -5%).
@@ -578,7 +586,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -1134,9 +1142,13 @@ mod tests {
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();
         let s = read_settings(&file).unwrap();
         assert_eq!(s.language, "fr");
-        // Verdicts on the old scale (before 100 points per T1): back to the defaults.
+        // Verdicts on the old scale (before 100 points per T1 or 3-tier 300/420 default): migrated to 4-tier Brick/Good/Great/Legendary.
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":19,"label":"Bad gear"},{"min":20,"max":39,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
-        assert_eq!(read_settings(&file).unwrap().item_check.levels[1].min, Some(300.0));
+        let migrated_v1 = read_settings(&file).unwrap().item_check.levels;
+        assert_eq!((migrated_v1.len(), migrated_v1[1].min, migrated_v1[3].label.as_str()), (4, Some(260.0), "Legendary"));
+        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":null,"max":300,"label":"Bad gear","color":"#ff8a8a","listing":"dim"},{"min":300,"max":420,"label":"Good gear","color":"#f0a65a","listing":"normal"},{"min":420,"max":null,"label":"Awesome gear","color":"#8fd6a8","listing":"highlight"}]}}"#).unwrap();
+        let migrated_v2 = read_settings(&file).unwrap().item_check.levels;
+        assert_eq!((migrated_v2.len(), migrated_v2[0].label.as_str(), migrated_v2[3].min), (4, "Brick", Some(650.0)));
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
         assert_eq!(read_settings(&file).unwrap().item_check.levels[0].max, Some(500.0));
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();

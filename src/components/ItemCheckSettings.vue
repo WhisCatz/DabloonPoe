@@ -107,8 +107,8 @@ const setMode = (mode: RuleMode) => saveRules({ ...rules.value, mode });
 async function saveScore(change: Partial<Settings["itemCheck"]>) {
   await save({ itemCheck: change });
 }
-/** The gear score is made for endgame items: while levelling, nearly everything looks bad. */
-const ENDGAME_WARNING = "⚠ An endgame feature: the scores are made for high-level items. While levelling, almost everything you find will show as \"Bad gear\", which doesn't mean it is: a low-level item has low tiers by nature and can be the best you can get. Turn the gear score off while levelling if it gets in your way.";
+/** The gear score is calibrated for endgame items; low-level gear naturally rolls lower tiers. */
+const ENDGAME_WARNING = "Best for endgame (ilvl 75+) gear — low-level items naturally roll lower tiers and score lower.";
 /** Item types left out of the gear score or the price check's colours (uniques by default). */
 const skipTypes = computed(() => [UNIQUE_TYPE, ...scoreTypes(modData)]);
 const skipList = (key: "scoreSkip" | "tradeSkip") => settings.value?.itemCheck?.[key] ?? DEFAULT_SKIP;
@@ -116,11 +116,11 @@ function toggleSkip(key: "scoreSkip" | "tradeSkip", type: string) {
   const list = skipList(key);
   saveScore({ [key]: list.includes(type) ? list.filter((s) => s !== type) : [...list, type] });
 }
-// With 100 points for T1 (90 for T2…), six modifiers around T4-T5 make about 360: a typical rare.
 const DEFAULT_LEVELS: ScoreLevel[] = [
-  { min: null, max: 300, label: "Bad gear", color: "#ff8a8a", listing: "dim" },
-  { min: 300, max: 420, label: "Good gear", color: "#f0a65a", listing: "normal" },
-  { min: 420, max: null, label: "Awesome gear", color: "#8fd6a8", listing: "highlight" },
+  { min: null, max: 260, label: "Brick", color: "#ff8a8a", listing: "dim" },
+  { min: 260, max: 440, label: "Good", color: "#7fb7ff", listing: "normal" },
+  { min: 440, max: 650, label: "Great", color: "#8fd6a8", listing: "highlight" },
+  { min: 650, max: null, label: "Legendary", color: "#e5c06b", listing: "highlight" },
 ];
 const resetLevels = () => saveScore({ levels: DEFAULT_LEVELS });
 /** "Clear all": asked to confirm first, in the page (no system dialog). */
@@ -377,15 +377,15 @@ onUnmounted(() => unlisten?.());
           <span>
             <span class="name">{{ t("Gear score") }}</span>
             <span class="help">{{
-              t("Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict, and on the price check's listings. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).")
+              t("Scores each item from your build profile's stat rankings (S+ = 200, S = 150, A = 100, B = 60, C = 25; -10% per lower tier, with synergy adjustments) and shows a verdict badge on the item and on trade listings.")
             }}</span>
             <span class="note-warn endgame">{{ t(ENDGAME_WARNING) }}</span>
           </span>
         </label>
         <div v-if="!!settings.itemCheck?.showScore" class="levels">
           <span class="label"
-            >{{ t("Verdicts (score from … to …; an empty box has no limit):") }}
-            <button type="button" class="small" :title="t('Bad up to 300, Good from 300 to 420, Awesome from 420')" @click="resetLevels">{{ t("Default values") }}</button></span
+            >{{ t("Verdicts (score range; leave blank for no limit):") }}
+            <button type="button" class="small" :title="t('Brick < 260, Good 260–440, Great 440–650, Legendary 650+')" @click="resetLevels">{{ t("Default values") }}</button></span
           >
           <span v-for="(l, i) in levels" :key="i" class="level">
             <input type="color" class="colour" :value="levelColor(l, i)" :title="t('Colour of this verdict')" @change="setLevel(i, { color: ($event.target as HTMLInputElement).value })" />
@@ -408,14 +408,14 @@ onUnmounted(() => unlisten?.());
         </div>
         <label v-if="!!settings.itemCheck?.showScore" class="check sub">
           <input type="checkbox" :checked="settings.itemCheck?.tradeVerdicts !== false" @change="saveScore({ tradeVerdicts: settings.itemCheck?.tradeVerdicts === false })" />
-          <span>{{ t("Colour the price check's listings by these verdicts (each verdict's listings highlighted, normal or dimmed, as chosen above)") }}</span>
+          <span>{{ t("Colour price check listings by their verdict") }}</span>
         </label>
         <details v-if="!!settings.itemCheck?.showScore" class="skip" :open="skipOpen" @toggle="skipOpen = ($event.target as HTMLDetailsElement).open">
           <summary>
             {{ t("Item types left out") }}
             <span class="help">{{ t("{a} from the gear score, {b} from the price check", { a: skipList('scoreSkip').length, b: skipList('tradeSkip').length }) }}</span>
           </summary>
-          <p class="help">{{ t("A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example); left out of the price check, its listings are neither scored nor coloured. Left out of both by default: uniques (hard to scale), charms, flasks, coins, tablets and relics.") }}</p>
+          <p class="help">{{ t("Excluded types won't show a gear score or colour trade listings (uniques, flasks, charms, coins, tablets, and relics are excluded by default).") }}</p>
           <table>
             <thead>
               <tr><th></th><th>{{ t("Gear score") }}</th><th>{{ t("Price check") }}</th></tr>
