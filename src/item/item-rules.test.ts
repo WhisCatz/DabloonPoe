@@ -91,8 +91,8 @@ describe("gear score", () => {
     expect(tierScore(rule, 1)).toBe(10);
     expect(tierScore(rule, 2)).toBe(5);
     expect(tierScore(rule, 3)).toBe(8);
-    expect(tierScore({ type: "x", itemClass: "" }, 1)).toBe(100);
-    expect(tierScore(undefined, 3)).toBe(80);
+    expect(tierScore({ type: "x", itemClass: "" }, 1)).toBe(25);
+    expect(tierScore(undefined, 3)).toBe(20);
   });
   it("keeps a rule with points only", () => {
     const next = withRule({ mode: "global", rules: [] }, "x", "", { score: 6 });
@@ -122,8 +122,8 @@ describe("gear score", () => {
   it("scores a trade listing by its lines' tiers", () => {
     const rules = { mode: "global" as const, rules: [{ type: ruleKey("+(80-89) to maximum Life"), itemClass: "", score: 10 }] };
     const sections = [{ kind: "explicit", lines: [{ text: "+80 to maximum Life", tier: "P3" }, { text: "+20% to Fire Resistance", tier: "S2" }] }];
-    // Life: its rule's 10 points (T3: 8); fire resistance: the default 100 (T2: 90).
-    expect(listingScore(sections, "Gloves", rules)).toBe(98);
+    // Life: its rule's 10 points (T3: 8); fire resistance: the unranked C-tier default 25 (T2: 22.5).
+    expect(listingScore(sections, "Gloves", rules)).toBe(30.5);
     expect(listingScore([{ kind: "implicit", lines: [{ text: "+20% to Fire Resistance", tier: "S2" }] }], "Gloves", rules)).toBe(0);
   });
 });

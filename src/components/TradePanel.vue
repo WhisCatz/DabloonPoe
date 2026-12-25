@@ -12,6 +12,7 @@ import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fe
 import { toListing, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
 import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
+import { rankInfo, rankMeetsCutoff, rankOfRule, type AutoTickRank, type StatRank } from "../item/stat-ranking";
 import { statKey } from "../item/stat-key";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
@@ -101,8 +102,36 @@ const states = ref<ItemStates>(startStates());
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
-/** Active build profile rules used for Premium Stats highlighting and optional auto-ticking. */
+/** Active build profile rules used for stat rank badges (S+/S/A/B/C) and auto-ticking. */
 const activeRules = computed(() => props.rules ?? props.gradeRules);
+const rowRanks = computed(() => {
+  const out = new Map<string, StatRank>();
+  const rules = activeRules.value;
+  if (!rules || !rules.rules.length) return out;
+  const types = modTypes(props.item, modData);
+  const modRankByIdx = new Map<number, StatRank>();
+  props.item.mods.forEach((_mod, i) => {
+    const type = types[i];
+    const rk = type ? rankOfRule(ruleFor(rules, type, props.item.itemClass)) : undefined;
+    if (rk) modRankByIdx.set(i, rk);
+  });
+  for (const r of found.value.rows) {
+    if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
+    const keys = r.sourceKeys ?? [r.key];
+    let rk: StatRank | undefined;
+    for (const k of keys) {
+      const m = /^m(\d+)l/.exec(k);
+      if (m && modRankByIdx.has(Number(m[1]))) {
+        rk = modRankByIdx.get(Number(m[1]));
+        break;
+      }
+    }
+    rk ??= rankOfRule(ruleFor(rules, ruleKey(r.label), props.item.itemClass));
+    if (rk) out.set(r.key, rk);
+  }
+  return out;
+});
+
 const premiumKeys = computed(() => {
   const out = new Set<string>();
   const rules = activeRules.value;
@@ -115,6 +144,11 @@ const premiumKeys = computed(() => {
   });
   for (const r of found.value.rows) {
     if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
+    const rk = rowRanks.value.get(r.key);
+    if (rk === "S+" || rk === "S") {
+      out.add(r.key);
+      continue;
+    }
     const keys = r.sourceKeys ?? [r.key];
     const byIndex = keys.some((k) => {
       const m = /^m(\d+)l/.exec(k);
@@ -124,6 +158,15 @@ const premiumKeys = computed(() => {
   }
   return out;
 });
+
+const rowRank = (key: string): StatRank | undefined => {
+  const rk = rowRanks.value.get(key);
+  return rk && rk !== "ignore" ? rk : undefined;
+};
+const rowRankTitle = (rk: StatRank) => {
+  const info = rankInfo(rk);
+  return `${info.label} — ${info.description}`;
+};
 
 /** Normalized stat keys of the user's item, passed to TradeListings to highlight comparable stats. */
 const itemStatKeys = computed(() => {
@@ -161,9 +204,14 @@ const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r
 function apply(p: Preset) {
   preset.value = p;
   const next = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
-  if (p === "similar" && opts.value.autoTickPremium && opts.value.startTicks !== "none") {
-    for (const key of premiumKeys.value) {
-      if (next[key]) next[key] = { ...next[key], checked: true };
+  const cutoff: AutoTickRank = opts.value.autoTickPremium === false ? "off" : (opts.value.autoTickRank ?? "A");
+  if (p === "similar" && cutoff !== "off" && opts.value.startTicks !== "none") {
+    for (const r of found.value.rows) {
+      const rk = rowRanks.value.get(r.key);
+      if (!rankMeetsCutoff(rk, cutoff)) continue;
+      // Avoid double-filtering individual lines already covered by a ticked Total row (e.g. Life / Ele Res).
+      if (r.partOf?.some((totalKey) => next[totalKey]?.checked)) continue;
+      if (next[r.key]) next[r.key] = { ...next[r.key], checked: true };
     }
   }
   picks.value = next;
@@ -565,7 +613,13 @@ watch([found, () => props.league], () => {
               >
                 <label class="line">
                   <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
-                  <span v-if="premiumKeys.has(r.key)" class="premium-star" :title="t('Premium stat from your build profile')">★</span>
+                  <span
+                    v-if="rowRank(r.key)"
+                    class="rank-pill"
+                    :class="`rk-${rowRank(r.key)!.replace('+', 'p')}`"
+                    :title="rowRankTitle(rowRank(r.key)!)"
+                  >{{ rowRank(r.key) }}</span>
+                  <span v-else-if="premiumKeys.has(r.key)" class="premium-star" :title="t('Premium stat from your build profile')">★</span>
                   <span class="text">
                     <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
                     <template v-else>{{ r.label }}</template>
@@ -751,6 +805,12 @@ p { margin: 0; }
 .row.covered { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--lead-solid) 36%, transparent) 8px 10px), color-mix(in srgb, var(--role) var(--glass), transparent); }
 .row.premium { box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--pane)); }
 .premium-star { flex: none; color: var(--accent); font-size: calc(var(--u) * 0.86); line-height: 1; }
+.rank-pill { flex: none; min-width: 1.55em; text-align: center; padding: 0.04em 0.3em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 700; letter-spacing: 0.02em; line-height: 1.25; }
+.rank-pill.rk-Sp { background: color-mix(in srgb, var(--accent) 20%, var(--field)); color: var(--accent); border-color: var(--accent); }
+.rank-pill.rk-S { background: color-mix(in srgb, var(--good) 18%, var(--field)); color: var(--good); border-color: var(--good); }
+.rank-pill.rk-A { background: color-mix(in srgb, var(--info) 16%, var(--field)); color: var(--info); border-color: var(--info); }
+.rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
+.rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; white-space: nowrap; opacity: 0.7; }
 .origin-tag.on { opacity: 1; }

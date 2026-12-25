@@ -1,0 +1,68 @@
+# Manually refresh the bundled "Market Value (League Meta)" stat-ranking preset
+# from GGG's official PoE2 Trade2 API (run on Day 1–4 of a league or mid-league).
+# Opens a Pull Request with the diff to src/data/stat-presets.json so you can review and merge.
+name: Update League Meta Weights
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "PoE2 league name (leave blank to auto-detect current softcore league)"
+        required: false
+        default: ""
+      high_min_exalt:
+        description: "Optional minimum Exalted price for high-value band (useful on Day 1–3; 0 = 1 Divine with Day-1 fallback)"
+        required: false
+        default: "0"
+      delay_ms:
+        description: "Delay between Trade2 API requests in ms (keep >= 2000 to respect GGG rate limits)"
+        required: false
+        default: "2500"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh-meta-weights:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sample Trade2 meta weights
+        env:
+          INPUT_LEAGUE: ${{ inputs.league }}
+          INPUT_HIGH_MIN: ${{ inputs.high_min_exalt }}
+          INPUT_DELAY: ${{ inputs.delay_ms }}
+        run: |
+          args=(--delay-ms "${INPUT_DELAY:-2500}")
+          if [ -n "$INPUT_LEAGUE" ]; then args+=(--league "$INPUT_LEAGUE"); fi
+          if [ -n "$INPUT_HIGH_MIN" ] && [ "$INPUT_HIGH_MIN" != "0" ]; then args+=(--high-min "$INPUT_HIGH_MIN"); fi
+          node scripts/update-meta-weights.mjs "${args[@]}"
+      - name: Run unit tests
+        run: npm test
+      - name: Open Pull Request if weights changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet src/data/stat-presets.json; then
+            echo "No changes to src/data/stat-presets.json."
+            exit 0
+          fi
+          branch="chore/meta-weights-$(date -u +%Y%m%d-%H%M)"
+          league=$(node -p "require('./src/data/stat-presets.json').league")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add src/data/stat-presets.json
+          git commit -m "chore: refresh league meta stat weights ($league)"
+          git push -u origin "$branch"
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "Refresh League Meta stat weights ($league)" \
+            --body "Automated refresh of \`src/data/stat-presets.json\` via **Update League Meta Weights** workflow_dispatch for **$league**.\n\nReview the diff and merge to include the updated Market Value default preset in the next build."
