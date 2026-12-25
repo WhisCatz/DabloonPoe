@@ -4,10 +4,12 @@
   "updatedAt": "2026-12-25T00:00:00Z",
   "source": "curated-baseline",
   "global": {
+    "# to level of all attack skills": "S+",
     "# to level of all melee skills": "S+",
     "# to level of all spell skills": "S+",
     "# to level of all projectile skills": "S+",
     "# to level of all minion skills": "S+",
+    "# to level of all trap skills": "S+",
     "# to level of all fire spell skills": "S+",
     "# to level of all cold spell skills": "S+",
     "# to level of all lightning spell skills": "S+",

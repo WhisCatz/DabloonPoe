@@ -52,6 +52,7 @@ describe("starter presets & merging", () => {
     expect(rankOfRule(ruleFor(market, "#% increased movement speed", "Boots"))).toBe("S+");
     expect(rankOfRule(ruleFor(market, "# to spirit", "Amulets"))).toBe("S+");
     expect(rankOfRule(ruleFor(market, "# to level of all spell skills", "Wands"))).toBe("S+");
+    expect(rankOfRule(ruleFor(market, "# to level of all attack skills", "Crossbows"))).toBe("S+");
   });
 
   it("merges multiple archetype presets keeping the higher rank on overlaps", () => {
