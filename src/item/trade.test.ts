@@ -605,3 +605,83 @@ Monsters have 10(10-15)% increased Effectiveness`)!;
     expect(picks["t-pseudo_number_of_uses_remaining"]?.min).toBe(4);
   });
 });
+
+describe("multi-bucket totals (Rarity, Spirit, Movement Speed, Attributes, % max ES)", () => {
+  it("sums triple Rarity on a Gold Ring into a weighted-sum total row", () => {
+    const goldRing = parseItem(`Item Class: Rings
+Rarity: Rare
+Fortune Loop
+Gold Ring
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+15(6-15)% increased Rarity of Items found (implicit)
+--------
+{ Prefix Modifier "Dragon's" (Tier: 1) }
+24(21-25)% increased Rarity of Items found
+{ Suffix Modifier "of Excavation" (Tier: 1) }
+26(21-26)% increased Rarity of Items found`)!;
+
+    const found = tradeRows(goldRing, data);
+    const totalRarity = found.rows.find((r) => r.key === "t-total_rarity");
+    expect(totalRarity).toBeDefined();
+    expect(totalRarity!.value).toBe(65);
+    expect(totalRarity!.parts).toHaveLength(3);
+    const q = tradeQuery(found, { "t-total_rarity": { checked: true, min: 65 } }, DEFAULT_TRADE_OPTIONS, goldRing) as {
+      query: { stats: { type: string; value?: { min?: number }; filters: { id: string; value?: { weight?: number } }[] }[] };
+    };
+    const weightGroup = q.query.stats.find((s) => s.type === "weight");
+    expect(weightGroup).toBeDefined();
+    expect(weightGroup!.value?.min).toBe(65);
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("implicit.stat_3917489142");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_3917489142");
+  });
+
+  it("sums Implicit + Explicit Spirit, % max ES, and 2+ Attributes on a Solar Amulet", () => {
+    const amulet = parseItem(`Item Class: Amulets
+Rarity: Rare
+Sol Collar
+Solar Amulet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
++15(10-15) to Spirit (implicit)
+--------
+{ Prefix Modifier "Celestial" (Tier: 1) }
++45(42-46) to Spirit
+{ Prefix Modifier "Warding" (Tier: 1) }
+20(18-22)% increased maximum Energy Shield
+{ Suffix Modifier "of the Brute" (Tier: 2) }
++25(23-27) to Strength
+{ Suffix Modifier "of the Genius" (Tier: 2) }
++28(23-27) to Intelligence`)!;
+
+    const found = tradeRows(amulet, data);
+    expect(found.rows.find((r) => r.key === "t-total_spirit")?.value).toBe(60);
+    expect(found.rows.find((r) => r.key === "t-pseudo.pseudo_increased_energy_shield")?.value).toBe(20);
+    expect(found.rows.find((r) => r.key === "t-pseudo.pseudo_total_attributes")?.value).toBe(53);
+  });
+
+  it("sums Movement Speed across Explicit and Enchant into pseudo_increased_movement_speed", () => {
+    const boots = parseItem(`Item Class: Boots
+Rarity: Rare
+Wind Stride
+Wrapped Sandals
+--------
+Item Level: 82
+--------
+{ Enchant Modifier }
+5% increased Movement Speed (enchant)
+--------
+{ Prefix Modifier "Hellion's" (Tier: 1) }
+30% increased Movement Speed`)!;
+
+    const found = tradeRows(boots, data);
+    const ms = found.rows.find((r) => r.key === "t-pseudo.pseudo_increased_movement_speed");
+    expect(ms).toBeDefined();
+    expect(ms!.value).toBe(35);
+  });
+});
+

@@ -34,7 +34,7 @@
   }
   button:hover:not(:disabled) { background: var(--btn-hover); }
   button:disabled { color: var(--muted); background: var(--btn-off); cursor: default; }
-  button:is(.on, .active), button:is(.on, .active):hover:not(:disabled) { background: var(--sel); color: var(--sel-ink); font-weight: 700; }
+  button:not(.nav-item, .rank-btn):is(.on, .active), button:not(.nav-item, .rank-btn):is(.on, .active):hover:not(:disabled) { background: var(--sel); color: var(--sel-ink); font-weight: 700; }
   button:is(.primary, .apply, .refresh, .accent) { background: linear-gradient(var(--main1), var(--main2)); color: var(--main-ink); font-weight: 700; }
   button:is(.primary, .apply, .refresh, .accent):hover:not(:disabled) { background: var(--main1); }
   button:is(.primary, .apply, .refresh, .accent):disabled { background: var(--btn-off); color: var(--muted); }

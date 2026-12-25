@@ -5,10 +5,10 @@ import AppIcon from "./AppIcon.vue";
 // (the same rules as clicking a tier in the overlay).
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
+import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type MapProfile, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { activeProfile, isDefaultMarketProfile, resolveProfileRules, withProfile } from "../profiles";
-import { DEFAULT_SKIP, DEFAULT_T1_POINTS, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import { DEFAULT_SKIP, DEFAULT_T1_POINTS, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
 import {
   ASCENDANCY_PICKS,
   META_PRESET_DATA,
@@ -272,8 +272,38 @@ const rulesLabel = (rule: RuleRanges) =>
     ...(rule.score != null ? [t("{n} pts", { n: rule.score })] : []),
   ].join(" · ");
 const pick = async (index: number) => {
+  deleteArmed.value = false;
   await save({ mapCheck: { active: index } });
 };
+const deleteArmed = ref(false);
+let disarmTimer: number | undefined;
+async function addProfile(copy: boolean) {
+  if (!settings.value) return;
+  const name = t("Profile {n}", { n: check.value.profiles.length + 1 });
+  const p = profile.value;
+  const fresh: MapProfile = copy
+    ? { name, brick: [...(p.brick ?? [])], danger: [...p.danger], wanted: [...p.wanted], items: { ...(p.items ?? NO_RULES), rules: [...(p.items?.rules ?? [])] } }
+    : { name, brick: [], danger: [], wanted: [], items: { ...NO_RULES, rules: [] } };
+  await save({ mapCheck: { profiles: [...check.value.profiles, fresh], active: check.value.profiles.length } });
+}
+async function renameProfile(name: string) {
+  const trimmed = name.trim();
+  if (trimmed && settings.value) {
+    await save({ mapCheck: { profiles: withProfile(check.value, { ...profile.value, name: trimmed }).profiles } });
+  }
+}
+async function removeProfile() {
+  if (!settings.value || check.value.profiles.length < 2) return;
+  window.clearTimeout(disarmTimer);
+  if (!deleteArmed.value) {
+    deleteArmed.value = true;
+    disarmTimer = window.setTimeout(() => (deleteArmed.value = false), 4000);
+    return;
+  }
+  deleteArmed.value = false;
+  const index = Math.min(check.value.active, check.value.profiles.length - 1);
+  await save({ mapCheck: { profiles: check.value.profiles.filter((_, i) => i !== index), active: 0 } });
+}
 /** "Gloves, Helmets, Quivers…": where a modifier rolls, to tell same-text families apart. */
 const classesShort = (list: string[]) => (list.length > 3 ? `${list.slice(0, 3).join(", ")}… (${list.length})` : list.join(", "));
 
@@ -424,12 +454,17 @@ onUnmounted(() => unlisten?.());
         </div>
       </div>
 
-      <div class="row">
-        <span class="label">{{ t("Profile") }}</span>
+      <div class="row profile-row">
+        <span class="label">{{ t("Build profile") }}</span>
         <select :value="Math.min(check.active, check.profiles.length - 1)" @change="pick(Number(($event.target as HTMLSelectElement).value))">
           <option v-for="(p, i) in check.profiles" :key="i" :value="i">{{ p.name }}</option>
         </select>
-        <span class="help inline">{{ t("Create, copy or rename profiles in Build profiles.") }}</span>
+        <input class="rename" :value="profile.name" :title="t('Rename this profile')" @change="renameProfile(($event.target as HTMLInputElement).value)" />
+        <button type="button" class="small" @click="addProfile(false)">{{ t("New") }}</button>
+        <button type="button" class="small" :title="t('A new profile with the same stat rankings and rules')" @click="addProfile(true)">{{ t("Copy") }}</button>
+        <button type="button" class="small" :disabled="check.profiles.length < 2" :class="{ armed: deleteArmed }" @click="removeProfile">
+          {{ deleteArmed ? t("Click again to delete") : t("Delete") }}
+        </button>
       </div>
 
       <div class="block preset-bar">
