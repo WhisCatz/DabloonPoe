@@ -993,9 +993,9 @@ p { margin: 0; }
 .rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
 .rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
 .rank-pill.covered { opacity: 0.55; border-style: dashed; }
-.row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 3px dotted var(--accent); border-bottom-style: dashed; }
-.row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 3px dotted var(--accent); border-top-style: dashed; border-bottom-style: dashed; }
-.row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 3px dotted var(--accent); border-top-style: dashed; }
+.row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 1px dotted var(--accent); }
+.row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 1px dotted var(--accent); }
+.row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 1px dotted var(--accent); }
 .tag-stack { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.14em; }
 .hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }

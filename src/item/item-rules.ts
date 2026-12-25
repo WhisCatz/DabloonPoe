@@ -167,7 +167,11 @@ export function withRule(rules: ItemRules, type: string, itemClass: string, rang
 export function ruleKey(text: string): string {
   return displayText(text).toLowerCase();
 }
-const displayText = (text: string) => text.replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#").replace(/\n/g, " / ");
+const displayText = (text: string) =>
+  text
+    .replace(/[+-]?\d+(?:\.\d+)?\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "#")
+    .replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#")
+    .replace(/\n/g, " / ");
 
 /** The rule key of each of the item's modifiers, when its name is known (advanced copy). */
 export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[] {

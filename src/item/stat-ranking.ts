@@ -704,8 +704,8 @@ export function synergyAdjust(
   itemStatKeys: readonly string[],
 ): SynergyResult {
   if (rank !== "S+" && rank !== "S" && rank !== "A") return { rank };
-  const key = rawStatKey.trim().toLowerCase();
-  const normalized = itemStatKeys.map((k) => k.trim().toLowerCase());
+  const key = ruleKey(rawStatKey).trim();
+  const normalized = itemStatKeys.map((k) => ruleKey(k).trim());
 
   // 1. Standalone "% increased Cold/Fire/Lightning Damage" on non-caster slots (e.g. Rings).
   const elemMatch = /^#% increased (cold|fire|lightning) damage$/.exec(key);
