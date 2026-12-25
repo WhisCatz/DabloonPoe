@@ -1146,7 +1146,7 @@ mod tests {
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":19,"label":"Bad gear"},{"min":20,"max":39,"label":"Good gear"},{"min":40,"label":"Awesome gear"}]}}"#).unwrap();
         let migrated_v1 = read_settings(&file).unwrap().item_check.levels;
         assert_eq!((migrated_v1.len(), migrated_v1[1].min, migrated_v1[3].label.as_str()), (4, Some(260.0), "Legendary"));
-        fs::write(&file, r#"{"itemCheck":{"levels":[{"min":null,"max":300,"label":"Bad gear","color":"#ff8a8a","listing":"dim"},{"min":300,"max":420,"label":"Good gear","color":"#f0a65a","listing":"normal"},{"min":420,"max":null,"label":"Awesome gear","color":"#8fd6a8","listing":"highlight"}]}}"#).unwrap();
+        fs::write(&file, r##"{"itemCheck":{"levels":[{"min":null,"max":300,"label":"Bad gear","color":"#ff8a8a","listing":"dim"},{"min":300,"max":420,"label":"Good gear","color":"#f0a65a","listing":"normal"},{"min":420,"max":null,"label":"Awesome gear","color":"#8fd6a8","listing":"highlight"}]}}"##).unwrap();
         let migrated_v2 = read_settings(&file).unwrap().item_check.levels;
         assert_eq!((migrated_v2.len(), migrated_v2[0].label.as_str(), migrated_v2[3].min), (4, "Brick", Some(650.0)));
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
