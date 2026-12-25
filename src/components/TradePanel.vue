@@ -11,7 +11,7 @@ import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
 import { toListing, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
-import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
+import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
 import { statKey } from "../item/stat-key";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
@@ -328,8 +328,20 @@ onUnmounted(() => {
 const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 5)));
 /** Whether the Estimated Value card is expanded (collapsible with ^). */
 const estimateOpen = ref(true);
-/** Local statistical estimate (Estimated Value, Range, Reliability) from live listings + poe.ninja rates. */
-const ballpark = computed(() => (results.value?.listings.length ? estimateBallpark(results.value.listings, prices.snapshot, results.value.total) : null));
+/** Local statistical estimate (Estimated Value, Range, Reliability) from live listings + poe.ninja rates, weighted by Gear Score when available. */
+const ballpark = computed(() => {
+  const res = results.value;
+  if (!res?.listings.length) return null;
+  const rules = props.rules;
+  const scoreCtx =
+    ownScore.value && rules
+      ? {
+          ownScore: ownScore.value.total,
+          listingScores: res.listings.map((l) => (l.item ? listingScore(l.item.sections, props.item.itemClass, rules) : undefined)),
+        }
+      : undefined;
+  return estimateBallpark(res.listings, prices.snapshot, res.total, scoreCtx);
+});
 /** Lowers every ticked numeric minimum by relaxStep% and re-searches to find comparable listings. */
 function relax() {
   picks.value = relaxPicks(found.value, picks.value, relaxStep.value);
@@ -574,7 +586,7 @@ watch([found, () => props.league], () => {
                     <template v-if="picks[r.key]?.useOrigin">✓ </template>{{ r.origin.toUpperCase() }}
                   </button>
                   <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
-                  <template v-if="!r.flag">
+                  <span v-if="!r.flag" class="bounds">
                     <input
                       class="min"
                       type="number"
@@ -595,7 +607,7 @@ watch([found, () => props.league], () => {
                       @change="setBound(r, 'max', ($event.target as HTMLInputElement).value)"
                       @click.stop
                     />
-                  </template>
+                  </span>
                 </label>
               </div>
             </template>
@@ -636,7 +648,12 @@ watch([found, () => props.league], () => {
                 </span>
               </div>
               <div v-if="ballpark.conversions.length" class="est-popover">
-                <div v-for="c in ballpark.conversions" :key="c.currency" class="est-conv-row">
+                <div
+                  v-for="c in ballpark.conversions"
+                  :key="c.currency"
+                  class="est-conv-row"
+                  :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+                >
                   <span class="est-conv-side">
                     <strong>{{ ballpark.medianAmount }}</strong>
                     <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
@@ -740,10 +757,10 @@ p { margin: 0; }
 .origin-tag.desecrated.on { border-color: var(--abyssal); color: var(--abyssal); }
 .origin-tag.crafted.on { border-color: var(--accent); color: var(--accent); }
 .origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
-.row .tier { height: 1.55em; min-width: 1.55em; font-size: calc(var(--u) * 0.76); font-weight: 600; }
-.row .tier.t1 { height: 1.42em; min-width: 1.42em; }
-.tier + .tier { margin-left: -0.15em; }
-.min { flex: none; width: 3.4em; padding: 0.08em 0.3em; text-align: right; font-size: calc(var(--u) * 0.85); font-variant-numeric: tabular-nums; }
+.row .tier { height: 1.55em; min-width: 1.55em; font-size: calc(var(--u) * 0.76); font-weight: 700; }
+.tier + .tier { margin-left: -0.1em; }
+.bounds { display: inline-flex; align-items: center; gap: 0.14em; flex: none; }
+.min { flex: none; width: 3.3em; padding: 0.08em 0.28em; text-align: right; font-size: calc(var(--u) * 0.85); font-variant-numeric: tabular-nums; }
 .drawer { padding: 0.24em 0.5em; }
 .drawer-toggle { display: flex; align-items: center; gap: 0.3em; width: 100%; background: none; padding: 0.16em 0.1em; font-size: calc(var(--u) * 0.85); font-weight: 500; color: var(--text2); text-align: left; }
 .drawer-toggle .badge { padding: 0.02em 0.42em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.74); font-weight: 600; }
@@ -760,10 +777,12 @@ p { margin: 0; }
 .trade-right { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; padding: 0.4em 0.5em; }
 .estimate-card { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.7em; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); text-align: center; }
 .estimate-card.has-conv { cursor: default; }
-.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; min-width: 11.5em; padding: 0.42em 0.72em; border-radius: 8px; background: var(--info-pane); border: 1px solid var(--line2); box-shadow: 0 6px 18px color-mix(in srgb, var(--page) 70%, transparent); }
-.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.26em; }
-.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.16em 0; font-size: calc(var(--u) * 0.88); font-variant-numeric: tabular-nums; color: var(--text); }
+.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; min-width: 12.5em; padding: 0.44em 0.56em; border-radius: 8px; background: var(--pane-solid); border: 1px solid var(--line2); box-shadow: 0 8px 24px color-mix(in srgb, var(--page) 85%, transparent); }
+.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.2em; }
+.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.22em 0.42em; border-radius: 5px; font-size: calc(var(--u) * 0.88); font-variant-numeric: tabular-nums; color: var(--text); }
 .est-conv-row + .est-conv-row { border-top: 1px solid var(--line); }
+.est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 18%, var(--raised)); box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); font-weight: 700; }
+.est-conv-row.highlight strong { color: var(--accent); }
 .est-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
 .est-conv-side img { width: 1.35em; height: 1.35em; object-fit: contain; }
 .est-conv-arrow { color: var(--muted); font-size: 0.9em; }

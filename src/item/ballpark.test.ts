@@ -83,6 +83,26 @@ describe("estimateBallpark", () => {
     ]);
   });
 
+  it("weights Estimated Value toward listings with similar Gear Score", () => {
+    const listings = [
+      listing(4, "chaos"),
+      listing(7, "chaos"),
+      listing(9, "chaos"),
+      listing(10, "chaos"),
+      listing(12, "chaos"),
+      listing(15, "chaos"),
+      listing(1, "divine"),
+      listing(1, "divine"),
+      listing(1, "divine"),
+      listing(2, "divine"),
+    ];
+    const scores = [530, 530, 520, 580, 510, 610, 590, 550, 620, 650];
+    const unweighted = estimateBallpark(listings, snapshot, 25)!;
+    const weighted = estimateBallpark(listings, snapshot, 25, { ownScore: 490, listingScores: scores })!;
+    expect(weighted.scoreWeighted).toBe(true);
+    expect(Number(weighted.medianAmount)).toBeLessThan(Number(unweighted.medianAmount));
+  });
+
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });

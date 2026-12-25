@@ -566,11 +566,13 @@ pub struct TradeSettings {
     pub auto_search: bool,
     /// Automatically tick premium stats from the active build profile when price checking.
     pub auto_tick_premium: bool,
+    /// Currency highlighted in the Estimated Value hover popover ("chaos", "exalted", "annul", or "none").
+    pub highlight_conversion: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: false }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: false, highlight_conversion: "chaos".into() }
     }
 }
 

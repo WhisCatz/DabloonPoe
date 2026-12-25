@@ -251,8 +251,7 @@ tr.item > td { padding: 0; background: none; }
 .listed .mods p.desecrated { color: var(--abyssal); }
 .listed .mods p.same-stat { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
 .listed .mod-text { flex: 1; min-width: 0; }
-.listed .tier { height: 1.75em; min-width: 1.75em; }
-.listed .tier.t1 { height: 1.48em; min-width: 1.48em; }
+.listed .tier { height: 1.65em; min-width: 1.65em; }
 .listed .corrupted { margin-top: 0.22em; color: var(--bad); font-weight: 600; }
 .listed-score { color: var(--verdict, var(--muted)); font-weight: 600; }
 .listed .dps-bar { display: flex; flex-wrap: wrap; gap: 0.28em; margin: 0.28em 0 0.22em; }

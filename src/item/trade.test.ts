@@ -574,4 +574,34 @@ Corrupted`)!;
     expect(bowPicks["w-dps"]?.checked).toBe(true);
     if (bowPicks["w-edps"]) expect(bowPicks["w-edps"].checked).toBe(true);
   });
+
+  it("parses Tablet 2-line implicits and exposes # uses remaining (Tablets) pseudo stat", () => {
+    const tablet = parseItem(`Item Class: Tablet
+Rarity: Rare
+Legendary Precept
+Irradiated Tablet
+--------
+Item Level: 74
+--------
+{ Implicit Modifier }
+Adds Irradiated to a Map
+4 uses remaining
+--------
+{ Prefix Modifier "Effective" (Tier: 1) }
+Monsters have 10(10-15)% increased Effectiveness`)!;
+
+    const found = tradeRows(tablet, data);
+    expect(found.unknown).toEqual([]);
+    const imp = found.rows.find((r) => r.group === "implicit");
+    expect(imp).toBeDefined();
+    expect(imp!.target.id).toBe("implicit.stat_4041853756");
+    expect(imp!.value).toBe(4);
+    const uses = found.rows.find((r) => r.key === "t-pseudo_number_of_uses_remaining");
+    expect(uses).toBeDefined();
+    expect(uses!.target.id).toBe("pseudo.pseudo_number_of_uses_remaining");
+    expect(uses!.value).toBe(4);
+    const picks = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
+    expect(picks["t-pseudo_number_of_uses_remaining"]?.checked).toBe(true);
+    expect(picks["t-pseudo_number_of_uses_remaining"]?.min).toBe(4);
+  });
 });

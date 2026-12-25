@@ -529,8 +529,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .current .mod-lines { color: var(--current-mods); }
 .unique-mods .mod-lines { padding: 0.15em 0.3em; }
 .of { font-weight: 400; font-size: 0.86em; }
-.current .tier { min-width: 3.3em; height: 1.75em; }
-.current .tier.t1 { min-width: 3em; height: 1.45em; }
+.current .tier { min-width: 3.1em; height: 1.65em; }
 .pts { margin-left: auto; padding-left: 0.8em; flex: none; color: var(--text2); font-size: calc(var(--u) * 0.82); font-weight: 600; white-space: nowrap; }
 .pts::before { content: "◆ "; color: var(--muted); }
 .g-good, .current li.g-good .mod-lines { color: var(--good); }

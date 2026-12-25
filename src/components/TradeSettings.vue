@@ -219,6 +219,20 @@ onUnmounted(() => unlisten?.());
     </div>
     <p class="help">{{ t("How much clicking the Relax (-5%) button lowers each ticked minimum value.") }}</p>
 
+    <div class="row next">
+      <span class="name">{{ t("Estimated Value hover highlight") }}</span>
+      <select
+        :value="trade().highlightConversion ?? 'chaos'"
+        @change="update({ highlightConversion: ($event.target as HTMLSelectElement).value as 'chaos' | 'exalted' | 'annul' | 'none' })"
+      >
+        <option value="chaos">{{ t("Chaos Orb") }}</option>
+        <option value="exalted">{{ t("Exalted Orb") }}</option>
+        <option value="annul">{{ t("Orb of Annulment") }}</option>
+        <option value="none">{{ t("Off") }}</option>
+      </select>
+    </div>
+    <p class="help">{{ t("Highlights your preferred currency inside the Estimated Value hover conversion card.") }}</p>
+
     <TradeAccountSettings />
   </section>
 </template>

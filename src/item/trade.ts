@@ -56,6 +56,8 @@ export interface TradeOptions {
   autoSearch?: boolean;
   /** Automatically tick premium stats from the active build profile on Similar price checks. */
   autoTickPremium?: boolean;
+  /** Currency highlighted in the Estimated Value hover conversion popover ("chaos" by default, or "none"). */
+  highlightConversion?: "chaos" | "exalted" | "annul" | "none";
 }
 
 export type TotalsMode = "total" | "mods" | "both";
@@ -118,6 +120,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   showEstimate: true,
   autoSearch: true,
   autoTickPremium: false,
+  highlightConversion: "chaos",
 };
 
 /** The listing types, in the trade site's order, with its names. */
@@ -352,6 +355,21 @@ function enchantId(line: string, english: string, local: boolean): { id?: string
   return { id: find(key.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more")), sign: -1 };
 }
 
+/** Two-line Tablet implicits ("Adds Irradiated to a Map\n# use remaining"), keyed by first line's statKey. */
+let tabletImplicits: Map<string, string> | undefined;
+function tabletImplicitId(effectEnglish: string): string | undefined {
+  if (!tabletImplicits) {
+    tabletImplicits = new Map();
+    const group = tradeData.statGroups.findIndex((g) => g.id === "implicit");
+    for (const [id, text, groups] of tradeData.stats as [string, string, number[]][]) {
+      if (!groups.includes(group) || !/\n# use remaining$/i.test(text)) continue;
+      const first = text.split("\n")[0]!.trim();
+      tabletImplicits.set(statKey(first), `implicit.${id}`);
+    }
+  }
+  return tabletImplicits.get(effectEnglish);
+}
+
 /** Relic lines the trade site lists under their singular text only. */
 const RELIC_SINGULAR: Record<string, string> = {
   "# additional rooms are revealed on the trial map": "an additional room is revealed on the trial map",
@@ -465,15 +483,52 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 
   // Every stat line; the same stat on several modifiers (a hybrid and a pure one) is one row.
   const lines: StatLine[] = [];
+  let tabletUses: number | undefined;
   item.mods.forEach((mod, m) => {
     const group: RowGroup | undefined =
       mod.kind === "implicit" ? "implicit" : mod.kind === "prefix" || mod.kind === "suffix" || mod.kind === "unique" ? mod.kind : undefined;
     if (!group) return;
+    // Tablets have a 2-line implicit ("Adds Irradiated to a Map" + "4 uses remaining") that maps to
+    // both a single trade-site implicit stat and the official "# uses remaining (Tablets)" pseudo stat.
+    if (group === "implicit") {
+      const strip = (s: string) =>
+        s
+          .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+          .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
+      const usesIdx = mod.lines.findIndex((l) => /^\d+(?:\([^)]*\))?\s+uses? remaining$/i.test(strip(l)));
+      if (usesIdx >= 0) {
+        const usesVal = lineValue(mod.lines[usesIdx]!).value;
+        if (usesVal !== undefined) tabletUses = usesVal;
+        const other = mod.lines.filter((_, i) => i !== usesIdx);
+        const effectLine = other[0];
+        const combinedId = effectLine ? tabletImplicitId(statKey(strip(effectLine)).replace(/\u2019/g, "'")) : undefined;
+        if (combinedId && effectLine) {
+          lines.push({
+            key: `m${m}l0`,
+            line: `${strip(effectLine)} (${strip(mod.lines[usesIdx]!)})`,
+            english: statKey(strip(effectLine)),
+            group: "implicit",
+            id: combinedId,
+            value: usesVal ?? 0,
+            flag: usesVal === undefined,
+            tier: mod.tier,
+          });
+          return;
+        }
+        // Even if the effect line wasn't matched as a combined implicit, don't mark "X uses remaining" as unknown.
+        if (other.length === 0) return;
+      }
+    }
     mod.lines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
       const bare = line
         .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-        .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+        .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
+      if (group === "implicit" && /^\d+(?:\([^)]*\))?\s+uses? remaining$/i.test(bare)) {
+        const v = lineValue(line).value;
+        if (v !== undefined) tabletUses = v;
+        return;
+      }
       const english = statKey(bare).replace(/\u2019/g, "'");
       const { id, sign, alts } = relic ? relicStatId(english, data) : statId(english, /^allocates /.test(english) ? "explicit" : group === "implicit" ? "implicit" : "explicit", localStat(english), data);
       const rawOrigin: ModOrigin | undefined =
@@ -558,6 +613,17 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         value: affixCount,
       });
     }
+  }
+
+  // Tablets: expose the official "# uses remaining (Tablets)" pseudo stat.
+  if (tabletUses !== undefined && tabletUses > 0) {
+    rows.push({
+      key: "t-pseudo_number_of_uses_remaining",
+      group: "total",
+      label: "uses remaining (Tablets)",
+      target: { kind: "stat", id: "pseudo.pseudo_number_of_uses_remaining" },
+      value: tabletUses,
+    });
   }
 
   // Weapon: DPS (physical at 20% quality), from the damage and attack speed modifiers.
@@ -727,7 +793,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       }
     }
     if (preset !== "base") {
-      if (r.group === "enchant") checked = true;
+      if (r.group === "enchant" || r.key === "t-pseudo_number_of_uses_remaining") checked = true;
       if (alwaysTicked(r, options.alwaysTick ?? [])) checked = true;
       // "All" or "none" overrides every other setting (Similar and Exact; Base only stays the base).
       if (options.startTicks === "all") checked = true;
@@ -740,7 +806,10 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       picks[r.key] = { checked, ...originPick };
       continue;
     }
-    const min = r.key === "t-pseudo_number_of_affix_mods" ? r.value : minimum(r.value, percent, r.negative);
+    const min =
+      r.key === "t-pseudo_number_of_affix_mods" || r.key === "t-pseudo_number_of_uses_remaining"
+        ? r.value
+        : minimum(r.value, percent, r.negative);
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
   }
   return picks;
