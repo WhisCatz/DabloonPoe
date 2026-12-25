@@ -38,7 +38,7 @@ const scope = remembered("items.scope", "");
 /** "Item types left out", unfolded. */
 const skipOpen = remembered("items.skipOpen", false);
 /** Simple 5-tier priority builder (default) vs. Advanced raw tier marks & points. */
-const editorMode = remembered<"simple" | "advanced">("items.editorMode", "simple");
+const editorMode = remembered("items.editorMode", "simple");
 /** Active stat category filter in Simple mode ("all" or a STAT_CATEGORIES id). */
 const category = remembered("items.category", "all");
 /** Selected starter preset / ascendancy in the preset bar. */
@@ -174,7 +174,7 @@ async function runImport(mode: "replace" | "merge") {
   try {
     if (importPanel.value === "code") {
       const decoded = decodeProfileCode(importInput.value);
-      const next = mode === "replace"
+      const next: ItemRules = mode === "replace"
         ? decoded.rules
         : {
             mode: rules.value.mode === "perType" ? "perType" : "exceptions",
