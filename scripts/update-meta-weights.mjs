@@ -13,13 +13,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { GGG_USER_AGENT } from "./user-agent.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const PRESETS_PATH = path.join(ROOT, "src", "data", "stat-presets.json");
 const MOD_DATA_PATH = path.join(ROOT, "src", "data", "mod-data.json");
-
-const USER_AGENT = "DabloonPoe/meta-weights-updater (https://github.com/WhisCatz/DabloonPoe)";
 
 const CATEGORIES = [
   { tradeType: "armour.boots", itemClass: "Boots" },
@@ -59,7 +58,7 @@ async function fetchJson(url, options = {}) {
   const res = await fetch(url, {
     ...options,
     headers: {
-      "User-Agent": USER_AGENT,
+      "User-Agent": GGG_USER_AGENT,
       Accept: "application/json",
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...options.headers,
