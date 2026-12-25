@@ -7,10 +7,13 @@ import { tierClass } from "../glass";
 import { readable } from "../readable-color";
 import { t } from "../i18n";
 import { hasScores, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
+import { listingItemMetrics, parsedItemMetrics, upgradeDiffs } from "../item/compare-effects";
 import { age, currencyIcon, currencyName } from "../item/listing";
 import type { ListingItem, ListingLine, ListingRarity, ListingSection } from "../item/listing-item";
+import type { ParsedItem } from "../item/parser";
 import { statKey } from "../item/stat-key";
 import { shownAmount, type Listing } from "../item/trade-listing";
+import { modData } from "../mod-data";
 
 const props = defineProps<{
   listings: Listing[];
@@ -26,8 +29,19 @@ const props = defineProps<{
   account?: string;
   /** Normalized stat keys of the user's own item, to highlight comparable stats on listed items. */
   compareStats?: string[];
+  /** User's own price-checked item, for inline upgrade comparison pills inside expanded listings. */
+  compareItem?: ParsedItem;
 }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
+
+const ownMetrics = computed(() => (props.compareItem ? parsedItemMetrics(props.compareItem, modData) : undefined));
+const metricsOf = (l: { item?: ListingItem }) => (l.item ? listingItemMetrics(l.item, modData) : undefined);
+const listingDiffs = (l: { item?: ListingItem }) => {
+  const m = metricsOf(l);
+  if (!m || !ownMetrics.value) return [];
+  return upgradeDiffs(m, ownMetrics.value).filter((d) => d.diff !== 0);
+};
+const signedDiff = (n: number, unit = "") => `${n > 0 ? "+" : ""}${n}${unit}`;
 
 const compareSet = computed(() => new Set(props.compareStats ?? []));
 const isSimilarStat = (text: string) => compareSet.value.size > 0 && compareSet.value.has(statKey(text));
@@ -163,11 +177,24 @@ function toggleItem(l: Listing) {
             <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
             <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
           </p>
-          <p v-if="l.note" class="prop">{{ t("Seller's note: {note}", { note: l.note }) }}</p>
+          <div v-if="metricsOf(l)?.dps" class="dps-bar">
+            <span class="dps-chip total">{{ t("Total DPS") }} <strong>{{ metricsOf(l)!.dps }}</strong></span>
+            <span v-if="metricsOf(l)!.pdps" class="dps-chip">{{ t("Phys") }} <strong>{{ metricsOf(l)!.pdps }}</strong></span>
+            <span v-if="metricsOf(l)!.edps" class="dps-chip">{{ t("Ele") }} <strong>{{ metricsOf(l)!.edps }}</strong></span>
+            <span v-if="metricsOf(l)!.cdps" class="dps-chip">{{ t("Chaos") }} <strong>{{ metricsOf(l)!.cdps }}</strong></span>
+          </div>
           <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">{{ p }}</p>
           <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
             {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
           </p>
+          <div v-if="listingDiffs(l).length" class="upgrade-bar" :title="t('This listing compared to your item')">
+            <span
+              v-for="d in listingDiffs(l)"
+              :key="d.id"
+              class="upgrade-pill"
+              :class="{ up: d.diff > 0, down: d.diff < 0 }"
+            >{{ t(d.label) }}: {{ signedDiff(d.diff, d.unit) }}</span>
+          </div>
           <div v-for="g in groupedMods(l)" :key="g.id" class="mods">
             <p class="mod-group-head">{{ t(g.title) }}</p>
             <p v-for="(m, i) in g.lines" :key="i" :class="[m.kind, { 'same-stat': m.similar }]" :title="m.similar ? t('Comparable stat to your item') : undefined">
@@ -228,6 +255,14 @@ tr.item > td { padding: 0; background: none; }
 .listed .tier.t1 { height: 1.48em; min-width: 1.48em; }
 .listed .corrupted { margin-top: 0.22em; color: var(--bad); font-weight: 600; }
 .listed-score { color: var(--verdict, var(--muted)); font-weight: 600; }
+.listed .dps-bar { display: flex; flex-wrap: wrap; gap: 0.28em; margin: 0.28em 0 0.22em; }
+.listed .dps-chip { padding: 0.08em 0.42em; border-radius: 5px; background: var(--raised); border: 1px solid var(--line); font-size: calc(var(--u) * 0.8); color: var(--text2); }
+.listed .dps-chip.total { border-color: var(--accent); color: var(--text); }
+.listed .dps-chip strong { color: var(--text); font-weight: 700; }
+.listed .upgrade-bar { display: flex; flex-wrap: wrap; gap: 0.26em; margin: 0.32em 0 0.14em; }
+.listed .upgrade-pill { padding: 0.08em 0.44em; border-radius: 5px; font-size: calc(var(--u) * 0.78); font-weight: 600; border: 1px solid var(--line); background: var(--field); color: var(--text2); }
+.listed .upgrade-pill.up { border-color: var(--good); background: color-mix(in srgb, var(--good) 16%, var(--field)); color: var(--good); }
+.listed .upgrade-pill.down { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--field)); color: var(--bad); }
 .listed .pts { margin-left: auto; color: var(--good); font-weight: 600; }
 .risk { margin: 0; font-size: calc(var(--u) * 0.9); }
 </style>

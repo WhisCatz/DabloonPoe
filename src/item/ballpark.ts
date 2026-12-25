@@ -13,11 +13,22 @@ export interface RateSnapshot {
 
 export type Reliability = "high" | "medium" | "low";
 
+export interface BallparkConversion {
+  currency: "exalted" | "chaos" | "annul";
+  amount: string;
+}
+
 export interface Ballpark {
   /** Formatted typical range (P25–P75), e.g. "10–13 Divine". */
   range: string;
   /** Formatted estimated value (median), e.g. "11 Divine". */
   median: string;
+  /** Formatted median number alone (e.g. "13.3"), for the hover conversion popover. */
+  medianAmount: string;
+  /** Currency id of the median (e.g. "divine", "exalted", "chaos", "regal"). */
+  medianCurrency: string;
+  /** Equivalent value in Exalted, Chaos, and Annulment orbs from poe.ninja rates. */
+  conversions: BallparkConversion[];
   /** Number of priced listings used in the estimate. */
   count: number;
   /** True when fewer than 4 priced listings were available. */
@@ -92,12 +103,15 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
   const [dominantCurrency, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
 
   let unitLabel: string;
+  let unitId: string;
   let values: number[];
+  let medPrimaryValue: number | undefined;
 
   if (converted.length >= Math.max(2, Math.ceil(priced.length * 0.6)) && snapshot) {
     values = converted.sort((a, b) => a - b);
     const trimmed = values.length >= 5 ? values.slice(1, -1) : values;
     const medPrimary = quantile(trimmed, 0.5);
+    medPrimaryValue = medPrimary;
     const divRate = snapshot.units.divine;
     const chaosRate = snapshot.units.chaos;
     const exRate = snapshot.units.exalted;
@@ -106,26 +120,33 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
     let divisor = 1;
     if (dominantCount / priced.length >= 0.7 && domRate && domRate > 0) {
       divisor = domRate;
+      unitId = dominantCurrency;
       unitLabel = currencyName(dominantCurrency);
     } else if (divRate && divRate > 0 && medPrimary / divRate >= 0.85) {
       divisor = divRate;
+      unitId = "divine";
       unitLabel = "Divine";
     } else if (chaosRate && chaosRate > 0 && medPrimary / chaosRate >= 1) {
       divisor = chaosRate;
+      unitId = "chaos";
       unitLabel = "Chaos";
     } else if (exRate && exRate > 0 && medPrimary / exRate >= 0.5) {
       divisor = exRate;
+      unitId = "exalted";
       unitLabel = "Exalted";
     } else if (domRate && domRate > 0) {
       divisor = domRate;
+      unitId = dominantCurrency;
       unitLabel = currencyName(dominantCurrency);
     } else {
       divisor = divRate && divRate > 0 ? divRate : 1;
+      unitId = divRate ? "divine" : dominantCurrency;
       unitLabel = divRate ? "Divine" : currencyName(dominantCurrency);
     }
     values = values.map((v) => v / divisor);
   } else {
     values = priced.filter((l) => l.currency === dominantCurrency).map((l) => l.amount!).sort((a, b) => a - b);
+    unitId = dominantCurrency;
     unitLabel = currencyName(dominantCurrency);
   }
 
@@ -137,6 +158,22 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
   const lowStr = fmtPrice(low);
   const highStr = fmtPrice(high);
   const medStr = fmtPrice(med);
+
+  const fmtConv = (n: number): string => {
+    if (!Number.isFinite(n) || n <= 0) return "0";
+    if (n >= 1000) return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}K`;
+    if (n >= 100) return String(Math.round(n));
+    const r = Math.round(n * 10) / 10;
+    return Number.isInteger(r) ? String(r) : r.toFixed(1);
+  };
+  const conversions: BallparkConversion[] = [];
+  const primary = medPrimaryValue ?? (snapshot ? (() => { const r = rateOf(unitId, snapshot); return r ? med * r : undefined; })() : undefined);
+  if (primary && primary > 0 && snapshot) {
+    for (const currency of ["exalted", "chaos", "annul"] as const) {
+      const r = rateOf(currency, snapshot);
+      if (r && r > 0) conversions.push({ currency, amount: fmtConv(primary / r) });
+    }
+  }
 
   const spread = med > 0 ? (high - low) / med : Infinity;
   const n = values.length;
@@ -150,6 +187,9 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
   return {
     range: lowStr === highStr ? `${medStr} ${unitLabel}` : `${lowStr}–${highStr} ${unitLabel}`,
     median: `${medStr} ${unitLabel}`,
+    medianAmount: medStr,
+    medianCurrency: unitId,
+    conversions,
     count: n,
     lowSample: n < 4,
     reliability,

@@ -44,7 +44,7 @@ import {
 } from "../item/trade";
 import { startFromPriceCheck, type ItemStart } from "../item/advanced-trade";
 import { debugLog } from "../debug";
-import { currencyName, errorText } from "../item/listing";
+import { currencyIcon, currencyName, errorText } from "../item/listing";
 import { estimateBallpark, relaxPicks, tradeSearchCache } from "../item/ballpark";
 import { prices } from "../prices";
 
@@ -621,7 +621,7 @@ watch([found, () => props.league], () => {
         <p v-if="priceError" class="error note-bad">{{ priceError }}</p>
         <p v-else-if="loading && !results" class="empty">{{ t("Searching…") }}</p>
         <template v-if="results">
-          <div v-if="ballpark && opts.showEstimate !== false" class="estimate-card">
+          <div v-if="ballpark && opts.showEstimate !== false" class="estimate-card" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
             <button type="button" class="est-head" :aria-expanded="estimateOpen" @click="estimateOpen = !estimateOpen">
               <span>{{ t("Estimated Value") }}</span>
               <AppIcon :name="estimateOpen ? 'chevron-up' : 'chevron-down'" />
@@ -634,6 +634,21 @@ watch([found, () => props.league], () => {
                   {{ t("Reliability:") }}
                   <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
                 </span>
+              </div>
+              <div v-if="ballpark.conversions.length" class="est-popover">
+                <div v-for="c in ballpark.conversions" :key="c.currency" class="est-conv-row">
+                  <span class="est-conv-side">
+                    <strong>{{ ballpark.medianAmount }}</strong>
+                    <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
+                    <span v-else>{{ currencyName(ballpark.medianCurrency) }}</span>
+                  </span>
+                  <span class="est-conv-arrow">⇄</span>
+                  <span class="est-conv-side">
+                    <strong>{{ c.amount }}</strong>
+                    <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                    <span v-else>{{ currencyName(c.currency) }}</span>
+                  </span>
+                </div>
               </div>
             </template>
           </div>
@@ -654,6 +669,7 @@ watch([found, () => props.league], () => {
               :score-levels="scoreLevels"
               :account="opts.account"
               :compare-stats="itemStatKeys"
+              :compare-item="item"
               @layout="emit('layout')"
               @error="(text) => (priceError = text)"
             />
@@ -742,7 +758,15 @@ p { margin: 0; }
 .actions button { padding: 0.38em 0.65em; font-weight: 500; }
 .actions .primary { flex: 1; font-size: calc(var(--u) * 0.94); font-weight: 600; }
 .trade-right { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; padding: 0.4em 0.5em; }
-.estimate-card { flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.7em; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); text-align: center; }
+.estimate-card { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.7em; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); text-align: center; }
+.estimate-card.has-conv { cursor: default; }
+.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; min-width: 11.5em; padding: 0.42em 0.72em; border-radius: 8px; background: var(--info-pane); border: 1px solid var(--line2); box-shadow: 0 6px 18px color-mix(in srgb, var(--page) 70%, transparent); }
+.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.26em; }
+.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.16em 0; font-size: calc(var(--u) * 0.88); font-variant-numeric: tabular-nums; color: var(--text); }
+.est-conv-row + .est-conv-row { border-top: 1px solid var(--line); }
+.est-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
+.est-conv-side img { width: 1.35em; height: 1.35em; object-fit: contain; }
+.est-conv-arrow { color: var(--muted); font-size: 0.9em; }
 .est-head { display: inline-flex; align-items: center; gap: 0.25em; background: none; padding: 0; font-size: calc(var(--u) * 0.8); font-weight: 500; color: var(--text2); }
 .est-value { font-size: calc(var(--u) * 1.26); font-weight: 700; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .est-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2em 0.8em; font-size: calc(var(--u) * 0.8); font-weight: 400; color: var(--text2); font-variant-numeric: tabular-nums; }

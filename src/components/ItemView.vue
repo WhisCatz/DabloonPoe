@@ -4,7 +4,7 @@ import { tierClass } from "../glass";
 import { readable } from "../readable-color";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
-import { compareEffects, compareTotals, groupEffects } from "../item/compare-effects";
+import { compareEffects, groupEffects, parsedItemMetrics, upgradeDiffs } from "../item/compare-effects";
 import { gameName, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { affixSlots, isFractured, isSimpleCopy, type ParsedItem } from "../item/parser";
@@ -93,12 +93,14 @@ const allocated = computed(() => [...(props.item.allocations ?? []), ...props.it
 const effectRows = computed(() => (mine.value ? compareEffects(props.item, mine.value, modData) : []));
 const effectGroups = computed(() => groupEffects(effectRows.value));
 const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
-const compareRows = computed(() => (mine.value ? compareTotals(props.item, mine.value, modData) : []));
+const compareDiffs = computed(() => (mine.value ? upgradeDiffs(parsedItemMetrics(props.item, modData), parsedItemMetrics(mine.value, modData)) : []));
+const showModDiff = ref(false);
 const noGearSaved = ref(false);
 watch(
   () => [props.item, props.compareNow] as const,
   ([, now]) => {
     comparing.value = null;
+    showModDiff.value = false;
     noGearSaved.value = false;
     if (!now || !gearSlots.value.length) return;
     const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value && !inactiveSlot(s, props.weaponSets, props.activeSet));
@@ -315,30 +317,78 @@ onUnmounted(() => headObserver.disconnect());
     </div>
     </div>
     <div v-if="comparing && mine" class="pane compare">
-      <p class="compare-head">
-        <span>{{ t("This item") }}</span>
-        <span>{{ t("Mine: {name}", { name: mine.name || mine.baseType }) }}</span>
-      </p>
-      <p v-if="score && mineScore" class="compare-row score-row">
-        <span class="label">{{ t("Gear score") }}</span>
-        <b>{{ score.total }}</b><b>{{ mineScore.total }}</b>
-        <span class="diff" :class="{ up: score.total > mineScore.total, down: score.total < mineScore.total }">{{ signed(Math.round((score.total - mineScore.total) * 10) / 10) }}</span>
-      </p>
-      <p v-for="r in compareRows" :key="r.id" class="compare-row" :class="{ part: r.part }">
-        <span class="label">{{ t(r.label) }}</span>
-        <span>{{ r.here }}</span><span>{{ r.mine }}</span>
-        <span class="diff" :class="{ up: r.diff > 0, down: r.diff < 0 }">{{ signed(r.diff) }}</span>
-      </p>
-      <section v-for="group in effectGroups" :key="group.kind" class="effect-group" :class="group.kind">
-        <h4>{{ t(group.title) }}</h4>
-        <p v-for="(r, i) in group.rows" :key="i" class="effect-line">
-          <span>{{ group.kind === 'added' ? '+ ' : group.kind === 'removed' ? '− ' : '' }}{{ r.line }}</span>
-          <span v-if="r.kind === 'changed'" class="effect-change"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
-        </p>
-      </section>
-      <p v-if="effectRows.length" class="manual">{{ t("Changes show This item − Mine, not whether an effect is better. No character DPS or recovery is inferred.") }}</p>
-      <p v-if="!compareRows.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
-      <p class="manual">{{ t(MANUAL) }}</p>
+      <div class="compare-grid">
+        <div class="compare-card">
+          <p class="compare-kicker">{{ t("Current Equipped") }}</p>
+          <p class="compare-name">{{ mine.name ? `${mine.name} — ${mine.baseType}` : mine.baseType }}</p>
+          <p class="compare-sub">
+            {{ mine.itemClass }}<template v-if="mine.itemLevel"> · ilvl {{ mine.itemLevel }}</template><template v-if="mine.quality"> · +{{ mine.quality }}% Q</template>
+          </p>
+          <div class="metric-tiles">
+            <div v-for="d in compareDiffs" :key="'m-' + d.id" class="metric-tile">
+              <span class="tile-label">{{ t(d.label) }}</span>
+              <strong class="tile-val">{{ d.baseline }}{{ d.unit ?? "" }}</strong>
+            </div>
+            <div v-if="mineScore" class="metric-tile">
+              <span class="tile-label">{{ t("Gear score") }}</span>
+              <strong class="tile-val">{{ mineScore.total }}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="compare-card candidate">
+          <p class="compare-kicker">{{ t("This Item (Candidate)") }}</p>
+          <p class="compare-name">{{ item.name ? `${item.name} — ${item.baseType}` : item.baseType }}</p>
+          <p class="compare-sub">
+            {{ item.itemClass }}<template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template><template v-if="item.quality"> · +{{ item.quality }}% Q</template>
+          </p>
+          <div class="metric-tiles">
+            <div v-for="d in compareDiffs" :key="'c-' + d.id" class="metric-tile">
+              <span class="tile-label">{{ t(d.label) }}</span>
+              <strong class="tile-val">{{ d.candidate }}{{ d.unit ?? "" }}</strong>
+            </div>
+            <div v-if="score" class="metric-tile">
+              <span class="tile-label">{{ t("Gear score") }}</span>
+              <strong class="tile-val">{{ score.total }}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="compareDiffs.length || (score && mineScore)" class="upgrade-box">
+        <div class="upgrade-head">
+          <span>{{ t("Upgrade Comparison") }}</span>
+          <span class="upgrade-vs">{{ item.name || item.baseType }} vs {{ mine.name || mine.baseType }}</span>
+        </div>
+        <div class="upgrade-pills">
+          <span
+            v-for="d in compareDiffs"
+            :key="'u-' + d.id"
+            class="upgrade-pill"
+            :class="{ up: d.diff > 0, down: d.diff < 0 }"
+          >{{ t(d.label) }}: {{ signed(d.diff) }}{{ d.unit ?? "" }}</span>
+          <span
+            v-if="score && mineScore && score.total !== mineScore.total"
+            class="upgrade-pill"
+            :class="{ up: score.total > mineScore.total, down: score.total < mineScore.total }"
+          >{{ t("Gear score") }}: {{ signed(Math.round((score.total - mineScore.total) * 10) / 10) }}</span>
+        </div>
+      </div>
+
+      <div v-if="effectGroups.length" class="mod-diff-wrap">
+        <button type="button" class="mod-diff-toggle" @click="showModDiff = !showModDiff">
+          {{ showModDiff ? "▾" : "▸" }} {{ t("Mod differences ({n})", { n: effectRows.length }) }}
+        </button>
+        <template v-if="showModDiff">
+          <section v-for="group in effectGroups" :key="group.kind" class="effect-group" :class="group.kind">
+            <h4>{{ t(group.title) }}</h4>
+            <p v-for="(r, i) in group.rows" :key="i" class="effect-line">
+              <span>{{ group.kind === 'added' ? '+ ' : group.kind === 'removed' ? '− ' : '' }}{{ r.line }}</span>
+              <span v-if="r.kind === 'changed'" class="effect-change"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
+            </p>
+          </section>
+        </template>
+      </div>
+      <p v-if="!compareDiffs.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
     </div>
     <p v-if="dps && !hidden.includes('dps')" class="pane dps" :title="dpsTitle">
       <span class="dps-total">{{ t("DPS") }} {{ formatDps(dps.total) }}</span>
@@ -433,21 +483,32 @@ ul { list-style: none; padding: 0; margin: 0; }
 .my-gear .slot-pick .label { color: var(--text2); font-size: 0.93em; }
 .my-gear .slot-pick .replaces { font-weight: 400; }
 
-.compare { font-size: calc(var(--u) * 0.93); }
-.compare-head, .compare-row { display: grid; grid-template-columns: 1fr 4.5em 4.5em 4em; gap: 0.4em; align-items: baseline; padding: 0.08em 0; }
-.compare-head { grid-template-columns: 1fr 1fr; font-weight: 700; }
-.compare-row + .compare-row { border-top: 1px solid var(--line); }
-.compare-row span:not(.label), .compare-row b { text-align: right; overflow-wrap: anywhere; }
-.compare-row.part { font-size: 0.93em; }
-.compare-row.part .label { margin-left: 0.4em; padding-left: 0.8em; border-left: 2px solid var(--line2); }
-.compare .label { overflow-wrap: anywhere; color: var(--text2); }
-.compare .diff { color: var(--muted); font-weight: 700; }
-.compare .diff.up, .effect-group.added { color: var(--good); }
-.compare .diff.down, .effect-group.removed { color: var(--bad); }
-.effect-group { margin-top: 0.4em; border-top: 1px solid var(--line); padding-top: 0.3em; }
-.effect-group h4 { color: inherit; font-size: 1em; }
+.compare { display: flex; flex-direction: column; gap: 0.45em; font-size: calc(var(--u) * 0.9); }
+.compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45em; }
+.compare-card { display: flex; flex-direction: column; gap: 0.25em; padding: 0.48em 0.58em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); min-width: 0; }
+.compare-card.candidate { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.compare-kicker { margin: 0; font-size: calc(var(--u) * 0.7); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+.compare-name { margin: 0; font-size: calc(var(--u) * 0.95); font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.compare-sub { margin: 0; font-size: calc(var(--u) * 0.78); color: var(--muted); }
+.metric-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.2em, 1fr)); gap: 0.28em; margin-top: 0.2em; }
+.metric-tile { display: flex; flex-direction: column; gap: 0.05em; padding: 0.26em 0.42em; border-radius: 5px; background: var(--field); border: 1px solid var(--line); }
+.tile-label { font-size: calc(var(--u) * 0.68); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.tile-val { font-size: calc(var(--u) * 1.02); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.upgrade-box { display: flex; flex-direction: column; gap: 0.3em; padding: 0.44em 0.58em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line2); }
+.upgrade-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5em; font-size: calc(var(--u) * 0.74); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.upgrade-vs { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upgrade-pills { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.upgrade-pill { padding: 0.16em 0.52em; border-radius: 5px; font-size: calc(var(--u) * 0.84); font-weight: 700; font-variant-numeric: tabular-nums; border: 1px solid var(--line); background: var(--field); color: var(--text2); }
+.upgrade-pill.up { border-color: var(--good); background: color-mix(in srgb, var(--good) 16%, var(--field)); color: var(--good); }
+.upgrade-pill.down { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--field)); color: var(--bad); }
+.mod-diff-wrap { display: flex; flex-direction: column; gap: 0.2em; }
+.mod-diff-toggle { align-self: flex-start; padding: 0.14em 0.45em; font-size: calc(var(--u) * 0.8); color: var(--text2); background: var(--field); border: 1px solid var(--line); border-radius: 5px; }
+.effect-group.added { color: var(--good); }
+.effect-group.removed { color: var(--bad); }
+.effect-group { margin-top: 0.25em; border-top: 1px solid var(--line); padding-top: 0.25em; }
+.effect-group h4 { color: inherit; font-size: 0.92em; margin: 0 0 0.12em; }
 .effect-group.changed { color: var(--text2); }
-.compare .effect-line { white-space: pre-line; overflow-wrap: break-word; margin: 0.2em 0; }
+.compare .effect-line { white-space: pre-line; overflow-wrap: break-word; margin: 0.14em 0; }
 .effect-change { color: var(--accent); }
 
 .dps { color: var(--text2); }
