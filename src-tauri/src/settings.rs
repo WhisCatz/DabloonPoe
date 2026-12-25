@@ -81,7 +81,7 @@ pub struct Shortcuts {
     pub compare: Binding,
     /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
     pub advanced_trading: Binding,
-    /// Toggles the Expedition cheatsheet overlay. Not set by default.
+    /// Toggles the Expedition cheatsheet overlay.
     pub expedition_cheatsheet: Binding,
 }
 
@@ -98,7 +98,7 @@ impl Default for Shortcuts {
             screen_read: default_screen_read(),
             compare: Binding::none(),
             advanced_trading: Binding::none(),
-            expedition_cheatsheet: Binding::none(),
+            expedition_cheatsheet: default_expedition_cheatsheet(),
         }
     }
 }
@@ -247,6 +247,10 @@ fn default_show_window() -> Binding {
 
 fn default_screen_read() -> Binding {
     Binding::key("KeyB", 0x42, &["Ctrl"], "Ctrl + B")
+}
+
+fn default_expedition_cheatsheet() -> Binding {
+    Binding::key("KeyG", 0x47, &["Ctrl"], "Ctrl + G")
 }
 
 /// Overlay position, in physical pixels, relative to the game window's top-left corner.
@@ -626,6 +630,9 @@ pub struct Settings {
     /// Manual Search default: auto_search turned off once to save GGG trade API rate limit; future manual choices stay.
     #[serde(default)]
     pub auto_search_v1_migrated: bool,
+    /// Expedition cheatsheet default shortcut (Ctrl + G) applied once if unset; future manual choices stay.
+    #[serde(default)]
+    pub expedition_shortcut_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -678,6 +685,7 @@ impl Default for Settings {
             shortcuts_v2_migrated: true,
             stat_ranking_v1_migrated: true,
             auto_search_v1_migrated: true,
+            expedition_shortcut_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -882,6 +890,19 @@ impl Settings {
         self.auto_search_v1_migrated = true;
         true
     }
+
+    /// True when something changed. Sets Ctrl + G for Expedition cheatsheet once if unset;
+    /// future manual changes (including clearing it) stay.
+    fn migrate_expedition_shortcut_v1(&mut self) -> bool {
+        if self.expedition_shortcut_v1_migrated {
+            return false;
+        }
+        if !self.shortcuts.expedition_cheatsheet.is_set() {
+            self.shortcuts.expedition_cheatsheet = default_expedition_cheatsheet();
+        }
+        self.expedition_shortcut_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -912,11 +933,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let shortcuts_v2_changed = settings.migrate_shortcuts_v2();
                 let stat_ranking_changed = settings.migrate_stat_ranking_v1();
                 let auto_search_changed = settings.migrate_auto_search_v1();
+                let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);

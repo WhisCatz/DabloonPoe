@@ -132,6 +132,8 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
 
   const found: ExpeditionScreenMatch[] = [];
   for (const line of [...lines].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    // Skip Runeshape tome / reward-list stack or gem prefixes ("1x Vorana's Saga", "Skill: ...").
+    if (/^\s*([\dlI]+\s*[x×]\s+|(skill|support)\s*[:;])/i.test(line.text)) continue;
     const shape = norm(line.text);
     if (shape.length < 5) continue;
     const words = shape.split(" ");

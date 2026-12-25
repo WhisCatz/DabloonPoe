@@ -60,4 +60,20 @@ describe("matchExpeditionLines (Screen Read OCR)", () => {
     expect(matches[0].entry.rumor).toBe("Origin of the Fall");
     expect(matches[0].entry.mods).toBe("Olroth");
   });
+
+  it("matches Uncharted Waters parchment rumors and ignores Runeshape 1x stack lines", () => {
+    const matches = matchExpeditionLines([
+      line("ISLAND RUMOURS", 240),
+      line("Sulphite!", 300),
+      line("A good fellow...", 360),
+      line("End of the circle...", 420),
+      line("Expedition Logbook", 500),
+      line("1x Vorana's Saga", 600),
+    ]);
+    expect(matches.map((m) => [m.entry.rumor, m.entry.rating])).toEqual([
+      ["Sulphite!", "A"],
+      ["A Good Fellow", "C"],
+      ["End of the Circle", "B"],
+    ]);
+  });
 });

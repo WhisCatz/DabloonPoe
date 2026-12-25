@@ -94,7 +94,7 @@ onMounted(() => nextTick(() => emit("layout")));
 <style scoped>
 .expedition { display: flex; flex-direction: column; gap: 0.45em; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding-right: var(--actions-room, 8.4rem); }
-.head h2 { margin: 0; padding-right: 0; font-size: calc(var(--u) * 1.15); font-weight: 600; color: var(--text); }
+.head h2 { margin: 0; padding-right: 0; font-size: calc(var(--u) * 1.15); font-weight: 600; color: var(--text); white-space: nowrap; }
 .tabs { display: inline-flex; gap: 0.2em; padding: 0.14em; border-radius: 6px; background: var(--pane); border: 1px solid var(--line); }
 .tabs button { padding: 0.22em 0.7em; border-radius: 4px; background: transparent; color: var(--text2); font-size: calc(var(--u) * 0.86); font-weight: 600; border: 0; }
 .tabs button:hover { color: var(--text); background: var(--raised); }
@@ -104,7 +104,7 @@ onMounted(() => nextTick(() => emit("layout")));
 .search-row input { flex: 1; min-width: 0; padding: 0.32em 0.6em; font-size: calc(var(--u) * 0.88); }
 .search-row .clear { padding: 0.28em 0.55em; font-size: calc(var(--u) * 0.82); }
 
-.groups { display: flex; flex-direction: column; gap: 0.38em; max-height: 68vh; overflow-y: auto; }
+.groups { display: flex; flex-direction: column; gap: 0.38em; max-height: 36em; overflow-y: auto; }
 .group { padding: 0.45em 0.65em; }
 .group h3 { margin: 0 0 0.28em; font-size: calc(var(--u) * 0.8); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 
