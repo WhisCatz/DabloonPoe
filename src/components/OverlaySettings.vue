@@ -2,7 +2,7 @@
 // How the overlay looks: text size, background opacity and which parts of the item view it shows.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { applyChanges, DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, shownColor, type Changes, type ItemSection, type Settings } from "../settings";
+import { applyChanges, DEFAULT_TEXT_COLORS, getSettings, saveSettings, shownColor, type Changes, type ItemSection, type Settings } from "../settings";
 import { t } from "../i18n";
 import { readable } from "../readable-color";
 
@@ -47,10 +47,9 @@ function resetColors() {
 }
 const COLOR_ROWS: { key: keyof Settings["textColors"]; name: string }[] = [
   { key: "currentMods", name: "Item's modifiers" },
-  { key: "possibleMods", name: "Possible modifiers" },
-  { key: "canRoll", name: '"Can roll" titles' },
-  { key: "destructive", name: "Titles when a mod is lost" },
-  { key: "priceBars", name: "Price check bars" },
+];
+const ACTIVE_SECTIONS: { id: ItemSection; name: string }[] = [
+  { id: "dps", name: "Weapon DPS" },
 ];
 
 const percent = (v: number) => `${Math.round(v * 100)} %`;
@@ -116,22 +115,21 @@ onUnmounted(() => unlisten?.());
       {{ t("Shows the new item in the pinned overlay") }}
     </label>
 
-    <p class="name sections-title">{{ t("Text colours") }}</p>
+    <p class="name sections-title">{{ t("Text colour") }}</p>
     <div class="colors">
       <label v-for="row in COLOR_ROWS" :key="row.key" class="color">
         <input type="color" :value="shownColor(row.key, settings.textColors[row.key])" @input="setColor(row.key, $event)" />
         <span :style="{ color: readable(shownColor(row.key, settings.textColors[row.key])) }">{{ t(row.name) }}</span>
       </label>
-      <button class="reset" @click="resetColors">{{ t("Default colours") }}</button>
+      <button class="reset" @click="resetColors">{{ t("Default colour") }}</button>
     </div>
     <p class="help">{{ t("In the overlay and the main window.") }}</p>
 
     <p class="name sections-title">{{ t("Shown in the overlay") }}</p>
-    <label v-for="s in ITEM_SECTIONS" :key="s.id" class="check">
+    <label v-for="s in ACTIVE_SECTIONS" :key="s.id" class="check">
       <input type="checkbox" :checked="!settings.overlay.hiddenSections.includes(s.id)" @change="toggleSection(s.id)" />
       {{ t(s.name) }}
     </label>
-    <p class="help">{{ t("The main window always shows everything.") }}</p>
   </section>
 </template>
 

@@ -321,9 +321,9 @@ onUnmounted(() => unlisten?.());
     <label class="check">
       <input type="checkbox" :checked="settings.itemCheck?.enabled !== false" @change="saveEnabled(settings.itemCheck?.enabled === false)" />
       <span>
-        <span class="name">{{ t("Colour each modifier by its tier") }}</span>
+        <span class="name">{{ t("Stat rankings & modifier highlights") }}</span>
         <span class="help">{{
-          t("Mark the tiers of a modifier ★ green (wanted), ⚠ orange (fair) or ⛔ red (too low): the overlay colours them, with a summary at the top of the item. Each mark has a tier range (\"from\" and \"to\"; one box for one tier, none for every tier), and any can stay off. Click a modifier in the overlay, or set it here.")
+          t("Uses your active build profile's stat rankings (S+ / S / A / B / C) to highlight modifiers, power Gear Score verdicts, and show rank badges in Price Check and Well of Souls.")
         }}</span>
       </span>
     </label>
@@ -333,7 +333,7 @@ onUnmounted(() => unlisten?.());
       <span>
         <span class="name">{{ t("Compare with my gear") }}</span>
         <span class="help">{{
-          t("Buttons on equipment: \"This is my gear\" saves the item shown as the one you wear (one per slot, three rings for the Ritualist), \"Compare\" puts it side by side with the item shown. Saving is done by hand only: reading what your character wears from the game would break GGG's rules. A shortcut can open the comparison (Options → Shortcuts, not set by default).")
+          t("Save equipped items manually via \"This is my gear\" (one per slot; up to three rings for Ritualist) to compare upgrades side by side in the Mod Check overlay or via the Compare shortcut.")
         }}</span>
       </span>
     </label>
