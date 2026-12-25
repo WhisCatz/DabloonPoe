@@ -12,7 +12,7 @@ import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fe
 import { toListing, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
 import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
-import { rankInfo, rankMeetsCutoff, rankOfRule, type AutoTickRank, type StatRank } from "../item/stat-ranking";
+import { rankInfo, rankMeetsCutoff, rankOfRule, synergyAdjust, type AutoTickRank, type StatRank } from "../item/stat-ranking";
 import { statKey } from "../item/stat-key";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
@@ -143,10 +143,11 @@ const hybridPos = (rows: TradeRow[], i: number): "top" | "mid" | "bot" | undefin
 
 /** Active build profile rules used for stat rank badges (S+/S/A/B/C) and auto-ticking. */
 const activeRules = computed(() => props.rules ?? props.gradeRules);
-const rowRanks = computed(() => {
-  const out = new Map<string, StatRank>();
+const rowRankMeta = computed(() => {
+  const ranks = new Map<string, StatRank>();
+  const reasons = new Map<string, string>();
   const rules = activeRules.value;
-  if (!rules || !rules.rules.length) return out;
+  if (!rules || !rules.rules.length) return { ranks, reasons };
   const types = modTypes(props.item, modData);
   const modRankByIdx = new Map<number, StatRank>();
   props.item.mods.forEach((_mod, i) => {
@@ -154,9 +155,13 @@ const rowRanks = computed(() => {
     const rk = type ? rankOfRule(ruleFor(rules, type, props.item.itemClass)) : undefined;
     if (rk) modRankByIdx.set(i, rk);
   });
+  const allStatKeys = found.value.rows
+    .filter((r) => r.group !== "weapon" && r.group !== "defence" && r.group !== "total" && r.group !== "socket")
+    .map((r) => ruleKey(r.label));
   for (const r of found.value.rows) {
     if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
-    const ownRuleRank = rankOfRule(ruleFor(rules, ruleKey(r.label), props.item.itemClass));
+    const key = ruleKey(r.label);
+    const ownRuleRank = rankOfRule(ruleFor(rules, key, props.item.itemClass));
     const idx = modIndexOf(r);
     // On a split hybrid mod (e.g. % Phys / Accuracy), don't copy the hybrid's high rank onto an unranked secondary line that isn't part of any total.
     let rk: StatRank | undefined;
@@ -167,10 +172,15 @@ const rowRanks = computed(() => {
       if (idx !== undefined && modRankByIdx.has(idx)) rk = modRankByIdx.get(idx);
       rk ??= ownRuleRank;
     }
-    if (rk) out.set(r.key, rk);
+    if (rk) {
+      const adj = synergyAdjust(key, props.item.itemClass, rk, allStatKeys);
+      ranks.set(r.key, adj.rank);
+      if (adj.reason) reasons.set(r.key, adj.reason);
+    }
   }
-  return out;
+  return { ranks, reasons };
 });
+const rowRanks = computed(() => rowRankMeta.value.ranks);
 
 const premiumKeys = computed(() => {
   const out = new Set<string>();
@@ -189,6 +199,8 @@ const premiumKeys = computed(() => {
       out.add(r.key);
       continue;
     }
+    // If synergy demoted this row out of S+/S, don't keep highlighting it as premium.
+    if (rowRankMeta.value.reasons.has(r.key)) continue;
     const idx = modIndexOf(r);
     if (idx !== undefined && hybridModIds.value.has(idx)) continue;
     const keys = r.sourceKeys ?? [r.key];
@@ -230,8 +242,15 @@ const coveredByLabels = (r: TradeRow): string[] => {
 const rowRankTitle = (r: TradeRow, rk: StatRank) => {
   const info = rankInfo(rk);
   const covered = coveredByLabels(r);
+  const synergy = rowRankMeta.value.reasons.get(r.key);
+  if (covered.length && synergy) {
+    return `${info.label} — ${synergy}\nAlready covered by ticked ${covered.join(", ")}`;
+  }
   if (covered.length) {
     return `${info.label} — Already covered by ticked ${covered.join(", ")} (no need to tick individually)`;
+  }
+  if (synergy) {
+    return `${info.label} — ${synergy}`;
   }
   return `${info.label} — ${info.description}`;
 };
@@ -549,11 +568,21 @@ async function searchPrices(force = false) {
         if (!priceError.value) tradeSearchCache.set(cacheKey, { ...res, listings: [...res.listings] });
       }
     },
-    { loading: (value) => { loading.value = value; }, error: (error) => { priceError.value = error ? errorText(error) : ""; } },
+    {
+      loading: (value) => { loading.value = value; },
+      error: (error) => {
+        const msg = error ? errorText(error) : "";
+        priceError.value = msg;
+        if (msg && /query is too complex/i.test(msg) && opts.value.autoOpenComplex === true) {
+          void search();
+        }
+      },
+    },
   );
   refreshRateLimit();
   nextTick(() => emit("layout"));
 }
+const isComplexError = computed(() => /query is too complex/i.test(priceError.value));
 // Each new item: restore from cache if present; auto-search only if explicitly enabled AND not already priced via poe.ninja.
 onUnmounted(() => { runSearch.invalidate(); results.value = null; });
 watch([found, () => props.league], () => {
@@ -721,21 +750,23 @@ watch([found, () => props.league], () => {
                       :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
                     >Q20</span>
                   </span>
-                  <span
-                    v-if="hybridPos(g.rows, idx) === 'top' || (isHybridRow(r) && !hybridPos(g.rows, idx))"
-                    class="hybrid-tag"
-                    :title="t('Part of a single hybrid modifier (counted once in Gear Score; split here so each line can be filtered separately on Trade2)')"
-                  >HYBRID</span>
-                  <button
-                    v-if="r.origin"
-                    type="button"
-                    class="origin-tag"
-                    :class="[r.origin, { on: picks[r.key]?.useOrigin }]"
-                    :title="picks[r.key]?.useOrigin ? t('Searching as {kind} mod (click to search as any explicit)', { kind: r.origin }) : t('Searching as any explicit mod (click to search as {kind})', { kind: r.origin })"
-                    @click.stop.prevent="toggleOrigin(r)"
-                  >
-                    <template v-if="picks[r.key]?.useOrigin">✓ </template>{{ r.origin.toUpperCase() }}
-                  </button>
+                  <span v-if="r.origin || isHybridRow(r)" class="tag-stack">
+                    <button
+                      v-if="r.origin"
+                      type="button"
+                      class="origin-tag"
+                      :class="[r.origin, { on: picks[r.key]?.useOrigin }]"
+                      :title="picks[r.key]?.useOrigin ? t('Searching as {kind} mod (click to search as any explicit)', { kind: r.origin }) : t('Searching as any explicit mod (click to search as {kind})', { kind: r.origin })"
+                      @click.stop.prevent="toggleOrigin(r)"
+                    >
+                      <template v-if="picks[r.key]?.useOrigin">✓ </template>{{ r.origin.toUpperCase() }}
+                    </button>
+                    <span
+                      v-if="isHybridRow(r)"
+                      class="hybrid-tag"
+                      :title="t('Part of a single hybrid modifier (counted once in Gear Score; split here so each line can be filtered separately on Trade2)')"
+                    >HYBRID</span>
+                  </span>
                   <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
                   <span v-if="!r.flag" class="bounds">
                     <input
@@ -781,7 +812,12 @@ watch([found, () => props.league], () => {
       </div>
 
       <section class="pane trade-right">
-        <p v-if="priceError" class="error note-bad">{{ priceError }}</p>
+        <div v-if="priceError" class="error-box">
+          <p class="error note-bad">{{ priceError }}</p>
+          <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
+            <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
+          </button>
+        </div>
         <p v-else-if="loading && !results" class="empty">{{ t("Searching…") }}</p>
         <template v-if="results">
           <div v-if="ballpark && opts.showEstimate !== false" class="estimate-card" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
@@ -957,17 +993,20 @@ p { margin: 0; }
 .rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
 .rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
 .rank-pill.covered { opacity: 0.55; border-style: dashed; }
-.row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 2px solid var(--info); }
-.row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 2px solid var(--info); }
-.row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 2px solid var(--info); }
-.hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.64); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; }
+.row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 3px dotted var(--accent); border-bottom-style: dashed; }
+.row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 3px dotted var(--accent); border-top-style: dashed; border-bottom-style: dashed; }
+.row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 3px dotted var(--accent); border-top-style: dashed; }
+.tag-stack { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.14em; }
+.hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
-.origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; white-space: nowrap; opacity: 0.7; }
+.origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.66); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; opacity: 0.75; }
 .origin-tag.on { opacity: 1; }
 .origin-tag.fractured.on { border-color: var(--fractured); color: var(--fractured); }
 .origin-tag.desecrated.on { border-color: var(--abyssal); color: var(--abyssal); }
 .origin-tag.crafted.on { border-color: var(--accent); color: var(--accent); }
 .origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
+.error-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
+.complex-open { align-self: flex-start; }
 .row .tier { height: 1.55em; min-width: 1.55em; font-size: calc(var(--u) * 0.76); font-weight: 700; }
 .tier + .tier { margin-left: -0.1em; }
 .bounds { display: inline-flex; align-items: center; gap: 0.14em; flex: none; }

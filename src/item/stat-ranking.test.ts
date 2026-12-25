@@ -130,3 +130,53 @@ describe("profile share codes & PoB2 import", () => {
     expect(rankOfRule(ruleFor(imported.rules, "#% to chaos resistance", ""))).toBe("S");
   });
 });
+
+describe("synergyAdjust", () => {
+  it("demotes standalone % increased elemental damage on Rings without matching flat damage or caster synergy", async () => {
+    const { synergyAdjust } = await import("./stat-ranking");
+    // Ring with % Cold + % Fire and NO flat Cold/Fire or Cast Speed -> both lowered to B with explanation.
+    const alone = synergyAdjust("#% increased cold damage", "Rings", "S", [
+      "#% increased cold damage",
+      "#% increased fire damage",
+      "#% to cold resistance",
+    ]);
+    expect(alone.rank).toBe("B");
+    expect(alone.reason).toContain("Adds Cold Damage");
+
+    // Ring WITH matching flat Cold Damage -> keeps S!
+    const paired = synergyAdjust("#% increased cold damage", "Rings", "S", [
+      "#% increased cold damage",
+      "adds # to # cold damage to attacks",
+    ]);
+    expect(paired.rank).toBe("S");
+    expect(paired.reason).toBeUndefined();
+
+    // Ring WITH Cast Speed (caster synergy) -> keeps S!
+    const caster = synergyAdjust("#% increased cold damage", "Rings", "S", [
+      "#% increased cold damage",
+      "#% increased cast speed",
+    ]);
+    expect(caster.rank).toBe("S");
+
+    // Wand (caster slot) -> keeps S even without flat attack damage!
+    const wand = synergyAdjust("#% increased cold damage", "Wands", "S", ["#% increased cold damage"]);
+    expect(wand.rank).toBe("S");
+  });
+
+  it("demotes % increased Armour/ES on armour and % Physical on weapons when missing matching flat rolls", async () => {
+    const { synergyAdjust } = await import("./stat-ranking");
+    const armourAlone = synergyAdjust("#% increased armour", "Body Armours", "S", ["#% increased armour", "# to maximum life"]);
+    expect(armourAlone.rank).toBe("A");
+    expect(armourAlone.reason).toContain("flat");
+
+    const armourPaired = synergyAdjust("#% increased armour", "Body Armours", "S", ["#% increased armour", "# to armour"]);
+    expect(armourPaired.rank).toBe("S");
+
+    const physAlone = synergyAdjust("#% increased physical damage", "Bows", "S+", ["#% increased physical damage", "#% increased attack speed"]);
+    expect(physAlone.rank).toBe("S");
+    expect(physAlone.reason).toContain("Adds Physical Damage");
+
+    const physPaired = synergyAdjust("#% increased physical damage", "Bows", "S+", ["#% increased physical damage", "adds # to # physical damage"]);
+    expect(physPaired.rank).toBe("S+");
+  });
+});
