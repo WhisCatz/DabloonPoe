@@ -1,0 +1,31 @@
+# AGENTS.md — DabloonPoe
+
+## Project Overview
+- **DabloonPoe** (`WhisCatz/DabloonPoe`) is a standalone, debloated Path of Exile 2 price-checking desktop app built with **Tauri (Rust) + Vue 3 + TypeScript + Vite**.
+- **Active repository:** `WhisCatz/DabloonPoe` is the only active repository.
+- **Scope guardrail:** Keep the app focused on price checking. Do **not** re-introduce removed features (crafting overlay, notepad/floating notes, map check, bulk exchange, wealth tab, chat commands, `POESESSID`, auto-updater, remote mod-data pulls, donate/Discord links, or non-English locales).
+
+## Git, CI & Release Workflow
+- Direct pushes to `main` are blocked (`HTTP 403`). Always work on a feature branch → open a PR → wait for `.github/workflows/ci.yml` to pass → merge PR into `main`.
+- When implementing changes (outside `DISCUSS ONLY`), run through commit → PR → CI wait → merge automatically without asking for confirmation at each step.
+- Merging to `main` automatically runs `.github/workflows/build.yml` (with Rust caching) to build and overwrite the single rolling **`dev` pre-release** (`DabloonPoe.exe` and `DabloonPoe-dev-setup.exe`), leaving the latest official release untouched.
+- **Never push a `v*` tag** (official GitHub Release) unless explicitly asked.
+- **Testing note:** Remote VMs may lack `registry.npmjs.org` access; `.github/workflows/ci.yml` runs `npm ci`, `npm test`, `npm run build`, `cargo test`, and `cargo clippy` on `windows-latest`.
+
+## UI & Product Preferences
+- **Design philosophy:** Compact, clean, low visual bloat, readable at a glance (Sidekick-inspired density, Obsidian-style 2-column Settings). Avoid excessive bolding and unnecessary visual clutter.
+- **Branding:** Never expose `LazyPoe2` in user-facing UI strings; always use `DabloonPoe`.
+- **Active themes:** `slate` (default: Slate & Gold), `midnight` (Midnight Copper), and `minimal`. Legacy/removed themes (`glass`, `amethyst`) must normalize to `slate`.
+- **Typography:** Use bundled `Karla`.
+- **Currency display:** Always display currency **names** (e.g., `1 Regal`, `15 Chaos`), not icons, in Estimated Value / Range displays.
+
+## Hard Technical Guardrails
+- **Strict CSS & Theme tests (`src/theme.test.ts`):**
+  - Never put hardcoded `#hex`, `rgb(...)`, `rgba(...)`, `hsl(...)`, or `hsla(...)` colors inside `.vue` `<style>` blocks — use CSS variables from `src/theme.css` or `color-mix(...)` only.
+  - Every `var(--...)` referenced in `.vue` files must exist in the theme stylesheets.
+  - No `blur(`, `infinite` animations, or external `url(https?:)` in CSS.
+  - Keep `src/slate.css` wrapped in a single `:root[data-theme="slate"] { ... }` block.
+  - In `src/slate.css`, `--pane-solid` is semi-transparent (`#0709099e`); use `var(--field)` or `var(--lead-solid)` when 100% solid opacity is required across all themes.
+- **Cargo package name:** Keep `name = "lazy-poe2"` in `src-tauri/Cargo.toml` because `.github/workflows/build.yml` stages `src-tauri/target/release/lazy-poe2.exe` → `dist-exe/DabloonPoe.exe`.
+- **PoE2 item parsing bugs:** Ask for the raw `Ctrl+C` item text from PoE2 before guessing header formats (e.g., `{ Corruption Enhancement }`, `{ Corrupted Implicit }`, `{ Enchant Modifier }`), and add a unit test for every parsing fix.
+- **Settings migrations:** When changing defaults (shortcuts, `alwaysTick`, default theme), add a one-time migration flag so existing users receive the new default without overwriting future manual choices.
