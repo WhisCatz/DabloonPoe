@@ -455,18 +455,19 @@ onMounted(async () => {
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
         if (
-          !(await showPriceLabels(payload.lines, true, payload.session)) &&
           !(await showExpeditionLabels(payload.lines, payload.session)) &&
+          !(await showPriceLabels(payload.lines, true, payload.session)) &&
           !(await showTierLabels(payload.lines, payload.session))
         ) invoke("hide_labels").catch(() => {});
         return;
       }
       if (revision !== ocrRevision) return;
+      // Expedition rumors / unique maps / bosses / sagas (Uncharted Waters parchment, etc.):
+      // checked before single-item price labels so "Expedition Logbook" doesn't hide the rumors.
+      if (await showExpeditionLabels(payload.lines, payload.session)) return;
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines, false, payload.session)) return;
-      // Expedition rumors / unique maps / bosses / sagas: rating + map/mod beside each line.
-      if (await showExpeditionLabels(payload.lines, payload.session)) return;
       // The Well of Souls' options: the tier of each, beside its line on screen.
       if (await showTierLabels(payload.lines, payload.session)) return;
       if (revision !== ocrRevision) return;
@@ -589,8 +590,9 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
 async function showExpeditionLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
   const matched = matchExpeditionLines(lines);
   if (!matched.length) return false;
+  const rightX = Math.max(...matched.map((m) => m.x + m.width));
   const labels = matched.map((m) => ({
-    x: m.x + m.width,
+    x: rightX,
     y: m.y,
     height: m.height,
     text: expeditionLabelText(m.entry),

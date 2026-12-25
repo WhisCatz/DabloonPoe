@@ -73,7 +73,7 @@ const ROWS: ShortcutRow[] = [
   {
     id: "expeditionCheatsheet",
     name: "Expedition cheatsheet",
-    help: "Toggles the Expedition cheatsheet (Rumors, Unique Maps, Bosses, Sagas, and quick notes) in the overlay. Not set by default.",
+    help: "Toggles the Expedition cheatsheet (Rumors, Unique Maps, Bosses, Sagas, and quick notes) in the overlay.",
     hold: false,
     optional: true,
   },
