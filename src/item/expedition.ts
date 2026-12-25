@@ -104,7 +104,7 @@ const norm = (s: string) =>
     .replace(/[|]/g, "l")
     .replace(/(?<=[A-Za-z])0(?=[A-Za-z])|(?<=\b)0(?=[a-z])/g, "o")
     .replace(/(?<=[A-Za-z])1(?=[A-Za-z])|(?<=[A-Za-z])1\b/g, "l")
-    .replace(/(?<=[A-Za-z])5(?=[A-Za-z])/g, "s")
+    .replace(/(?<=[A-Za-z])5(?=[A-Za-z])|(?<=[A-Za-z])5\b/g, "s")
     .toLowerCase()
     .replace(/[’']/g, "")
     .replace(/[^a-z]+/g, " ")

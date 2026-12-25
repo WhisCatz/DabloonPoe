@@ -445,16 +445,7 @@ onMounted(async () => {
   unlisteners.push(
     await listen<{ window: string }>("expedition-cheatsheet", ({ payload }) => {
       if (!forMe(payload.window)) return;
-      if (shown.value && expeditionOpen.value) {
-        hide();
-        return;
-      }
-      expeditionOpen.value = true;
-      screenRead.value = null;
-      tradingView.value = false;
-      tradeMode.value = false;
-      error.value = null;
-      show();
+      toggleExpedition();
     }),
   );
   unlisteners.push(
@@ -669,6 +660,20 @@ async function closeScreenRead() {
   if (!item.value) return hide();
   await nextTick();
   onLayout();
+}
+
+/** Toggles the Expedition cheatsheet overlay from its optional shortcut. */
+function toggleExpedition() {
+  if (shown.value && expeditionOpen.value) {
+    expeditionOpen.value = false;
+    return hide();
+  }
+  expeditionOpen.value = true;
+  screenRead.value = null;
+  tradingView.value = false;
+  tradeMode.value = false;
+  error.value = null;
+  show();
 }
 
 /** Advanced Trading, from the price check's search as it is, or from the item. */
