@@ -36,6 +36,10 @@ export function age(iso: string) {
 /** A trade-site error as the user reads it (its rate limit: how long to wait). */
 export function errorText(e: unknown) {
   const text = String(e);
+  const cf = /^wait:cf:(\d+)/.exec(text);
+  if (cf) return t("Cloudflare blocked the request: try again in {secs} s (or open pathofexile.com/trade2 in your browser to clear any CAPTCHA).", { secs: cf[1] });
+  const ggg = /^wait:ggg:(\d+)/.exec(text);
+  if (ggg) return t("GGG trade rate limit reached: wait {secs} s before searching again.", { secs: ggg[1] });
   const wait = /^wait:(\d+)/.exec(text);
   return wait ? t("The trade site limits searches: try again in {secs} s.", { secs: wait[1] }) : t("Prices unavailable: {error}", { error: text });
 }

@@ -46,8 +46,8 @@ import {
 import { startFromPriceCheck, type ItemStart } from "../item/advanced-trade";
 import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
-import { estimateBallpark, relaxPicks, tradeSearchCache } from "../item/ballpark";
-import { prices } from "../prices";
+import { estimateBallpark, formatUniqueNinjaEstimate, relaxPicks, tradeSearchCache } from "../item/ballpark";
+import { prices, uniqueNinjaUrl, uniqueQuote } from "../prices";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -432,8 +432,8 @@ type SearchResults = { id: string; total: number; ids: string[]; fetched: number
 const results = ref<SearchResults | null>(null);
 const loading = ref(false);
 const priceError = ref("");
-/** Live trade API rate-limit status from trade.rs. */
-type RateLimitStatus = { used: number; max: number; periodSecs: number; blockedSecs: number };
+/** Live trade API rate-limit status from trade.rs (covers both Search and Fetch buckets). */
+type RateLimitStatus = { used: number; max: number; periodSecs: number; blockedSecs: number; bucket: string; source: string; windowWarning?: string | null };
 const rateLimit = ref<RateLimitStatus | null>(null);
 const refreshRateLimit = () => {
   invoke<RateLimitStatus>("trade_rate_limit").then((s) => (rateLimit.value = s)).catch(() => {});
@@ -452,6 +452,14 @@ onMounted(() => {
 onUnmounted(() => {
   if (rateTimer !== undefined) clearInterval(rateTimer);
 });
+
+/** Cached poe.ninja estimate for Unique items (0 GGG trade API calls). */
+const uniqueNinja = computed(() => {
+  if (!found.value.unique || !props.item.name) return null;
+  const q = uniqueQuote(props.item.name, props.league);
+  return formatUniqueNinjaEstimate(q, prices.snapshot, !!props.item.corrupted);
+});
+const uniqueNinjaLink = computed(() => (found.value.unique && props.item.name ? uniqueNinjaUrl(props.item.name) : undefined));
 
 /** Configurable relax step in percent (default 5 = -5%). */
 const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 5)));
@@ -546,7 +554,7 @@ async function searchPrices(force = false) {
   refreshRateLimit();
   nextTick(() => emit("layout"));
 }
-// Each new item: restore from cache if present, or auto-search if enabled in options.
+// Each new item: restore from cache if present; auto-search only if explicitly enabled AND not already priced via poe.ninja.
 onUnmounted(() => { runSearch.invalidate(); results.value = null; });
 watch([found, () => props.league], () => {
   runSearch.invalidate();
@@ -558,7 +566,7 @@ watch([found, () => props.league], () => {
   if (cached) {
     results.value = { ...cached, listings: [...cached.listings] };
     refreshRateLimit();
-  } else if (opts.value.autoSearch !== false) {
+  } else if (opts.value.autoSearch === true && !(found.value.unique && uniqueNinja.value)) {
     searchPrices();
   } else {
     refreshRateLimit();
@@ -840,16 +848,64 @@ watch([found, () => props.league], () => {
             </div>
           </div>
         </template>
-        <p v-else-if="!loading && !priceError" class="empty">{{ t("Tick modifiers on the left and press Search.") }}</p>
+        <template v-else-if="!loading && !priceError">
+          <div v-if="uniqueNinja" class="estimate-card" :class="{ 'has-conv': uniqueNinja.conversions.length > 0 }">
+            <div class="est-head">
+              <span>{{ t("poe.ninja Estimate") }}<template v-if="uniqueNinja.usedCorrupted"> · {{ t("Corrupted") }}</template></span>
+              <button v-if="uniqueNinjaLink" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(uniqueNinjaLink)">
+                <AppIcon name="external-link" />
+              </button>
+            </div>
+            <div class="est-value">≈ {{ uniqueNinja.value }}</div>
+            <div class="est-meta">
+              <span v-if="uniqueNinja.listings">{{ t("{n} listings", { n: uniqueNinja.listings.toLocaleString() }) }}</span>
+              <span v-if="uniqueNinja.trendChange !== undefined" class="est-trend" :class="{ up: uniqueNinja.trendChange > 0, down: uniqueNinja.trendChange < 0 }">
+                {{ t("7d:") }} <strong>{{ uniqueNinja.trendChange > 0 ? `+${uniqueNinja.trendChange}%` : `${uniqueNinja.trendChange}%` }}</strong>
+              </span>
+            </div>
+            <p v-if="uniqueNinja.hasVariants" class="est-note">{{ t("Multiple variants · press Search for exact rolls") }}</p>
+            <div v-if="uniqueNinja.conversions.length" class="est-popover">
+              <div
+                v-for="c in uniqueNinja.conversions"
+                :key="c.currency"
+                class="est-conv-row"
+                :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+              >
+                <span class="est-conv-side">
+                  <strong>{{ uniqueNinja.amount }}</strong>
+                  <img v-if="currencyIcon(uniqueNinja.currency)" :src="currencyIcon(uniqueNinja.currency)" :alt="currencyName(uniqueNinja.currency)" />
+                  <span v-else>{{ currencyName(uniqueNinja.currency) }}</span>
+                </span>
+                <span class="est-conv-arrow">⇄</span>
+                <span class="est-conv-side">
+                  <strong>{{ c.amount }}</strong>
+                  <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                  <span v-else>{{ currencyName(c.currency) }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <p class="empty">
+            <template v-if="uniqueNinja">{{ t("Press Search for live player listings (0 trade API calls used).") }}</template>
+            <template v-else>{{ t("Tick modifiers on the left and press Search.") }}</template>
+          </p>
+        </template>
         <div v-if="rateLimit" class="rate-bar">
           <span
             class="rate-pill"
-            :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 }"
-            :title="t('Path of Exile trade API search rate limit')"
+            :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
+            :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
           >
             <span class="dot"></span>
-            <template v-if="rateLimit.blockedSecs > 0">{{ t("Rate limit: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
-            <template v-else>{{ t("Limit: {used}/{max} in {s}s", { used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}</template>
+            <template v-if="rateLimit.blockedSecs > 0">
+              <template v-if="rateLimit.source === 'cloudflare'">{{ t("Cloudflare: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
+              <template v-else-if="rateLimit.source === 'ggg'">{{ t("GGG {bucket} limit: wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+              <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+            </template>
+            <template v-else>
+              {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
+              <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
+            </template>
           </span>
         </div>
       </section>
@@ -948,6 +1004,11 @@ p { margin: 0; }
 .est-rel strong.high { color: var(--good); }
 .est-rel strong.medium { color: var(--warn); }
 .est-rel strong.low { color: var(--bad); }
+.ninja-link { display: inline-flex; align-items: center; background: none; padding: 0.08em; color: var(--text2); border-radius: 4px; }
+.ninja-link:hover { color: var(--accent); }
+.est-trend.up strong { color: var(--good); }
+.est-trend.down strong { color: var(--bad); }
+.est-note { font-size: calc(var(--u) * 0.76); color: var(--muted); }
 .trade-right .total { flex: none; font-size: calc(var(--u) * 0.84); font-weight: 600; padding: 0 0.2em; font-variant-numeric: tabular-nums; }
 .trade-right .sub { font-weight: 400; color: var(--text2); font-size: calc(var(--u) * 0.8); }
 .trade-right .stale { color: var(--warn); font-weight: 500; }

@@ -210,8 +210,8 @@ onUnmounted(() => unlisten?.());
       {{ t("Show Estimated Value, Range and Reliability card above listings") }}
     </label>
     <label class="check">
-      <input type="checkbox" :checked="trade().autoSearch !== false" @change="update({ autoSearch: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Search automatically when opening price check (turn off to search only when clicking Search, saving API rate limit)") }}
+      <input type="checkbox" :checked="trade().autoSearch === true" @change="update({ autoSearch: ($event.target as HTMLInputElement).checked })" />
+      {{ t("Search automatically when opening price check (off by default to save GGG trade API rate limit)") }}
     </label>
     <div class="row">
       <span class="name">{{ t("Relax button step") }}</span>

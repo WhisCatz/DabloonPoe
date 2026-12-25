@@ -576,7 +576,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: true, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -608,6 +608,9 @@ pub struct Settings {
     /// Stat ranking v1: auto-tick S+/S/A ranked stats enabled once by default; future manual choices stay.
     #[serde(default)]
     pub stat_ranking_v1_migrated: bool,
+    /// Manual Search default: auto_search turned off once to save GGG trade API rate limit; future manual choices stay.
+    #[serde(default)]
+    pub auto_search_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -659,6 +662,7 @@ impl Default for Settings {
             always_tick_v2_migrated: true,
             shortcuts_v2_migrated: true,
             stat_ranking_v1_migrated: true,
+            auto_search_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -852,6 +856,17 @@ impl Settings {
         self.stat_ranking_v1_migrated = true;
         true
     }
+
+    /// True when something changed. Turns off auto_search once for existing users so opening
+    /// price check doesn't immediately burn GGG trade API rate-limit quota; future choices stay.
+    fn migrate_auto_search_v1(&mut self) -> bool {
+        if self.auto_search_v1_migrated {
+            return false;
+        }
+        self.trade.auto_search = false;
+        self.auto_search_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -881,11 +896,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let always_tick_changed = settings.migrate_always_tick();
                 let shortcuts_v2_changed = settings.migrate_shortcuts_v2();
                 let stat_ranking_changed = settings.migrate_stat_ranking_v1();
+                let auto_search_changed = settings.migrate_auto_search_v1();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1461,5 +1477,19 @@ mod shortcut_tests {
         let on_disk: Settings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!((on_disk.shortcuts.mod_check.code.as_str(), on_disk.language.as_str()), ("KeyA", "fr"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_search_v1_migrated_once_then_preserves_manual_choice() {
+        let mut legacy: Settings = serde_json::from_str(r#"{"trade":{"autoSearch":true}}"#).unwrap();
+        assert!(!legacy.auto_search_v1_migrated);
+        assert!(legacy.trade.auto_search);
+        assert!(legacy.migrate_auto_search_v1());
+        assert!(!legacy.trade.auto_search);
+        assert!(legacy.auto_search_v1_migrated);
+        // If user manually re-enables autoSearch afterwards, migration must not overwrite it.
+        legacy.trade.auto_search = true;
+        assert!(!legacy.migrate_auto_search_v1());
+        assert!(legacy.trade.auto_search);
     }
 }

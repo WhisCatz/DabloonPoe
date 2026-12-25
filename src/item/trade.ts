@@ -120,7 +120,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   rarityFilter: "none",
   relaxStep: 5,
   showEstimate: true,
-  autoSearch: true,
+  autoSearch: false,
   autoTickPremium: true,
   autoTickRank: "A",
   highlightConversion: "chaos",

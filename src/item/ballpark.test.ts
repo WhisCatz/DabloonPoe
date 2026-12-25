@@ -162,3 +162,37 @@ describe("createSearchCache", () => {
     expect(cache.get("d", 1500)).toBe("four");
   });
 });
+
+describe("formatUniqueNinjaEstimate", () => {
+  it("formats poe.ninja unique quotes with currency names, conversions, and corrupted variant", async () => {
+    const { formatUniqueNinjaEstimate } = await import("./ballpark");
+    const { errorText } = await import("./listing");
+    const convSnapshot: RateSnapshot = {
+      values: { "Divine Orb": 1, "Chaos Orb": 0.05, "Exalted Orb": 0.005, "Orb of Annulment": 0.25 },
+      units: { divine: 1, chaos: 0.05, exalted: 0.005 },
+    };
+    const est = formatUniqueNinjaEstimate(
+      { value: 2.4, listings: 140, trend: { change: 8.6 }, hasVariants: true, corruptedValue: 1.5, corruptedListings: 32 },
+      convSnapshot,
+      false,
+    )!;
+    expect(est.value).toBe("2.4 Divine");
+    expect(est.listings).toBe(140);
+    expect(est.trendChange).toBe(9);
+    expect(est.hasVariants).toBe(true);
+    expect(est.conversions.find((c) => c.currency === "exalted")?.amount).toBe("480");
+
+    const corr = formatUniqueNinjaEstimate(
+      { value: 2.4, listings: 140, corruptedValue: 0.15, corruptedListings: 32 },
+      convSnapshot,
+      true,
+    )!;
+    expect(corr.value).toBe("30 Exalted");
+    expect(corr.usedCorrupted).toBe(true);
+    expect(corr.listings).toBe(32);
+
+    expect(errorText("wait:cf:600")).toContain("Cloudflare");
+    expect(errorText("wait:ggg:600")).toContain("GGG trade rate limit");
+    expect(errorText("wait:10")).toContain("10 s");
+  });
+});
