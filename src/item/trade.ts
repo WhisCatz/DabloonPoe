@@ -97,7 +97,7 @@ export function alwaysTicked(r: TradeRow, kinds: readonly AlwaysTick[]): boolean
   if (r.group === "total") {
     if (/_resistance$/.test(r.target.id)) return kinds.includes("resistances");
     if (r.target.id === "pseudo.pseudo_total_life") return kinds.includes("life");
-    if (/_(?:strength|dexterity|intelligence)$/.test(r.target.id)) return kinds.includes("attributes");
+    if (/_(?:strength|dexterity|intelligence|attributes)$/.test(r.target.id)) return kinds.includes("attributes");
     return false;
   }
   if (r.group === "weapon") return kinds.includes(r.target.id as AlwaysTick);
@@ -196,7 +196,7 @@ export interface TradeRow {
   label: string;
   /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
   /** alts: the same text's other stat ids; weighted: combined stats (count in-overlay, weighted sum on site). */
-  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; explicitId?: string } | { kind: "equipment"; id: string };
+  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; alwaysWeight?: boolean; explicitId?: string } | { kind: "equipment"; id: string };
   /** Special mod origin (Fractured, Desecrated, Crafted, Corrupted) that can be searched specifically or as a generic explicit. */
   origin?: ModOrigin;
   /** The item's value (negative for a "reduced" line searched as "increased"). */
@@ -409,6 +409,10 @@ function pseudoTargets(english: string, local: boolean): { id: string; label: st
   if (/^# to maximum mana$/.test(english)) out.push({ id: "pseudo.pseudo_total_mana", label: "total maximum Mana" });
   if (!local && /^# to maximum energy shield$/.test(english))
     out.push({ id: "pseudo.pseudo_total_energy_shield", label: "total maximum Energy Shield" });
+  if (!local && /^#% increased maximum energy shield$/.test(english))
+    out.push({ id: "pseudo.pseudo_increased_energy_shield", label: "total increased maximum Energy Shield" });
+  if (/^#% increased movement speed$/.test(english))
+    out.push({ id: "pseudo.pseudo_increased_movement_speed", label: "total increased Movement Speed" });
   if (/^#% to (?:all )?.*resistances?$/.test(english) && !/maximum/.test(english)) {
     const all = /all elemental resistances/.test(english);
     for (const e of ELEMENTS) {
@@ -697,10 +701,61 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     elementIds.forEach((id) => totals.delete(id));
     totals.set("pseudo.pseudo_total_elemental_resistance", { label: "total Elemental Resistance", parts, value });
   }
+  // Two attributes or more: add one combined "total to Attributes" row alongside individual totals.
+  const attrIds = ATTRIBUTES.map((a) => `pseudo.pseudo_total_${a}`).filter((id) => totals.has(id));
+  if (attrIds.length >= 2) {
+    const parts = [...new Set(attrIds.flatMap((id) => totals.get(id)!.parts))];
+    const value = attrIds.reduce((a, id) => a + totals.get(id)!.value, 0);
+    totals.set("pseudo.pseudo_total_attributes", { label: "total to Attributes", parts, value });
+  }
   for (const [id, t] of totals) {
     const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value) };
     linkTo(row, t.parts);
     rows.push(row);
+  }
+
+  // Multi-bucket stats without an official GGG pseudo (e.g. Gold Ring/Amulet triple Rarity, Solar Amulet Spirit):
+  // combined into one weighted-sum total row when 2+ lines roll on the item.
+  if (!relic) {
+    const rarityLines = lines.filter((x) => x.id && /^#% increased rarity of items found$/i.test(x.english));
+    if (rarityLines.length >= 2) {
+      const value = round(rarityLines.reduce((a, x) => a + x.value, 0));
+      const row: TradeRow = {
+        key: "t-total_rarity",
+        group: "total",
+        label: "total increased Rarity of Items found",
+        target: {
+          kind: "stat",
+          id: "custom.total_rarity",
+          alwaysWeight: true,
+          weighted: ["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3917489142`),
+        },
+        value,
+      };
+      linkTo(row, rarityLines);
+      rows.push(row);
+    }
+    const spiritLines = lines.filter((x) => x.id && /^# to spirit$/i.test(x.english));
+    if (spiritLines.length >= 2) {
+      const value = round(spiritLines.reduce((a, x) => a + x.value, 0));
+      const row: TradeRow = {
+        key: "t-total_spirit",
+        group: "total",
+        label: "total to Spirit",
+        target: {
+          kind: "stat",
+          id: "custom.total_spirit",
+          alwaysWeight: true,
+          weighted: [
+            ...["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3981240776`),
+            ...["explicit", "fractured", "rune", "desecrated"].map((g) => `${g}.stat_2704225257`),
+          ],
+        },
+        value,
+      };
+      linkTo(row, spiritLines);
+      rows.push(row);
+    }
   }
 
   // Non-weapons (rings, gloves, quivers…) with 2+ flat elemental attack damage rolls:
@@ -846,7 +901,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
     else if (r.target.weighted) {
-      if (forSite) {
+      if (forSite || r.target.alwaysWeight) {
         either.push({
           type: "weight",
           value,

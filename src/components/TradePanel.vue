@@ -163,8 +163,19 @@ const rowRank = (key: string): StatRank | undefined => {
   const rk = rowRanks.value.get(key);
   return rk && rk !== "ignore" ? rk : undefined;
 };
-const rowRankTitle = (rk: StatRank) => {
+const coveredByLabels = (r: TradeRow): string[] => {
+  if (!r.partOf?.length || picks.value[r.key]?.checked) return [];
+  return r.partOf
+    .filter((k) => picks.value[k]?.checked)
+    .map((k) => found.value.rows.find((row) => row.key === k)?.label)
+    .filter((l): l is string => !!l);
+};
+const rowRankTitle = (r: TradeRow, rk: StatRank) => {
   const info = rankInfo(rk);
+  const covered = coveredByLabels(r);
+  if (covered.length) {
+    return `${info.label} — Already covered by ticked ${covered.join(", ")} (no need to tick individually)`;
+  }
   return `${info.label} — ${info.description}`;
 };
 
@@ -206,10 +217,23 @@ function apply(p: Preset) {
   const next = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
   const cutoff: AutoTickRank = opts.value.autoTickPremium === false ? "off" : (opts.value.autoTickRank ?? "A");
   if (p === "similar" && cutoff !== "off" && opts.value.startTicks !== "none") {
+    // Prefer ticking combined total rows (e.g. Total Rarity, Total Spirit, Total Movement Speed) when their mods meet the rank cutoff.
+    const AUTO_TOTAL_KEYS = new Set([
+      "t-total_rarity",
+      "t-total_spirit",
+      "t-pseudo.pseudo_increased_movement_speed",
+      "t-pseudo.pseudo_increased_energy_shield",
+    ]);
+    for (const r of found.value.rows) {
+      if (!AUTO_TOTAL_KEYS.has(r.key) || !r.parts?.length) continue;
+      if (r.parts.some((pk) => rankMeetsCutoff(rowRanks.value.get(pk), cutoff)) && next[r.key]) {
+        next[r.key] = { ...next[r.key], checked: true };
+      }
+    }
     for (const r of found.value.rows) {
       const rk = rowRanks.value.get(r.key);
       if (!rankMeetsCutoff(rk, cutoff)) continue;
-      // Avoid double-filtering individual lines already covered by a ticked Total row (e.g. Life / Ele Res).
+      // Avoid double-filtering individual lines already covered by a ticked Total / DPS / Defence row.
       if (r.partOf?.some((totalKey) => next[totalKey]?.checked)) continue;
       if (next[r.key]) next[r.key] = { ...next[r.key], checked: true };
     }
@@ -616,8 +640,8 @@ watch([found, () => props.league], () => {
                   <span
                     v-if="rowRank(r.key)"
                     class="rank-pill"
-                    :class="`rk-${rowRank(r.key)!.replace('+', 'p')}`"
-                    :title="rowRankTitle(rowRank(r.key)!)"
+                    :class="[`rk-${rowRank(r.key)!.replace('+', 'p')}`, { covered: coveredByLabels(r).length > 0 }]"
+                    :title="rowRankTitle(r, rowRank(r.key)!)"
                   >{{ rowRank(r.key) }}</span>
                   <span v-else-if="premiumKeys.has(r.key)" class="premium-star" :title="t('Premium stat from your build profile')">★</span>
                   <span class="text">
@@ -811,6 +835,7 @@ p { margin: 0; }
 .rank-pill.rk-A { background: color-mix(in srgb, var(--info) 16%, var(--field)); color: var(--info); border-color: var(--info); }
 .rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
 .rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
+.rank-pill.covered { opacity: 0.55; border-style: dashed; }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; white-space: nowrap; opacity: 0.7; }
 .origin-tag.on { opacity: 1; }

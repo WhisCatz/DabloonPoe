@@ -9,7 +9,6 @@ import WindowSettings from "./WindowSettings.vue";
 import OverlaySettings from "./OverlaySettings.vue";
 import PriceSettings from "./PriceSettings.vue";
 import TradeSettings from "./TradeSettings.vue";
-import ProfileSettings from "./ProfileSettings.vue";
 import ItemCheckSettings from "./ItemCheckSettings.vue";
 import ExperimentalSettings from "./ExperimentalSettings.vue";
 import AboutSettings from "./AboutSettings.vue";
@@ -33,7 +32,6 @@ const SECTIONS: Section[] = [
   { id: "trade", title: "Price check", group: "options", icon: "search", component: TradeSettings },
   { id: "overlay", title: "Overlay", group: "options", icon: "panels-top-left", component: OverlaySettings },
   { id: "prices", title: "Prices", group: "options", icon: "coins", component: PriceSettings },
-  { id: "profiles", title: "Build profiles", group: "options", icon: "user", component: ProfileSettings },
   { id: "items", title: "Item check", group: "options", icon: "eye", component: ItemCheckSettings },
   { id: "experimental", title: "Experimental", group: "system", icon: "globe", component: ExperimentalSettings, badge: "beta" },
   { id: "backup", title: "Backup", group: "system", icon: "vault", component: BackupSettings },
@@ -113,7 +111,8 @@ async function startSearch(text: string) {
 watch(() => props.startSearch, (search) => search && startSearch(search.text), { immediate: true });
 
 onMounted(() => {
-  if (!SECTIONS.some((s) => s.id === activeId.value)) activeId.value = "window";
+  if (activeId.value === "profiles") activeId.value = "items";
+  else if (!SECTIONS.some((s) => s.id === activeId.value)) activeId.value = "window";
 });
 onUnmounted(() => {
   for (const el of document.querySelectorAll(".search-hit, .search-current")) el.classList.remove("search-hit", "search-current");
