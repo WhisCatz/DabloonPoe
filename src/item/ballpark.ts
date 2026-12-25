@@ -18,6 +18,12 @@ export interface BallparkConversion {
   amount: string;
 }
 
+export interface ScoreContext {
+  ownScore: number;
+  /** Gear score for each listing (parallel to `listings`), undefined when unavailable. */
+  listingScores: (number | undefined)[];
+}
+
 export interface Ballpark {
   /** Formatted typical range (P25–P75), e.g. "10–13 Divine". */
   range: string;
@@ -29,6 +35,8 @@ export interface Ballpark {
   medianCurrency: string;
   /** Equivalent value in Exalted, Chaos, and Annulment orbs from poe.ninja rates. */
   conversions: BallparkConversion[];
+  /** True when the estimate was weighted by gear score proximity to the user's item. */
+  scoreWeighted?: boolean;
   /** Number of priced listings used in the estimate. */
   count: number;
   /** True when fewer than 4 priced listings were available. */
@@ -77,6 +85,20 @@ function quantile(sorted: number[], p: number): number {
   return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
 }
 
+/** Weighted quantile on ascending (value, weight) pairs (p in [0, 1]). */
+function weightedQuantile(pairs: { v: number; w: number }[], p: number): number {
+  if (pairs.length === 1) return pairs[0]!.v;
+  const total = pairs.reduce((s, x) => s + x.w, 0);
+  if (total <= 0) return quantile(pairs.map((x) => x.v), p);
+  const target = total * p;
+  let acc = 0;
+  for (let i = 0; i < pairs.length; i++) {
+    acc += pairs[i]!.w;
+    if (acc >= target) return pairs[i]!.v;
+  }
+  return pairs[pairs.length - 1]!.v;
+}
+
 /** Clean display number: whole numbers at >= 10, at most 1 decimal below 10. */
 export function fmtPrice(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0";
@@ -86,31 +108,47 @@ export function fmtPrice(n: number): string {
 }
 
 /** Computes Estimated Value (median), Range (P25–P75), and Reliability from fetched listings. */
-export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | null, totalMatches?: number): Ballpark | null {
-  const priced = listings.filter((l) => l.amount !== undefined && l.amount > 0 && l.currency);
+export function estimateBallpark(
+  listings: Listing[],
+  snapshot?: RateSnapshot | null,
+  totalMatches?: number,
+  scoreContext?: ScoreContext,
+): Ballpark | null {
+  const priced = listings
+    .map((l, idx) => ({ l, score: scoreContext?.listingScores[idx] }))
+    .filter((x) => x.l.amount !== undefined && x.l.amount > 0 && x.l.currency);
   if (!priced.length) return null;
 
-  const converted: number[] = [];
-  for (const l of priced) {
+  const ownScore = scoreContext?.ownScore;
+  const scoredCount = ownScore !== undefined ? priced.filter((x) => x.score !== undefined).length : 0;
+  const useScores = ownScore !== undefined && scoredCount >= 3;
+  const weightOf = (score: number | undefined): number => {
+    if (!useScores || score === undefined || ownScore === undefined) return 1;
+    const diff = Math.abs(score - ownScore);
+    return 1 / (1 + (diff / 40) ** 2);
+  };
+
+  const converted: { v: number; w: number }[] = [];
+  for (const { l, score } of priced) {
     const r = rateOf(l.currency, snapshot);
-    if (r !== undefined) converted.push(l.amount! * r);
+    if (r !== undefined) converted.push({ v: l.amount! * r, w: weightOf(score) });
   }
 
   // If most listings (>= 70%) share the same currency (e.g. all Regal, all Chaos, all Divine),
   // estimate directly in that currency instead of distorting into Exalted/Divine.
   const counts = new Map<string, number>();
-  for (const l of priced) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
+  for (const { l } of priced) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
   const [dominantCurrency, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
 
   let unitLabel: string;
   let unitId: string;
-  let values: number[];
+  let pairs: { v: number; w: number }[];
   let medPrimaryValue: number | undefined;
 
   if (converted.length >= Math.max(2, Math.ceil(priced.length * 0.6)) && snapshot) {
-    values = converted.sort((a, b) => a - b);
-    const trimmed = values.length >= 5 ? values.slice(1, -1) : values;
-    const medPrimary = quantile(trimmed, 0.5);
+    pairs = converted.sort((a, b) => a.v - b.v);
+    const trimmed = !useScores && pairs.length >= 5 ? pairs.slice(1, -1) : pairs;
+    const medPrimary = useScores ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
     medPrimaryValue = medPrimary;
     const divRate = snapshot.units.divine;
     const chaosRate = snapshot.units.chaos;
@@ -143,17 +181,20 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
       unitId = divRate ? "divine" : dominantCurrency;
       unitLabel = divRate ? "Divine" : currencyName(dominantCurrency);
     }
-    values = values.map((v) => v / divisor);
+    pairs = pairs.map((x) => ({ v: x.v / divisor, w: x.w }));
   } else {
-    values = priced.filter((l) => l.currency === dominantCurrency).map((l) => l.amount!).sort((a, b) => a - b);
+    pairs = priced
+      .filter((x) => x.l.currency === dominantCurrency)
+      .map((x) => ({ v: x.l.amount!, w: weightOf(x.score) }))
+      .sort((a, b) => a.v - b.v);
     unitId = dominantCurrency;
     unitLabel = currencyName(dominantCurrency);
   }
 
-  const trimmed = values.length >= 5 ? values.slice(1, -1) : values;
-  const low = quantile(trimmed, 0.25);
-  const med = quantile(trimmed, 0.5);
-  const high = quantile(trimmed, 0.75);
+  const trimmed = !useScores && pairs.length >= 5 ? pairs.slice(1, -1) : pairs;
+  const low = useScores ? weightedQuantile(trimmed, 0.25) : quantile(trimmed.map((x) => x.v), 0.25);
+  const med = useScores ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
+  const high = useScores ? weightedQuantile(trimmed, 0.75) : quantile(trimmed.map((x) => x.v), 0.75);
 
   const lowStr = fmtPrice(low);
   const highStr = fmtPrice(high);
@@ -176,7 +217,7 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
   }
 
   const spread = med > 0 ? (high - low) / med : Infinity;
-  const n = values.length;
+  const n = pairs.length;
   const reliability: Reliability =
     (n >= 6 || (n >= 5 && (totalMatches ?? 0) >= 10)) && spread <= 0.6
       ? "high"
@@ -190,6 +231,7 @@ export function estimateBallpark(listings: Listing[], snapshot?: RateSnapshot | 
     medianAmount: medStr,
     medianCurrency: unitId,
     conversions,
+    ...(useScores ? { scoreWeighted: true } : {}),
     count: n,
     lowSample: n < 4,
     reliability,
