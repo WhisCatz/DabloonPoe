@@ -68,6 +68,21 @@ describe("estimateBallpark", () => {
     expect(est.range).toBe("1 Regal");
   });
 
+  it("computes Exalted, Chaos, and Annulment conversions for hover tooltip", () => {
+    const convSnapshot: RateSnapshot = {
+      values: { "Divine Orb": 1, "Chaos Orb": 0.05, "Exalted Orb": 0.005, "Orb of Annulment": 0.25 },
+      units: { divine: 1, chaos: 0.05, exalted: 0.005 },
+    };
+    const est = estimateBallpark(Array.from({ length: 6 }, () => listing(10, "divine")), convSnapshot, 50)!;
+    expect(est.medianAmount).toBe("10");
+    expect(est.medianCurrency).toBe("divine");
+    expect(est.conversions).toEqual([
+      { currency: "exalted", amount: "2K" },
+      { currency: "chaos", amount: "200" },
+      { currency: "annul", amount: "40" },
+    ]);
+  });
+
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });

@@ -86,11 +86,11 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
-            mod_check: Binding::key("KeyE", 0x45, &["Ctrl"], "Ctrl + E"),
+            mod_check: Binding::none(),
             mod_check_sticky: default_mod_check_sticky(),
             keep_open: Binding::key("AltLeft", 0x12, &[], "Alt"),
             close_overlay: Binding::key("Escape", 0x1B, &[], "Escape"),
-            show_window: Binding::none(),
+            show_window: default_show_window(),
             trade_search: default_trade_search(),
             trade_site: default_trade_site(),
             screen_read: default_screen_read(),
@@ -230,9 +230,14 @@ fn default_trade_search() -> Binding {
     Binding::key("KeyD", 0x44, &["Ctrl"], "Ctrl + D")
 }
 
-/// Not set: assignable in the options (Ctrl + B is the screen read's).
+/// Mod check (stays open) is the default on Ctrl + E.
 fn default_mod_check_sticky() -> Binding {
-    Binding::none()
+    Binding::key("KeyE", 0x45, &["Ctrl"], "Ctrl + E")
+}
+
+/// Opens the DabloonPoe window from anywhere, including in-game.
+fn default_show_window() -> Binding {
+    Binding::key("Space", 0x20, &["Shift"], "Shift + Space")
 }
 
 fn default_screen_read() -> Binding {
@@ -591,6 +596,9 @@ pub struct Settings {
     /// Resistances and life totals joined the default always-ticked stats in 0.3.47: applied once, after which any choice stays.
     #[serde(default)]
     pub always_tick_v2_migrated: bool,
+    /// Shift + Space to open DabloonPoe and Ctrl + E for Mod check (stays open) became defaults in 0.3.49: applied once.
+    #[serde(default)]
+    pub shortcuts_v2_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -640,6 +648,7 @@ impl Default for Settings {
             slate_migrated: true,
             always_tick_migrated: true,
             always_tick_v2_migrated: true,
+            shortcuts_v2_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -800,6 +809,25 @@ impl Settings {
         self.always_tick_v2_migrated = true;
         true
     }
+
+    /// True when something changed. Sets Shift + Space for Open DabloonPoe (if unset) and moves
+    /// default Ctrl + E from Mod check to Mod check (stays open) once; afterwards any choice stays.
+    fn migrate_shortcuts_v2(&mut self) -> bool {
+        if self.shortcuts_v2_migrated {
+            return false;
+        }
+        if !self.shortcuts.show_window.is_set() {
+            self.shortcuts.show_window = default_show_window();
+        }
+        if self.shortcuts.mod_check.code == "KeyE"
+            && self.shortcuts.mod_check.modifiers == ["Ctrl"]
+            && !self.shortcuts.mod_check_sticky.is_set()
+        {
+            self.shortcuts.mod_check_sticky = std::mem::replace(&mut self.shortcuts.mod_check, Binding::none());
+        }
+        self.shortcuts_v2_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -827,11 +855,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
                 let theme_changed = settings.migrate_theme();
                 let always_tick_changed = settings.migrate_always_tick();
+                let shortcuts_v2_changed = settings.migrate_shortcuts_v2();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1283,11 +1312,11 @@ mod shortcut_tests {
         fs::write(&path, old.to_string()).unwrap();
         let mut loaded = read_settings(&path).unwrap();
         assert!(!loaded.shortcuts.advanced_trading.is_set() && !loaded.alt_shortcuts.advanced_trading.is_set());
-        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check.label.as_str()), ("fr", "Ctrl + E"));
+        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check_sticky.label.as_str()), ("fr", "Ctrl + E"));
         apply_changes(&mut loaded, serde_json::json!({"shortcuts": {"advancedTrading": bind("KeyJ", 0x4A, &["Alt"], "Alt + J")}})).unwrap();
         write_settings(&path, &loaded).unwrap();
         let again = read_settings(&path).unwrap();
-        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check.label.as_str()), ("Alt + J", "Ctrl + E"));
+        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check_sticky.label.as_str()), ("Alt + J", "Ctrl + E"));
         std::fs::remove_file(path).unwrap();
     }
     fn bind(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Binding {

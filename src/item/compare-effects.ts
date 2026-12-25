@@ -1,7 +1,9 @@
-import type { ParsedItem } from "./parser";
+import { DEFENCE_LINES, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { ELEMENTS, elementalDps, type Element } from "./weapon";
+import { ELEMENTS, elementalDps, parseWeaponStats, weaponDps, type Element } from "./weapon";
 import { RESISTANCES, addedElemental, lineResistances, tradeRows, type Resistance } from "./trade";
+import type { ListingItem } from "./listing-item";
+import { statKey } from "./stat-key";
 
 const number = String.raw`[+-]?\d+(?:\.\d+)?(?:\([+-]?\d+(?:\.\d+)?-[+-]?\d+(?:\.\d+)?\))?`;
 const scalar = new RegExp(`^(${number})(%?)( .+)$`);
@@ -143,4 +145,137 @@ export function groupEffects(rows: EffectChange[]) {
     { title: "Losses", kind: "removed", rows: rows.filter(r => r.kind === "removed") },
     { title: "Changes", kind: "changed", rows: rows.filter(r => r.kind === "changed") },
   ].filter(group => group.rows.length);
+}
+
+export interface ItemMetrics {
+  armour: number;
+  evasion: number;
+  energyShield: number;
+  eleRes: number;
+  life: number;
+  ehp: number;
+  pdps: number;
+  edps: number;
+  cdps: number;
+  dps: number;
+}
+
+export interface UpgradeDiff {
+  id: string;
+  label: string;
+  candidate: number;
+  baseline: number;
+  diff: number;
+  unit?: string;
+}
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const avg = (r?: [number, number]) => (r ? (r[0] + r[1]) / 2 : 0);
+
+function lifeFromLines(lines: string[]): number {
+  let life = 0;
+  for (const line of lines) {
+    const bare = line
+      .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+      .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
+    const k = statKey(bare);
+    const num = Number(bare.replace(/\([^)]*\)/g, "").match(/[+-]?\d+(?:\.\d+)?/)?.[0] ?? 0);
+    if (!Number.isFinite(num)) continue;
+    if (/^# to maximum life$/.test(k)) life += num;
+    else if (/^# to (?:all attributes|strength)$/.test(k)) life += num * 2;
+  }
+  return life;
+}
+
+/** Extracts offense (DPS) and defense (Armour, Evasion, ES, Total Ele Res, eHP) metrics from a copied item. */
+export function parsedItemMetrics(item: ParsedItem, data: ModData): ItemMetrics {
+  const armour = item.defences?.armour ?? 0;
+  const evasion = item.defences?.evasion ?? 0;
+  const energyShield = item.defences?.energyShield ?? 0;
+  const allLines = [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants, ...(item.corruptedEnchants ?? [])];
+  let eleRes = 0;
+  for (const line of allLines) {
+    for (const { resistance, value } of lineResistances(line, data)) {
+      if (resistance !== "chaos") eleRes += value;
+    }
+  }
+  const life = lifeFromLines(allLines);
+  const ehp = armour || evasion || energyShield || life ? Math.round(life + energyShield + (armour + evasion) * 0.25) : 0;
+  const w = weaponDps(item);
+  return {
+    armour: Math.round(armour),
+    evasion: Math.round(evasion),
+    energyShield: Math.round(energyShield),
+    eleRes: Math.round(eleRes),
+    life: Math.round(life),
+    ehp,
+    pdps: w ? r1(w.physical) : 0,
+    edps: w ? r1(w.elemental) : 0,
+    cdps: w ? r1(w.chaos) : 0,
+    dps: w ? r1(w.total) : 0,
+  };
+}
+
+/** Extracts offense (DPS) and defense metrics from a trade-site ListingItem. */
+export function listingItemMetrics(item: ListingItem, data: ModData): ItemMetrics {
+  let armour = 0, evasion = 0, energyShield = 0;
+  for (const line of item.properties) {
+    for (const [key, re] of DEFENCE_LINES) {
+      const m = re.exec(line.trim());
+      if (m) {
+        if (key === "armour") armour = Number(m[1]);
+        else if (key === "evasion") evasion = Number(m[1]);
+        else if (key === "energyShield") energyShield = Number(m[1]);
+      }
+    }
+  }
+  const allLines = item.sections.flatMap((s) => s.lines.map((l) => l.text));
+  let eleRes = 0;
+  for (const line of allLines) {
+    for (const { resistance, value } of lineResistances(line, data)) {
+      if (resistance !== "chaos") eleRes += value;
+    }
+  }
+  const life = lifeFromLines(allLines);
+  const ehp = armour || evasion || energyShield || life ? Math.round(life + energyShield + (armour + evasion) * 0.25) : 0;
+  const w = parseWeaponStats(item.properties);
+  const pdps = w ? r1(avg(w.physical) * w.attacksPerSecond) : 0;
+  const edps = w ? r1(w.elemental.reduce((s, rng) => s + avg(rng), 0) * w.attacksPerSecond) : 0;
+  const cdps = w ? r1(avg(w.chaos) * w.attacksPerSecond) : 0;
+  const dps = w ? r1(pdps + edps + cdps) : 0;
+  return {
+    armour: Math.round(armour),
+    evasion: Math.round(evasion),
+    energyShield: Math.round(energyShield),
+    eleRes: Math.round(eleRes),
+    life: Math.round(life),
+    ehp,
+    pdps,
+    edps,
+    cdps,
+    dps,
+  };
+}
+
+/** Stat-by-stat upgrade diffs (candidate − baseline), omitting stats absent from both items. */
+export function upgradeDiffs(candidate: ItemMetrics, baseline: ItemMetrics): UpgradeDiff[] {
+  const specs: { id: keyof ItemMetrics; label: string; unit?: string }[] = [
+    { id: "dps", label: "Total DPS" },
+    { id: "pdps", label: "Physical DPS" },
+    { id: "edps", label: "Elemental DPS" },
+    { id: "cdps", label: "Chaos DPS" },
+    { id: "armour", label: "Armour" },
+    { id: "evasion", label: "Evasion" },
+    { id: "energyShield", label: "Energy Shield" },
+    { id: "eleRes", label: "Total Ele Res", unit: "%" },
+    { id: "ehp", label: "eHP" },
+  ];
+  const out: UpgradeDiff[] = [];
+  for (const s of specs) {
+    const a = candidate[s.id];
+    const b = baseline[s.id];
+    if (a <= 0 && b <= 0) continue;
+    out.push({ id: s.id, label: s.label, candidate: a, baseline: b, diff: r1(a - b), unit: s.unit });
+  }
+  return out;
 }

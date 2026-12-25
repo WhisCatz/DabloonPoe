@@ -209,16 +209,16 @@ export const NO_BINDING: Binding = { code: "", vk: 0, modifiers: [], label: "Not
 
 /** "Reset shortcuts": the defaults of settings.rs. The type asks for every shortcut, a new one included. */
 export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
-  modCheck: { code: "KeyV", vk: 0x56, modifiers: ["Alt"], label: "Alt + V" },
-  modCheckSticky: NO_BINDING,
-  screenRead: { code: "KeyB", vk: 0x42, modifiers: ["Alt"], label: "Alt + B" },
-  tradeSearch: { code: "KeyF", vk: 0x46, modifiers: ["Alt"], label: "Alt + F" },
-  tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Alt"], label: "Alt + T" },
+  modCheck: NO_BINDING,
+  modCheckSticky: { code: "KeyE", vk: 0x45, modifiers: ["Ctrl"], label: "Ctrl + E" },
+  screenRead: { code: "KeyB", vk: 0x42, modifiers: ["Ctrl"], label: "Ctrl + B" },
+  tradeSearch: { code: "KeyD", vk: 0x44, modifiers: ["Ctrl"], label: "Ctrl + D" },
+  tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
   advancedTrading: NO_BINDING,
   keepOpen: { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" },
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
-  showWindow: NO_BINDING,
+  showWindow: { code: "Space", vk: 0x20, modifiers: ["Shift"], label: "Shift + Space" },
 };
 
 export const getSettings = () => invoke<Settings>("get_settings");
