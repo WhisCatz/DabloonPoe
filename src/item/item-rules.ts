@@ -8,6 +8,8 @@ import { classLabel } from "./stat-key";
 import { t } from "../i18n";
 import { canSpawn, findBaseName, isRelic, type ModData, type ModDef } from "./possible-mods";
 import type { ParsedItem } from "./parser";
+import { displayText, ruleKey, synergyAdjustedRule } from "./stat-synergy";
+export { ruleKey };
 
 export type RuleMode = "global" | "exceptions" | "perType";
 
@@ -163,16 +165,6 @@ export function withRule(rules: ItemRules, type: string, itemClass: string, rang
   return { ...rules, rules: [...others, rule] };
 }
 
-/** A modifier's rule key: its English text, lowercased, numbers as "#", lines joined by " / ". */
-export function ruleKey(text: string): string {
-  return displayText(text).toLowerCase();
-}
-const displayText = (text: string) =>
-  text
-    .replace(/[+-]?\d+(?:\.\d+)?\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "#")
-    .replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#")
-    .replace(/\n/g, " / ");
-
 /** The rule key of each of the item's modifiers, when its name is known (advanced copy). */
 export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[] {
   // The rules are about gear: a relic's "increased Movement Speed" isn't the boots' one.
@@ -190,10 +182,17 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
 /** Each modifier's points on this item, by the profile's rules (undefined: no points), and their sum (whole number). */
 export function itemScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined): { total: number; parts: (number | undefined)[] } {
   const types = modTypes(item, data);
+  const allStatKeys: string[] = [];
+  item.mods.forEach((mod, i) => {
+    if (types[i]) allStatKeys.push(types[i]!);
+    for (const l of mod.lines) allStatKeys.push(ruleKey(l));
+  });
   const parts = item.mods.map((mod, i) => {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
     const type = types[i] ?? (mod.tier ? ruleKey(mod.lines.join("\n")) : undefined);
-    return type ? tierScore(ruleFor(rules, type, item.itemClass), mod.tier) : undefined;
+    if (!type) return undefined;
+    const rule = synergyAdjustedRule(ruleFor(rules, type, item.itemClass), type, item.itemClass, allStatKeys);
+    return tierScore(rule, mod.tier);
   });
   return { total: Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0)), parts };
 }
@@ -206,6 +205,7 @@ type ListingSections = { kind: string; lines: { text: string; tier?: string }[] 
  * modifier's two lines are matched together first so hybrid rules apply consistently with itemScore.
  */
 export function listingLinePoints(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): (number | undefined)[][] {
+  const allStatKeys = sections.flatMap((s) => s.lines.map((l) => ruleKey(l.text)));
   return sections.map((s) => {
     if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated" && s.kind !== "crafted") return s.lines.map(() => undefined);
     return s.lines.map((line, i) => {
@@ -213,7 +213,10 @@ export function listingLinePoints(sections: ListingSections, itemClass: string, 
       if (!tier) return undefined;
       const next = s.lines[i + 1];
       const hybridKey = next && !next.tier ? ruleKey(`${line.text}\n${next.text}`) : undefined;
-      const rule = (hybridKey ? ruleFor(rules, hybridKey, itemClass) : undefined) ?? ruleFor(rules, ruleKey(line.text), itemClass);
+      const hybridRule = hybridKey ? ruleFor(rules, hybridKey, itemClass) : undefined;
+      const matchedKey = hybridRule && hybridKey ? hybridKey : ruleKey(line.text);
+      const rawRule = hybridRule ?? ruleFor(rules, matchedKey, itemClass);
+      const rule = synergyAdjustedRule(rawRule, matchedKey, itemClass, allStatKeys);
       return tierScore(rule, tier);
     });
   });

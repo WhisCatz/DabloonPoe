@@ -202,5 +202,49 @@ describe("synergyAdjust", () => {
 
     const pairedRing = [...ringRows, "Adds 12(10-15) to 24(20-28) Cold Damage to Attacks"];
     expect(synergyAdjust(ruleKey("37(35-40)% increased Cold Damage"), "Rings", "S", pairedRing.map(ruleKey)).rank).toBe("S");
+
+    // Chaos damage on Ring without flat Chaos -> B; Phys/Accuracy hybrid on Bow without flat Phys -> demoted 1 tier.
+    expect(synergyAdjust("#% increased chaos damage", "Rings", "S", ["#% increased chaos damage"]).rank).toBe("B");
+    expect(
+      synergyAdjust("#% increased physical damage / # to accuracy rating", "Bows", "S", [
+        "#% increased physical damage / # to accuracy rating",
+      ]).rank,
+    ).toBe("A");
+  });
+
+  it("applies synergy adjustment inside Gear Score (listingScore) and keeps saved market presets live", async () => {
+    const { listingScore } = await import("./item-rules");
+    const market = defaultMarketPresetRules();
+
+    // Saved market profile with stale rules still resolves live to bundled Market Value preset.
+    const staleSaved = {
+      name: "Default",
+      danger: [],
+      wanted: [],
+      items: { mode: "exceptions" as const, preset: "market", rules: [{ type: "stale", itemClass: "", score: 10 }] },
+    };
+    expect(resolveProfileRules(staleSaved).rules.length).toBe(market.rules.length);
+
+    // Ring with standalone T1 % Cold Damage gets B-tier (60 pts) instead of S-tier (150 pts).
+    const aloneScore = listingScore(
+      [{ kind: "explicit", lines: [{ text: "37% increased Cold Damage", tier: "P1" }] }],
+      "Rings",
+      market,
+    );
+    const pairedScore = listingScore(
+      [
+        {
+          kind: "explicit",
+          lines: [
+            { text: "37% increased Cold Damage", tier: "P1" },
+            { text: "Adds 12 to 24 Cold Damage to Attacks", tier: "P1" },
+          ],
+        },
+      ],
+      "Rings",
+      market,
+    );
+    expect(aloneScore).toBe(60);
+    expect(pairedScore).toBe(300);
   });
 });

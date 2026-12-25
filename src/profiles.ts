@@ -29,6 +29,7 @@ export function isDefaultMarketProfile(profile: MapProfile | undefined): boolean
 export function resolveProfileRules(profile: MapProfile | undefined): ItemRules {
   const items = profile?.items;
   if (items?.preset === "none") return items;
+  if (items?.preset === "market") return defaultMarketPresetRules();
   if (items && items.rules.length > 0) return items;
   return defaultMarketPresetRules();
 }

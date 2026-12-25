@@ -380,11 +380,26 @@ const countedIn = (r: TradeRow) =>
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
+function untickedReason(r: TradeRow): string {
+  if (picks.value[r.key]?.checked || isComputed(r)) return "";
+  if (coveredByLabels(r).length > 0) return "";
+  const synergy = rowRankMeta.value.reasons.get(r.key);
+  if (synergy) return `Not auto-ticked: ${synergy}`;
+  const rk = rowRank(r.key);
+  if (!rk) return t("Not auto-ticked: unranked / low-impact stat (default C-tier in your active profile). Tick manually to include it.");
+  if (rk === "ignore") return t("Not auto-ticked: marked Ignore in your active build profile.");
+  const cutoff: AutoTickRank = opts.value.autoTickPremium === false ? "off" : (opts.value.autoTickRank ?? "A");
+  if (cutoff !== "off" && !rankMeetsCutoff(rk, cutoff)) {
+    return t("Not auto-ticked: ranked {rank} (below your {cutoff} auto-tick cutoff).", { rank: rk, cutoff });
+  }
+  return "";
+}
+
 function rowTitle(r: TradeRow): string {
   const m = /^m(\d+)l/.exec(r.key);
   const index = m ? Number(m[1]) : -1;
   const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
-  return [countedIn(r), tiers].filter(Boolean).join("\n\n");
+  return [untickedReason(r), countedIn(r), tiers].filter(Boolean).join("\n\n");
 }
 
 /** A total or a defence shows its value; a modifier line already has it. */
