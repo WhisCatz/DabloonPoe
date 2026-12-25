@@ -23,6 +23,36 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.52",
+  "kind": "features",
+  "title": {
+    "en": "Stat Ranking Presets, Multi-Bucket Totals & Gear Score Parity",
+    "fr": "Stat Ranking Presets, Multi-Bucket Totals & Gear Score Parity"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "5-tier Stat Ranking (S+ / S / A / B / C / Ignore) with a beginner-friendly Simple Builder, bundled Market Value (League Meta) default preset, 7 core archetypes, Ascendancy quick-picks, Replace/Merge stacking, DBP1 share codes, and optional PoB2 smart-import.",
+          "fr": "5-tier Stat Ranking (S+ / S / A / B / C / Ignore) with a beginner-friendly Simple Builder, bundled Market Value (League Meta) default preset, 7 core archetypes, Ascendancy quick-picks, Replace/Merge stacking, DBP1 share codes, and optional PoB2 smart-import."
+        },
+        {
+          "en": "Price-check rank badges (S+ / S / A / B / C) with configurable auto-ticking, covered-total hover tooltips, and visual HYBRID modifier pairing.",
+          "fr": "Price-check rank badges (S+ / S / A / B / C) with configurable auto-ticking, covered-total hover tooltips, and visual HYBRID modifier pairing."
+        },
+        {
+          "en": "Added Total Rarity and Total Spirit weighted sums, plus Total Movement Speed, Total Attributes, and Total % max Energy Shield pseudo totals, and fixed plural 'Has # Charm Slots' lookups.",
+          "fr": "Added Total Rarity and Total Spirit weighted sums, plus Total Movement Speed, Total Attributes, and Total % max Energy Shield pseudo totals, and fixed plural 'Has # Charm Slots' lookups."
+        },
+        {
+          "en": "Merged Build profiles directly into Item check, fixed whole-number Gear Score parity between your item and trade listings, and fixed active sidebar tab contrast.",
+          "fr": "Merged Build profiles directly into Item check, fixed whole-number Gear Score parity between your item and trade listings, and fixed active sidebar tab contrast."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.41",
   "kind": "features",
   "title": {
