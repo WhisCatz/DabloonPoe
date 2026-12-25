@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "trade_rate_limit",
     "price_leagues",
     "price_overview",
+    "price_unique_overview",
     "open_options",
     "open_help",
     "back_to_overlay",

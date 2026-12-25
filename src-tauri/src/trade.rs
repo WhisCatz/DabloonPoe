@@ -5,7 +5,7 @@
 //! two requests a check, within the limits the trade site sends back in its headers.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -30,6 +30,8 @@ struct Limiter {
     rules: Vec<Rule>,
     sent: VecDeque<Instant>,
     blocked_until: Option<Instant>,
+    /// Origin of the active block: "ggg", "cloudflare", "local", or "".
+    block_source: String,
 }
 
 impl Limiter {
@@ -41,6 +43,7 @@ impl Limiter {
                 .collect(),
             sent: VecDeque::new(),
             blocked_until: None,
+            block_source: String::new(),
         }
     }
 
@@ -63,6 +66,7 @@ impl Limiter {
                 return Some((until - now).as_secs() + 1);
             }
             self.blocked_until = None;
+            self.block_source.clear();
         }
         let longest = self.rules.iter().map(|r| r.period).max().unwrap_or_default();
         while self.sent.front().is_some_and(|&t| now.duration_since(t) > longest) {
@@ -72,9 +76,15 @@ impl Limiter {
             .iter()
             .filter_map(|rule| {
                 let used = self.effective_used(rule, now);
-                // Keep 2 requests of margin on >=60s buckets (1 on short burst buckets) so DabloonPoe pauses
-                // briefly before tripping GGG's 60s/600s 429 penalty even if another app or browser tab is open.
-                let margin = if rule.period.as_secs() >= 60 && rule.max >= 10 { 2 } else { 1 };
+                // Keep extra safety margin on long rolling windows (>=5m) and 60s buckets so
+                // DabloonPoe pauses before tripping GGG's 60s/600s 429 lockout.
+                let margin = if rule.period.as_secs() >= 300 && rule.max >= 30 {
+                    3
+                } else if rule.period.as_secs() >= 60 && rule.max >= 10 {
+                    2
+                } else {
+                    1
+                };
                 if used + margin < rule.max.max(2) {
                     return None;
                 }
@@ -94,11 +104,14 @@ impl Limiter {
     }
 
     /// Reads the limits from a response: "X-Rate-Limit-Ip: 5:10:60,15:60:300" (max:period:penalty).
-    fn learn(&mut self, headers: &reqwest::header::HeaderMap, now: Instant, is_429: bool) {
+    /// Returns true if GGG rate-limit headers were present (false on Cloudflare-only 429s).
+    fn learn(&mut self, headers: &reqwest::header::HeaderMap, now: Instant, is_429: bool) -> bool {
         let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
-        let Some(policies) = text("x-rate-limit-rules") else { return };
+        let Some(policies) = text("x-rate-limit-rules") else { return false };
         let mut rules = Vec::new();
         for policy in policies.split(',') {
+            let policy = policy.trim();
+            if policy.is_empty() { continue; }
             let parse = |s: String| -> Vec<Vec<u64>> {
                 s.split(',').map(|r| r.split(':').filter_map(|n| n.parse().ok()).collect()).collect()
             };
@@ -121,17 +134,25 @@ impl Limiter {
                 {
                     let until = now + Duration::from_secs(restricted.min(60));
                     self.blocked_until = Some(self.blocked_until.map_or(until, |cur| cur.max(until)));
+                    if self.block_source.is_empty() {
+                        self.block_source = "ggg".into();
+                    }
                 }
             }
         }
         if !rules.is_empty() {
             self.rules = rules;
+            return true;
         }
+        false
     }
 
     /// Current usage of the tightest window, for the overlay's live rate-limit indicator.
-    fn status(&mut self, now: Instant) -> RateLimitStatus {
+    fn status(&mut self, now: Instant, bucket: &str) -> RateLimitStatus {
         let blocked_secs = self.blocked_until.and_then(|u| (u > now).then(|| (u - now).as_secs() + 1)).unwrap_or(0);
+        if blocked_secs == 0 && !self.block_source.is_empty() {
+            self.block_source.clear();
+        }
         let longest = self.rules.iter().map(|r| r.period).max().unwrap_or_default();
         while self.sent.front().is_some_and(|&t| now.duration_since(t) > longest) {
             self.sent.pop_front();
@@ -147,27 +168,90 @@ impl Limiter {
                 ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.2.cmp(&a.2))
             })
             .unwrap_or((0, 15, 60));
-        RateLimitStatus { used, max, period_secs, blocked_secs }
+
+        // Warn when a long rolling window (>= 5m, e.g. 30m/3h) is >= 85% full so users know
+        // searching immediately after a short cooldown will re-trigger a 600s lockout.
+        let window_warning = self
+            .rules
+            .iter()
+            .filter(|r| r.period.as_secs() >= 300 && r.max >= 10)
+            .map(|r| (self.effective_used(r, now), r.max, r.period.as_secs()))
+            .filter(|&(u, m, _)| (u as f64) / (m.max(1) as f64) >= 0.85)
+            .max_by(|a, b| {
+                let ra = (a.0 as f64) / (a.1.max(1) as f64);
+                let rb = (b.0 as f64) / (b.1.max(1) as f64);
+                ra.partial_cmp(&rb).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|(u, m, p)| {
+                let mins = p / 60;
+                let span = if mins >= 60 && mins % 60 == 0 { format!("{}h", mins / 60) } else { format!("{mins}m") };
+                format!("{span} rolling window {u}/{m}")
+            });
+
+        RateLimitStatus {
+            used,
+            max,
+            period_secs,
+            blocked_secs,
+            bucket: bucket.into(),
+            source: if blocked_secs > 0 { self.block_source.clone() } else { String::new() },
+            window_warning,
+        }
     }
 }
 
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RateLimitStatus {
     pub used: usize,
     pub max: usize,
     pub period_secs: u64,
     pub blocked_secs: u64,
+    /// Which trade bucket is tightest or blocked: "search" or "fetch".
+    pub bucket: String,
+    /// Origin of an active lockout: "ggg", "cloudflare", "local", or "".
+    pub source: String,
+    /// Set when a long rolling window (>=5m) is >=85% full.
+    pub window_warning: Option<String>,
+}
+
+/// Picks whichever of Search or Fetch is blocked longer (or has higher utilization / long-window warning).
+fn pick_status(search: RateLimitStatus, fetch: RateLimitStatus) -> RateLimitStatus {
+    if search.blocked_secs != fetch.blocked_secs {
+        return if fetch.blocked_secs > search.blocked_secs { fetch } else { search };
+    }
+    let rs = (search.used as f64) / (search.max.max(1) as f64);
+    let rf = (fetch.used as f64) / (fetch.max.max(1) as f64);
+    if rf > rs + 1e-9 {
+        fetch
+    } else if rs > rf + 1e-9 {
+        search
+    } else if fetch.window_warning.is_some() && search.window_warning.is_none() {
+        fetch
+    } else {
+        search
+    }
 }
 
 #[tauri::command]
 pub fn trade_rate_limit() -> RateLimitStatus {
-    with_limiter(Kind::Search, |l| l.status(Instant::now()))
+    let now = Instant::now();
+    let mut limits = LIMITS.lock().unwrap_or_else(|e| e.into_inner());
+    let limits = limits.get_or_insert_with(default_limits);
+    pick_status(limits.search.status(now, "search"), limits.fetch.status(now, "fetch"))
 }
 
 struct Limits {
     search: Limiter,
     fetch: Limiter,
+}
+
+fn default_limits() -> Limits {
+    // Until the site tells its own: about what it allows today, on the safe side.
+    Limits {
+        search: Limiter::new(&[(5, 10), (15, 60), (30, 300)]),
+        fetch: Limiter::new(&[(12, 4), (16, 12)]),
+    }
 }
 
 /// The kinds of request, each with its own limits on the trade site.
@@ -177,15 +261,20 @@ enum Kind {
     Fetch,
 }
 
+impl Kind {
+    fn label(self) -> &'static str {
+        match self {
+            Kind::Search => "search",
+            Kind::Fetch => "fetch",
+        }
+    }
+}
+
 static LIMITS: Mutex<Option<Limits>> = Mutex::new(None);
 
 fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
     let mut limits = LIMITS.lock().unwrap_or_else(|e| e.into_inner());
-    // Until the site tells its own: about what it allows today, on the safe side.
-    let limits = limits.get_or_insert_with(|| Limits {
-        search: Limiter::new(&[(5, 10), (15, 60), (30, 300)]),
-        fetch: Limiter::new(&[(12, 4), (16, 12)]),
-    });
+    let limits = limits.get_or_insert_with(default_limits);
     f(match kind {
         Kind::Search => &mut limits.search,
         Kind::Fetch => &mut limits.fetch,
@@ -206,8 +295,11 @@ fn builder() -> reqwest::ClientBuilder {
         .timeout(Duration::from_secs(15))
 }
 
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+/// Reuses one persistent HTTP client (connection pooling + TLS/HTTP2 reuse) across trade calls.
 fn client() -> Result<reqwest::Client, String> {
-    builder().build().map_err(|e| e.to_string())
+    CLIENT.get_or_init(|| builder().build().map_err(|e| e.to_string())).clone()
 }
 
 /// Sends one request within the limits, or says how long to wait.
@@ -225,20 +317,45 @@ fn read(status: reqwest::StatusCode, body: &[u8]) -> Result<Value, String> {
     Ok(json)
 }
 
+fn header_summary(headers: &reqwest::header::HeaderMap) -> String {
+    let get = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("-");
+    format!(
+        "rules={} ip={} ip-state={} retry-after={}",
+        get("x-rate-limit-rules"),
+        get("x-rate-limit-ip"),
+        get("x-rate-limit-ip-state"),
+        get("retry-after"),
+    )
+}
+
 async fn ask(kind: Kind, request: reqwest::RequestBuilder) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
     if let Some(secs) = with_limiter(kind, |l| l.wait(Instant::now())) {
-        return Err(format!("wait:{secs}"));
+        let source = with_limiter(kind, |l| l.block_source.clone());
+        return Err(match source.as_str() {
+            "cloudflare" => format!("wait:cf:{secs}"),
+            "ggg" => format!("wait:ggg:{secs}"),
+            _ => format!("wait:{secs}"),
+        });
     }
     with_limiter(kind, |l| l.sent.push_back(Instant::now()));
     let response = request.send().await.map_err(|e| e.to_string())?;
     let now = Instant::now();
     let status = response.status();
     let is_429 = status.as_u16() == 429;
-    with_limiter(kind, |l| l.learn(response.headers(), now, is_429));
+    let has_ggg_rules = with_limiter(kind, |l| l.learn(response.headers(), now, is_429));
     if is_429 {
         let secs = response.headers().get("retry-after").and_then(|v| v.to_str().ok()?.parse().ok()).unwrap_or(60);
-        with_limiter(kind, |l| l.blocked_until = Some(now + Duration::from_secs(secs)));
-        return Err(format!("wait:{secs}"));
+        let source = if has_ggg_rules { "ggg" } else { "cloudflare" };
+        crate::debug::line(format!("[trade] {} 429 ({source}) {}", kind.label(), header_summary(response.headers())));
+        with_limiter(kind, |l| {
+            l.blocked_until = Some(now + Duration::from_secs(secs));
+            l.block_source = source.into();
+        });
+        return Err(if has_ggg_rules { format!("wait:ggg:{secs}") } else { format!("wait:cf:{secs}") });
+    }
+    let st = with_limiter(kind, |l| l.status(now, kind.label()));
+    if st.max > 0 && (st.used as f64) / (st.max as f64) >= 0.7 || st.window_warning.is_some() {
+        crate::debug::line(format!("[trade] {} limit {}", kind.label(), header_summary(response.headers())));
     }
     Ok((status, response.bytes().await.map_err(|e| e.to_string())?.to_vec()))
 }
@@ -299,10 +416,39 @@ mod tests {
         headers.insert("x-rate-limit-rules", "Ip".parse().unwrap());
         headers.insert("x-rate-limit-ip", "5:10:60,15:60:120".parse().unwrap());
         headers.insert("x-rate-limit-ip-state", "4:10:0,4:60:0".parse().unwrap());
-        limiter.learn(&headers, now, false);
+        assert!(limiter.learn(&headers, now, false));
         // Server says 4/5 used in 10s -> must pause briefly before hitting 5/5 + 60s penalty.
         assert!(limiter.wait(now + Duration::from_secs(1)).is_some());
-        assert_eq!(limiter.status(now + Duration::from_secs(1)).used, 4);
+        assert_eq!(limiter.status(now + Duration::from_secs(1), "search").used, 4);
+    }
+
+    #[test]
+    fn warns_on_long_rolling_window_and_detects_missing_ggg_headers() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(5, 10)]);
+        let empty = reqwest::header::HeaderMap::new();
+        assert!(!limiter.learn(&empty, now, true));
+
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert("x-rate-limit-rules", "Ip".parse().unwrap());
+        headers.insert("x-rate-limit-ip", "5:10:60,180:1800:600".parse().unwrap());
+        headers.insert("x-rate-limit-ip-state", "1:10:0,160:1800:0".parse().unwrap());
+        assert!(limiter.learn(&headers, now, false));
+        let st = limiter.status(now + Duration::from_secs(1), "search");
+        assert_eq!(st.window_warning.as_deref(), Some("30m rolling window 160/180"));
+    }
+
+    #[test]
+    fn pick_status_surfaces_fetch_when_blocked_or_tighter() {
+        let search = RateLimitStatus { used: 2, max: 15, period_secs: 60, blocked_secs: 0, bucket: "search".into(), source: String::new(), window_warning: None };
+        let fetch_tight = RateLimitStatus { used: 10, max: 12, period_secs: 4, blocked_secs: 0, bucket: "fetch".into(), source: String::new(), window_warning: None };
+        assert_eq!(pick_status(search.clone(), fetch_tight).bucket, "fetch");
+
+        let fetch_blocked = RateLimitStatus { used: 12, max: 12, period_secs: 4, blocked_secs: 600, bucket: "fetch".into(), source: "ggg".into(), window_warning: None };
+        let chosen = pick_status(search, fetch_blocked);
+        assert_eq!(chosen.bucket, "fetch");
+        assert_eq!(chosen.blocked_secs, 600);
+        assert_eq!(chosen.source, "ggg");
     }
 
     /// Read from a local server standing for the site: nothing is sent to pathofexile.com.

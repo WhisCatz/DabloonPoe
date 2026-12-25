@@ -174,4 +174,34 @@ describe("economy snapshot refresh", () => {
     expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
   });
 
+  it("parses poe.ninja unique item overviews (uncorrupted, corrupted, variants, URL)", async () => {
+    const { prices, readUniqueOverviews, uniqueQuote, uniqueNinjaUrl } = await import("./prices");
+    const uniques = readUniqueOverviews([
+      {
+        page: "unique-accessories",
+        lines: [
+          { name: "Headhunter", primaryValue: 45, listingCount: 120, detailsId: "headhunter-heavy-belt", sparkLine: { totalChange: 12, data: [0, 5, 12] } },
+          { name: "Headhunter", primaryValue: 38, listingCount: 40, corrupted: true, detailsId: "headhunter-heavy-belt-corrupted" },
+          { name: "Grand Spectrum", primaryValue: 2.5, listingCount: 80, variant: "Ruby", detailsId: "grand-spectrum-ruby" },
+          { name: "Grand Spectrum", primaryValue: 6.0, listingCount: 30, variant: "Emerald", detailsId: "grand-spectrum-emerald" },
+        ],
+      },
+    ]);
+    expect(uniques["Headhunter"]).toMatchObject({
+      value: 45,
+      listings: 120,
+      corruptedValue: 38,
+      corruptedListings: 40,
+      page: "unique-accessories/headhunter-heavy-belt",
+      trend: { change: 12, days: [0, 5, 12] },
+    });
+    expect(uniques["Headhunter"]?.hasVariants).toBeUndefined();
+    expect(uniques["Grand Spectrum"]).toMatchObject({ value: 2.5, listings: 80, hasVariants: true });
+
+    prices.snapshot = { ...old("New"), leagueUrl: "new", uniques };
+    expect(uniqueQuote("Headhunter", "New")?.value).toBe(45);
+    expect(uniqueQuote("Headhunter", "Other")).toBeUndefined();
+    expect(uniqueNinjaUrl("Headhunter")).toBe("https://poe.ninja/poe2/economy/new/unique-accessories/headhunter-heavy-belt");
+  });
+
 });

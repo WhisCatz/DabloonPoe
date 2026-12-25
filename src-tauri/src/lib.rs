@@ -306,6 +306,7 @@ pub fn run() {
             trade::trade_rate_limit,
             prices::price_leagues,
             prices::price_overview,
+            prices::price_unique_overview,
             tray::open_options,
             tray::open_help,
             tray::back_to_overlay,

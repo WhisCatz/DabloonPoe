@@ -23,6 +23,13 @@ export const PRICE_UNITS: { id: PriceUnit; name: string; short: string }[] = [
 
 /** Overviews read: every category of poe.ninja's PoE2 economy (must match prices.rs). */
 const CATEGORIES = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"];
+/** Unique item categories on poe.ninja's PoE2 stash item endpoint (must match prices.rs). */
+export const UNIQUE_CATEGORIES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"] as const;
+const UNIQUE_CATEGORY_PAGES: Record<string, string> = {
+  UniqueWeapons: "unique-weapons", UniqueArmours: "unique-armours", UniqueAccessories: "unique-accessories",
+  UniqueFlasks: "unique-flasks", UniqueCharms: "unique-charms", UniqueJewels: "unique-jewels",
+  UniqueSanctumRelics: "unique-relics", UniqueTablets: "unique-tablets",
+};
 /** Each category's part of poe.ninja's page addresses (Forgemarks: not known, no page). */
 const CATEGORY_PAGES: Record<string, string> = {
   Currency: "currency", Fragments: "fragments", Abyss: "abyssal-bones", UncutGems: "uncut-gems",
@@ -50,6 +57,34 @@ interface Overview {
     sparkline?: { totalChange?: number; data?: (number | null)[] };
   }[];
 }
+interface UniqueOverviewLine {
+  name?: string;
+  detailsId?: string;
+  variant?: string;
+  corrupted?: boolean;
+  primaryValue?: number;
+  listingCount?: number;
+  sparkLine?: { totalChange?: number; data?: (number | null)[] };
+  sparkline?: { totalChange?: number; data?: (number | null)[] };
+}
+interface UniqueOverview {
+  lines?: UniqueOverviewLine[];
+}
+export interface UniqueQuote {
+  /** Estimated value in the league's primary currency (uncorrupted preferred). */
+  value: number;
+  /** Number of listings backing the poe.ninja estimate. */
+  listings?: number;
+  /** 7-day price trend. */
+  trend?: Trend;
+  /** Item's page on poe.ninja after the league ("unique-armours/headhunter-..."). */
+  page?: string;
+  /** True when poe.ninja tracks multiple variants/rolls for this unique. */
+  hasVariants?: boolean;
+  /** Separate estimate for corrupted listings when tracked by poe.ninja. */
+  corruptedValue?: number;
+  corruptedListings?: number;
+}
 interface Snapshot {
   league: string;
   fetchedAt: number;
@@ -69,6 +104,10 @@ interface Snapshot {
   leagueUrl?: string;
   /** By name: the item's page on poe.ninja, after the league ("currency/divine-orb"). */
   pages?: Record<string, string>;
+  /** Unique item estimates by English unique name (from poe.ninja stash item overviews). */
+  uniques?: Record<string, UniqueQuote>;
+  /** Timestamp when unique item overviews were last fetched. */
+  uniquesFetchedAt?: number;
 }
 
 export interface Trend {
@@ -225,6 +264,9 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
       if (!force && complete && fresh) {
         prices.failed = [];
         prices.error = "";
+        if (!s.uniquesFetchedAt || Date.now() - s.uniquesFetchedAt >= MAX_AGE) {
+          void refreshUniquePrices(league, mine);
+        }
         return;
       }
       const retry = loadRetry(league);
@@ -264,17 +306,23 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
       const mixed = merged && !!s.primary && !!got.primary && s.primary !== got.primary;
       const missing = merged ? CATEGORIES.filter((c) => s.missing!.includes(c) && (failures.includes(c) || !wanted.includes(c))) : [...failures];
       const keep = mixed || (failures.length > 0 && ((!!s && !partial) || !Object.keys(got.values).length));
-      if (!keep)
+      if (!keep) {
+        const preservedUniques = s && s.league === league && s.uniques ? { uniques: s.uniques, uniquesFetchedAt: s.uniquesFetchedAt } : {};
         prices.snapshot = {
           league, leagueUrl,
           fetchedAt: merged ? s.fetchedAt : now,
           ...(merged
             ? { values: { ...s.values, ...got.values }, units: { ...s.units, ...got.units }, trends: { ...s.trends, ...got.trends }, pages: { ...s.pages, ...got.pages }, primary: got.primary ?? s.primary }
             : got),
+          ...preservedUniques,
           categories: CATEGORIES.length - missing.length,
           ...(missing.length ? { missing } : {}),
         };
-      if (!keep) localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
+        if (force || !prices.snapshot.uniquesFetchedAt || now - prices.snapshot.uniquesFetchedAt >= MAX_AGE) {
+          await refreshUniquePrices(league, mine);
+        }
+      }
       prices.failed = failures;
       prices.error = failures.length ? `Incomplete prices for ${league}: ${failures.join(", ")}` : "";
       if (failures.length || mixed) {
@@ -303,6 +351,109 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
     }
   })();
   return loading;
+}
+
+/** Parses poe.ninja PoE2 unique item overviews into a name -> UniqueQuote map (prefers uncorrupted). */
+export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string })[]): Record<string, UniqueQuote> {
+  const uncorrupted = new Map<string, { value: number; listings: number; trend?: Trend; page?: string; count: number }>();
+  const corrupted = new Map<string, { value: number; listings: number; trend?: Trend; page?: string }>();
+  for (const o of overviews) {
+    for (const line of o.lines ?? []) {
+      const name = line.name?.trim();
+      const value = line.primaryValue;
+      if (!name || typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+      const listings = typeof line.listingCount === "number" && Number.isFinite(line.listingCount) ? line.listingCount : 0;
+      const rawSpark = line.sparkLine ?? line.sparkline;
+      const trend: Trend | undefined = rawSpark
+        ? { change: rawSpark.totalChange ?? 0, days: rawSpark.data ?? [] }
+        : undefined;
+      const page = o.page && line.detailsId ? `${o.page}/${line.detailsId}` : undefined;
+      if (line.corrupted) {
+        const cur = corrupted.get(name);
+        if (!cur || listings > cur.listings || (listings === cur.listings && value < cur.value)) {
+          corrupted.set(name, { value, listings, trend, page });
+        }
+      } else {
+        const cur = uncorrupted.get(name);
+        if (!cur) {
+          uncorrupted.set(name, { value, listings, trend, page, count: 1 });
+        } else {
+          const better = listings > cur.listings || (listings === cur.listings && value < cur.value);
+          uncorrupted.set(name, {
+            value: better ? value : cur.value,
+            listings: better ? listings : cur.listings,
+            trend: better ? trend : cur.trend,
+            page: better ? (page ?? cur.page) : (cur.page ?? page),
+            count: cur.count + 1,
+          });
+        }
+      }
+    }
+  }
+  const out: Record<string, UniqueQuote> = {};
+  const allNames = new Set([...uncorrupted.keys(), ...corrupted.keys()]);
+  for (const name of allNames) {
+    const clean = uncorrupted.get(name);
+    const corr = corrupted.get(name);
+    if (clean) {
+      out[name] = {
+        value: clean.value,
+        ...(clean.listings > 0 ? { listings: clean.listings } : {}),
+        ...(clean.trend ? { trend: clean.trend } : {}),
+        ...(clean.page ? { page: clean.page } : {}),
+        ...(clean.count > 1 ? { hasVariants: true } : {}),
+        ...(corr ? { corruptedValue: corr.value, ...(corr.listings > 0 ? { corruptedListings: corr.listings } : {}) } : {}),
+      };
+    } else if (corr) {
+      out[name] = {
+        value: corr.value,
+        ...(corr.listings > 0 ? { listings: corr.listings } : {}),
+        ...(corr.trend ? { trend: corr.trend } : {}),
+        ...(corr.page ? { page: corr.page } : {}),
+        corruptedValue: corr.value,
+        ...(corr.listings > 0 ? { corruptedListings: corr.listings } : {}),
+      };
+    }
+  }
+  return out;
+}
+
+/** Best-effort background fetch of poe.ninja unique item overviews; never breaks currency prices. */
+async function refreshUniquePrices(league: string, mine: number): Promise<void> {
+  const answers = await Promise.all(
+    UNIQUE_CATEGORIES.map((category) =>
+      invoke<UniqueOverview | undefined>("price_unique_overview", { league, category }).then(
+        (o) => (o && Array.isArray(o.lines) ? [{ ...o, page: UNIQUE_CATEGORY_PAGES[category] }] : []),
+        (e) => {
+          debugLog(`prices: unique ${category} of ${league} failed: ${e}`);
+          return [];
+        },
+      ),
+    ),
+  );
+  if (mine !== generation) return;
+  const uniques = readUniqueOverviews(answers.flat());
+  const count = Object.keys(uniques).length;
+  if (!count || !prices.snapshot || prices.snapshot.league !== league) return;
+  prices.snapshot = { ...prices.snapshot, uniques, uniquesFetchedAt: Date.now() };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
+  debugLog(`prices: ${count} unique item estimates of ${league} fetched`);
+}
+
+/** Cached poe.ninja estimate for a unique item name (undefined if not tracked or league mismatch). */
+export function uniqueQuote(name: string | undefined, league?: string): UniqueQuote | undefined {
+  if (!name) return undefined;
+  const s = prices.snapshot;
+  if (!s?.uniques || (league && s.league !== league)) return undefined;
+  return s.uniques[name];
+}
+
+/** The unique item's page on poe.ninja, in the prices' league (undefined: no known page). */
+export function uniqueNinjaUrl(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const s = prices.snapshot;
+  const page = s?.uniques?.[name]?.page;
+  return s?.leagueUrl && page ? `https://poe.ninja/poe2/economy/${s.leagueUrl}/${page}` : undefined;
 }
 
 /** The item's page on poe.ninja, in the prices' league (undefined: no known page). */

@@ -1,22 +1,35 @@
 //! Prices from poe.ninja's public PoE2 API (economy overviews). Fetched here and not in the
 //! webview, which poe.ninja doesn't allow (no CORS). Read-only, a few requests an hour at most.
 
+use std::sync::OnceLock;
+
 use serde_json::Value;
 use tauri_plugin_http::reqwest;
 
 const API: &str = "https://poe.ninja/poe2/api";
-/// Overviews the app reads: every category of poe.ninja's PoE2 economy (currency, fragments,
+/// Exchange overviews: every stackable category of poe.ninja's PoE2 economy (currency, fragments,
 /// abyssal bones, uncut and lineage gems, essences, soul cores, idols, runes, omens, expedition,
 /// liquid emotions, catalysts, verisium, forgemarks).
 const CATEGORIES: [&str; 15] = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"];
+/// Stash item overviews: unique equipment/jewel/relic/tablet categories on poe.ninja's PoE2 economy.
+const UNIQUE_CATEGORIES: [&str; 8] = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"];
+
+static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+
+fn client() -> Result<reqwest::Client, String> {
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .user_agent(concat!("DabloonPoe/", env!("CARGO_PKG_VERSION"), " (contact: https://github.com/WhisCatz/DabloonPoe)"))
+                .timeout(std::time::Duration::from_secs(15))
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .clone()
+}
 
 async fn get(url: reqwest::Url) -> Result<Value, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(concat!("DabloonPoe/", env!("CARGO_PKG_VERSION"), " (github.com/WhisCatz/DabloonPoe)"))
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let response = client()?.get(url).send().await.map_err(|e| e.to_string())?;
     if !response.status().is_success() {
         return Err(format!("poe.ninja answered {}", response.status()));
     }
@@ -32,7 +45,7 @@ pub async fn price_leagues() -> Result<Value, String> {
     Ok(state.get("economyLeagues").cloned().unwrap_or(Value::Array(Vec::new())))
 }
 
-/// One price overview of a league: items, their value in the primary currency, and its rates.
+/// One exchange price overview of a league: items, their value in the primary currency, and its rates.
 #[tauri::command]
 pub async fn price_overview(league: String, category: String) -> Result<Value, String> {
     if !CATEGORIES.contains(&category.as_str()) {
@@ -40,6 +53,20 @@ pub async fn price_overview(league: String, category: String) -> Result<Value, S
     }
     let url = reqwest::Url::parse_with_params(
         &format!("{API}/economy/exchange/current/overview"),
+        &[("league", league.as_str()), ("type", category.as_str())],
+    )
+    .map_err(|e| e.to_string())?;
+    get(url).await
+}
+
+/// One unique item overview of a league from poe.ninja's PoE2 stash item endpoint.
+#[tauri::command]
+pub async fn price_unique_overview(league: String, category: String) -> Result<Value, String> {
+    if !UNIQUE_CATEGORIES.contains(&category.as_str()) {
+        return Err(format!("unknown unique price category {category}"));
+    }
+    let url = reqwest::Url::parse_with_params(
+        &format!("{API}/economy/stash/current/item/overview"),
         &[("league", league.as_str()), ("type", category.as_str())],
     )
     .map_err(|e| e.to_string())?;

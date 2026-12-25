@@ -312,5 +312,65 @@ export function createSearchCache<T>(ttlMs = 90_000, maxEntries = 40) {
   };
 }
 
-/** Shared 90-second cache across overlay opens/closes so repeat checks cost 0 API calls. */
-export const tradeSearchCache = createSearchCache<unknown>(90_000, 40);
+/** Shared 5-minute cache across overlay opens/closes so repeat checks cost 0 API calls. */
+export const tradeSearchCache = createSearchCache<unknown>(300_000, 80);
+
+export interface UniqueNinjaEstimate {
+  /** Formatted estimate with currency name, e.g. "2.4 Divine" or "15 Exalted". */
+  value: string;
+  amount: string;
+  currency: string;
+  conversions: BallparkConversion[];
+  listings?: number;
+  trendChange?: number;
+  hasVariants?: boolean;
+  usedCorrupted?: boolean;
+}
+
+/** Formats a cached poe.ninja UniqueQuote into the same currency-name + conversion format as Estimated Value. */
+export function formatUniqueNinjaEstimate(
+  quote: { value: number; listings?: number; trend?: { change: number }; hasVariants?: boolean; corruptedValue?: number; corruptedListings?: number } | undefined,
+  snapshot: RateSnapshot | null | undefined,
+  corrupted = false,
+): UniqueNinjaEstimate | null {
+  if (!quote || !snapshot) return null;
+  const useCorr = corrupted && typeof quote.corruptedValue === "number" && Number.isFinite(quote.corruptedValue) && quote.corruptedValue > 0;
+  const primaryVal = useCorr ? quote.corruptedValue! : quote.value;
+  if (!Number.isFinite(primaryVal) || primaryVal <= 0) return null;
+
+  const divRate = rateOf("divine", snapshot);
+  const exRate = rateOf("exalted", snapshot);
+  const chaosRate = rateOf("chaos", snapshot);
+
+  let currency = "divine";
+  let rawAmount = primaryVal;
+  if (divRate && primaryVal / divRate >= 1) {
+    currency = "divine";
+    rawAmount = primaryVal / divRate;
+  } else if (exRate && primaryVal / exRate >= 1) {
+    currency = "exalted";
+    rawAmount = primaryVal / exRate;
+  } else if (chaosRate && primaryVal / chaosRate >= 1) {
+    currency = "chaos";
+    rawAmount = primaryVal / chaosRate;
+  } else if (exRate) {
+    currency = "exalted";
+    rawAmount = primaryVal / exRate;
+  } else if (divRate) {
+    currency = "divine";
+    rawAmount = primaryVal / divRate;
+  }
+
+  const amount = fmtPrice(rawAmount);
+  const listings = useCorr ? quote.corruptedListings : quote.listings;
+  return {
+    value: `${amount} ${currencyName(currency)}`,
+    amount,
+    currency,
+    conversions: convertPrice(rawAmount, currency, snapshot),
+    ...(listings && listings > 0 ? { listings } : {}),
+    ...(quote.trend && Number.isFinite(quote.trend.change) ? { trendChange: Math.round(quote.trend.change) } : {}),
+    ...(quote.hasVariants ? { hasVariants: true } : {}),
+    ...(useCorr ? { usedCorrupted: true } : {}),
+  };
+}
