@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
+import { ruleKey } from "./item-rules";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
 import { inTooltip, readBase, wellNotes } from "./screen-base";
-import { readTiers, screenItem } from "./screen-families";
+import { readTiers, screenItem, tierColumnX, tierRankFor } from "./screen-families";
 import type { ScreenLine } from "./screen-read";
+import { ruleFromRank } from "./stat-ranking";
 
 const data = modData as unknown as ModData;
 /** A line centred on `cx`, as in a tooltip or the Well's list. */
@@ -122,5 +124,44 @@ describe("screenItem", () => {
   it("keeps the item checked before an omen", () => {
     const omen = parseItem(["Item Class: Omen", "Rarity: Currency", "Omen of Light", "--------", "Stack Size: 1/10"].join("\n"))!;
     expect(screenItem(omen, checkedBoots, data)).toBe(checkedBoots);
+  });
+});
+
+describe("Well of Souls stale-base guard, alignment, and stat ranks", () => {
+  it("rejects a stale last-checked helmet when most Well of Souls lines are weapon mods", () => {
+    const hood = rare("Helmets", "Trapper Hood");
+    const swordWell = [
+      at("ADDS 34 TO 60 COLD DAMAGE", 960, 620),
+      at("+90 TO ACCURACY RATING", 960, 740),
+      at("CHANNELLING SKILLS DEAL 90% INCREASED DAMAGE", 960, 860),
+    ];
+    const { target, matches } = readTiers(hood, swordWell, data);
+    expect(target.from).toBe("unknown");
+    expect(matches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("aligns Well of Souls tier badges to a single far-right column beyond the widest line", () => {
+    const lines = [
+      at("ADDS 34 TO 60 COLD DAMAGE", 960, 620, 24),
+      at("+90 TO ACCURACY RATING", 960, 740, 24),
+      at("CHANNELLING SKILLS DEAL 90% INCREASED DAMAGE", 960, 860, 24),
+    ];
+    const x = tierColumnX(lines);
+    for (const l of lines) expect(x).toBeGreaterThanOrEqual(l.x + l.width);
+  });
+
+  it("resolves S+, S, A, B native stat ranks and omits C/unranked", () => {
+    const { target, matches } = readTiers(checkedBoots, [at("35% INCREASED MOVEMENT SPEED", 646, 1003), at("+153 TO EVASION RATING", 646, 1165)], data);
+    const msKey = ruleKey((matches[0].family.allTiers[0] ?? matches[0].family.tiers[0]).text);
+    const evKey = ruleKey((matches[1].family.allTiers[0] ?? matches[1].family.tiers[0]).text);
+    const rules = {
+      mode: "global" as const,
+      rules: [
+        { type: msKey, itemClass: "", ...ruleFromRank("S+") },
+        { type: evKey, itemClass: "", ...ruleFromRank("C") },
+      ],
+    };
+    expect(tierRankFor(matches[0], target, rules, data)).toBe("S+");
+    expect(tierRankFor(matches[1], target, rules, data)).toBeUndefined();
   });
 });

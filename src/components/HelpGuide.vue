@@ -22,12 +22,12 @@ const features = computed<Feature[]>(() => {
   const s = props.settings;
   const keys = s?.shortcuts;
   const list: (Feature | false)[] = [
-    { icon: "palette", name: "Theme", noKey: true, text: "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Window. The theme is saved for all windows; the colours you chose are preserved." },
+    { icon: "palette", name: "Theme", noKey: true, text: "Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → Appearance. The theme is saved for all windows." },
     {
       icon: "search",
       name: "Mod check",
       key: keys?.modCheck,
-      text: "Hover an item in game and press it: its modifiers' tiers, weapon DPS, gear comparison, and your tier rules in colour.",
+      text: "Hover an item in game and press it: its modifiers' tiers, weapon DPS, gear comparison, and your stat rankings in colour.",
     },
     {
       icon: "coins",
@@ -51,7 +51,7 @@ const features = computed<Feature[]>(() => {
       icon: "eye",
       name: "Screen read",
       key: keys?.screenRead,
-      text: "On the Runeshape tome, each rune's price. In your Currency tab, what each stack is worth. At the Well of Souls, the tier of each option. Experimental: it reads the screen (Windows OCR) and may miss or misread a line.",
+      text: "On the Runeshape tome and reward lists, each reward's price. At the Well of Souls, the tier and stat rank of each option.",
     },
   ];
   return list.filter((f): f is Feature => !!f);

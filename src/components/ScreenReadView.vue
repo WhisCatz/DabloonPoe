@@ -31,7 +31,6 @@ onMounted(() => nextTick(() => emit("layout")));
   <section class="screen-read">
     <header class="item-head">
       <h2>{{ t("Read on screen") }}</h2>
-      <p class="experimental">{{ t("Experimental OCR: a line may be missed or misread") }}</p>
     </header>
     <p v-if="message" :class="message.kind === 'unknown' ? 'note-warn' : 'pane'">
       <strong>{{ message.text }}</strong

@@ -16,9 +16,9 @@ import type { ItemStart } from "../item/advanced-trade";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import { profileRules, saveProfileRules } from "../profiles";
-import { inList, matchNames, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
+import { inList, matchNames, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
-import { hasModPool, readTiers, screenItem } from "../item/screen-families";
+import { hasModPool, readTiers, screenItem, tierColumnX, tierRankFor } from "../item/screen-families";
 import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
 import { marketName } from "../item/market";
@@ -551,21 +551,9 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
   // The most expensive line stands out (Options → Experimental), when there are several.
   const priced = tags.filter((tag) => tag.value !== undefined);
   const highest = settings.value?.screenReadBest && priced.length > 1 ? Math.max(...priced.map((tag) => tag.value!)) : undefined;
-  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = tags.map(({ x, y, height, text, muted, value }) => ({
+  const labels: { x: number; y: number; height: number; text: string; muted: boolean; best?: boolean }[] = tags.map(({ x, y, height, text, muted, value }) => ({
     x, y, height, text, muted, best: highest !== undefined && value === highest,
   }));
-  // Above the first line: the prices come from an experimental screen read.
-  // Of all the labels, kept ones included.
-  const first = noteAnchor(tags.map((tag) => ({ ...tag, width: 0 })))!;
-  labels.push({
-    x: first.x,
-    y: Math.round(first.y - first.height * 1.4),
-    height: first.height,
-    text: t("Experimental OCR: a line may be missed or misread"),
-    muted: true,
-    // Read again by itself (Options → Experimental): "OCR ON" with a green dot while it runs.
-    live: !!settings.value?.screenReadFollow,
-  });
   try {
     await invoke("show_labels", { session, labels, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
     return true;
@@ -576,9 +564,9 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
 }
 
 /**
- * Modifiers read on screen (the Well of Souls' options): "T2/5" beside each, over the game, for
- * the item on screen, named above them. "T?" and what to do when the item isn't known and the
- * tier depends on it. False when no modifier was recognised.
+ * Modifiers read on screen (the Well of Souls' options): clean tier ("T2") + optional native
+ * stat rank ("S+", "S", "A", "B") aligned on the far-right of each option. False when no
+ * modifier was recognised.
  */
 async function showTierLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
   // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
@@ -588,24 +576,31 @@ async function showTierLabels(lines: ScreenLine[], session?: number): Promise<bo
   const found = matches.filter((m) => (m.rank || m.unsure) && (!notes.length || (m.y > top && !notes.some((n) => inTooltip(m, n)))));
   if (!found.length) return false;
   const ranks = found.flatMap((m) => m.rank ?? []);
-  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({
-    x: m.x + m.width,
-    y: m.y,
-    height: m.height,
-    text: m.rank ? `T${m.rank}${m.of ? `/${m.of}` : ""}${m.roll !== undefined ? ` · ${Math.round(m.roll * 100)}%` : ""}${m.family.abyssal ? " ◆" : ""}` : "T?",
-    muted: !m.rank,
-    best: ranks.length > 1 && m.rank === Math.min(...ranks),
-  }));
-  const first = noteAnchor(found)!;
-  const above = (text: string, y: number, muted: boolean) => labels.push({ x: first.x, y: Math.round(y), height: first.height, text, muted });
+  const rightX = tierColumnX(found);
+  const activeRules = settings.value?.itemCheck?.enabled !== false ? profileRules(settings.value) : undefined;
+  const labels: { x: number; y: number; height: number; text: string; muted: boolean; best?: boolean; rank?: string }[] = found.map((m) => {
+    const statRank = tierRankFor(m, target, activeRules, modData);
+    return {
+      x: rightX,
+      y: m.y,
+      height: m.height,
+      text: m.rank ? `T${m.rank}` : "T?",
+      muted: !m.rank,
+      best: ranks.length > 1 && m.rank === Math.min(...ranks),
+      ...(statRank ? { rank: statRank } : {}),
+    };
+  });
+  const topLine = [...found].sort((a, b) => a.y - b.y)[0];
   const message = screenMessage(target, found, settings.value);
-  let y = first.y - first.height * 1.4;
-  // What to do comes alone: nothing else to read above the options.
-  if (message?.kind !== "unknown") {
-    above(t("Experimental OCR: a line may be missed or misread"), y, true);
-    y -= Math.max(first.height * 1.2, 26 * (window.devicePixelRatio || 1));
+  if (message) {
+    labels.push({
+      x: message.kind === "unknown" ? topLine.x : rightX,
+      y: Math.round(topLine.y - topLine.height * 1.4),
+      height: topLine.height,
+      text: message.text,
+      muted: message.kind !== "unknown",
+    });
   }
-  if (message) above(message.text, y, false);
   try {
     await invoke("show_labels", { session, labels, names: found.map((m) => m.text) });
     return true;

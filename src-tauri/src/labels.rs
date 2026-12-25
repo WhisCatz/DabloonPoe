@@ -104,6 +104,9 @@ pub struct Label {
     /// The width of the stash cell this price is written in, at its bottom; 0: beside a line.
     #[serde(default)]
     pub cell: i32,
+    /// Optional stat rank badge (S+, S, A, B) shown alongside a modifier tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<String>,
 }
 
 /// The screen area to read again, in screen pixels.

@@ -3,10 +3,12 @@
  * Well of Souls shows its tooltip); the last item checked only stands in when no base could be
  * read. With neither, a tier shows only when it is the same on every kind of item.
  */
+import { ruleFor, ruleKey, type ItemRules } from "./item-rules";
 import { parseItem, type ParsedItem } from "./parser";
 import { desecratedMods, findBaseName, possibleMods, type ModData, type ModFamily } from "./possible-mods";
 import { poolKey, readBase } from "./screen-base";
 import { matchScreen, skeleton, tierOf, values, type ScreenLine, type ScreenMatch } from "./screen-read";
+import { rankOfRule } from "./stat-ranking";
 
 /** The item the tiers are for. */
 export interface ScreenTarget {
@@ -126,8 +128,37 @@ function commonTier(match: ScreenMatch, data: ModData): TierMatch {
 
 /** The modifiers read on screen with their tiers, and the item these are for. */
 export function readTiers(checked: ParsedItem | null, lines: ScreenLine[], data: ModData): { target: ScreenTarget; matches: TierMatch[] } {
-  const target = screenTarget(checked, lines, data);
-  const found = matchScreen(lines, targetFamilies(target, data));
+  let target = screenTarget(checked, lines, data);
+  let found = matchScreen(lines, targetFamilies(target, data));
+  // If we fell back to the last checked item (no tooltip on screen) and fewer than half of the
+  // modifier lines on screen can even roll on it, that fallback is stale (e.g. helmet checked
+  // before revealing a sword). Fall back to cross-item matching so options aren't silently dropped.
+  if (target.from === "last") {
+    const allFound = matchScreen(lines, targetFamilies({ from: "unknown" }, data));
+    if (allFound.length >= 2 && found.length * 2 < allFound.length) {
+      target = { from: "unknown" };
+      found = allFound;
+    }
+  }
   const matches = found.map((m): TierMatch => (target.base ? { ...m, of: m.family.allTiers.length || m.family.tiers.length } : commonTier(m, data)));
   return { target, matches };
+}
+
+/** Shared far-right x coordinate (in screen pixels) so Well of Souls option badges align vertically. */
+export function tierColumnX<T extends { x: number; width: number; height: number }>(matches: T[]): number {
+  if (!matches.length) return 0;
+  const maxRight = Math.max(...matches.map((m) => m.x + m.width));
+  const centerX = matches.reduce((sum, m) => sum + m.x + m.width / 2, 0) / matches.length;
+  const avgH = matches.reduce((sum, m) => sum + m.height, 0) / matches.length;
+  return Math.round(Math.max(maxRight, centerX + avgH * 13));
+}
+
+/** Native stat rank badge (S+, S, A, B) for a screen-read modifier, or undefined for C/unranked. */
+export function tierRankFor(match: TierMatch, target: ScreenTarget, rules: ItemRules | undefined, data: ModData): "S+" | "S" | "A" | "B" | undefined {
+  if (!rules) return undefined;
+  const sample = match.family.allTiers[0] ?? match.family.tiers[0];
+  if (!sample) return undefined;
+  const itemClass = target.item?.itemClass ?? (target.base ? data.bases[target.base]?.itemClass : undefined) ?? "";
+  const rk = rankOfRule(ruleFor(rules, ruleKey(sample.text), itemClass));
+  return rk === "S+" || rk === "S" || rk === "A" || rk === "B" ? rk : undefined;
 }

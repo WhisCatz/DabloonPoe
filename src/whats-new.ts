@@ -23,6 +23,36 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.3.53",
+  "kind": "features",
+  "title": {
+    "en": "Well of Souls Far-Right Tiers & Ranks, Synergy Gear Score & Settings Cleanup",
+    "fr": "Well of Souls Far-Right Tiers & Ranks, Synergy Gear Score & Settings Cleanup"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Well of Souls Screen Read now aligns clean single tiers (T1, T2…) with native build-profile stat rank badges (S+, S, A, B) on the far-right of each option, removes the floating 'Experimental OCR' disclaimer bloat, and detects stale last-checked item mismatches.",
+          "fr": "Well of Souls Screen Read now aligns clean single tiers (T1, T2…) with native build-profile stat rank badges (S+, S, A, B) on the far-right of each option, removes the floating 'Experimental OCR' disclaimer bloat, and detects stale last-checked item mismatches."
+        },
+        {
+          "en": "Synergy-aware 4-tier Gear Score (Brick / Good / Great / Legendary), live Market preset, expanded slot coverage, hybrid row polish, and unticked row tooltips.",
+          "fr": "Synergy-aware 4-tier Gear Score (Brick / Good / Great / Legendary), live Market preset, expanded slot coverage, hybrid row polish, and unticked row tooltips."
+        },
+        {
+          "en": "Rate-limit and reliability improvements: poe.ninja unique pricing, manual search default, pooled HTTP client, Fetch/Cloudflare visibility, and PoE2 focus gating for Shift+Space.",
+          "fr": "Rate-limit and reliability improvements: poe.ninja unique pricing, manual search default, pooled HTTP client, Fetch/Cloudflare visibility, and PoE2 focus gating for Shift+Space."
+        },
+        {
+          "en": "Removed dead crafting-overlay settings (unused text colours and overlay checkboxes), refreshed Item check and Compare with my gear descriptions, and added a first-run PoE account prompt.",
+          "fr": "Removed dead crafting-overlay settings (unused text colours and overlay checkboxes), refreshed Item check and Compare with my gear descriptions, and added a first-run PoE account prompt."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.52",
   "kind": "features",
   "title": {
