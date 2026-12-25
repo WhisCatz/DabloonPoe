@@ -70,6 +70,13 @@ const ROWS: ShortcutRow[] = [
     hold: false,
     optional: true,
   },
+  {
+    id: "expeditionCheatsheet",
+    name: "Expedition cheatsheet",
+    help: "Toggles the Expedition cheatsheet (Rumors, Unique Maps, Bosses, Sagas, and quick notes) in the overlay. Not set by default.",
+    hold: false,
+    optional: true,
+  },
   { id: "keepOpen", name: "Keep overlay open (hold)", help: "Hold it, or the mod check key, while moving the mouse away.", hold: true },
   { id: "closeOverlay", name: "Close overlay", help: "Only active while the overlay is shown.", hold: false },
   {

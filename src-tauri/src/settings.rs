@@ -81,6 +81,9 @@ pub struct Shortcuts {
     pub compare: Binding,
     /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
     pub advanced_trading: Binding,
+    /// Toggles the Expedition cheatsheet overlay. Not set by default.
+    #[serde(default)]
+    pub expedition_cheatsheet: Binding,
 }
 
 impl Default for Shortcuts {
@@ -96,18 +99,20 @@ impl Default for Shortcuts {
             screen_read: default_screen_read(),
             compare: Binding::none(),
             advanced_trading: Binding::none(),
+            expedition_cheatsheet: Binding::none(),
         }
     }
 }
 
 impl Shortcuts {
     /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
-    fn pressed(&mut self) -> [(&'static str, &mut Binding); 9] {
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 10] {
         // Every field named: a new shortcut doesn't compile until it is listed here.
-        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, advanced_trading } = self;
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, advanced_trading, expedition_cheatsheet } = self;
         [
             ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
             ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare), ("advanced trading", advanced_trading),
+            ("expedition cheatsheet", expedition_cheatsheet),
         ]
     }
 
@@ -124,6 +129,7 @@ impl Shortcuts {
             screen_read: Binding::none(),
             compare: Binding::none(),
             advanced_trading: Binding::none(),
+            expedition_cheatsheet: Binding::none(),
         }
     }
 }

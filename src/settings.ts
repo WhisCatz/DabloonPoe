@@ -112,6 +112,8 @@ export interface Settings {
     compare: Binding;
     /** Copies the hovered item, if any, and opens Advanced Trading; code "" = not set. */
     advancedTrading: Binding;
+    /** Toggles the Expedition cheatsheet overlay; code "" = not set. */
+    expeditionCheatsheet: Binding;
     keepOpen: Binding;
     closeOverlay: Binding;
     /** Opens the DabloonPoe window from anywhere; code "" = not set. */
@@ -216,6 +218,7 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
   advancedTrading: NO_BINDING,
+  expeditionCheatsheet: NO_BINDING,
   keepOpen: { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" },
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
   showWindow: { code: "Space", vk: 0x20, modifiers: ["Shift"], label: "Shift + Space" },

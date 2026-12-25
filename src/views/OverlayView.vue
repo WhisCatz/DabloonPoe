@@ -15,10 +15,12 @@ import AdvancedTrading from "../components/AdvancedTrading.vue";
 import type { ItemStart } from "../item/advanced-trade";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
+import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
 import { profileRules, saveProfileRules } from "../profiles";
 import { inList, matchNames, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
 import { hasModPool, readTiers, screenItem, tierColumnX, tierRankFor } from "../item/screen-families";
+import { expeditionLabelText, matchExpeditionLines } from "../item/expedition";
 import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
 import { marketName } from "../item/market";
@@ -110,6 +112,8 @@ const advancedView = computed(() => tradingView.value);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
+/** Expedition cheatsheet popup shown (its optional shortcut). */
+const expeditionOpen = ref(false);
 /** The league searched (the one chosen at the top of the options, or the current one); "" while unknown. */
 const leagues = followLeague(
   () => (settings.value ? (settings.value.prices?.league ?? "") : undefined),
@@ -130,11 +134,12 @@ watch(league, (name) => {
 });
 
 /** Compact Sidekick-style 2-column price check is active. */
-const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !advancedView.value && !screenRead.value);
+const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !advancedView.value && !screenRead.value && !expeditionOpen.value);
 const TRADE_WIDTH = 780;
+const EXPEDITION_WIDTH = 580;
 
 /** Unscaled width of the content. */
-const contentWidth = () => (isTradePanel.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value);
+const contentWidth = () => (expeditionOpen.value ? EXPEDITION_WIDTH : isTradePanel.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value);
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
@@ -438,21 +443,43 @@ onMounted(async () => {
   );
   unlisteners.push(await listen("ocr-cancelled", () => { ocrRevision++; screenRead.value = null; }));
   unlisteners.push(
+    await listen<{ window: string }>("expedition-cheatsheet", ({ payload }) => {
+      if (!forMe(payload.window)) return;
+      if (shown.value && expeditionOpen.value) {
+        hide();
+        return;
+      }
+      expeditionOpen.value = true;
+      screenRead.value = null;
+      tradingView.value = false;
+      tradeMode.value = false;
+      error.value = null;
+      show();
+    }),
+  );
+  unlisteners.push(
     await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       const revision = ocrRevision;
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
-        if (!(await showPriceLabels(payload.lines, true, payload.session)) && !(await showTierLabels(payload.lines, payload.session))) invoke("hide_labels").catch(() => {});
+        if (
+          !(await showPriceLabels(payload.lines, true, payload.session)) &&
+          !(await showExpeditionLabels(payload.lines, payload.session)) &&
+          !(await showTierLabels(payload.lines, payload.session))
+        ) invoke("hide_labels").catch(() => {});
         return;
       }
       if (revision !== ocrRevision) return;
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines, false, payload.session)) return;
+      // Expedition rumors / unique maps / bosses / sagas: rating + map/mod beside each line.
+      if (await showExpeditionLabels(payload.lines, payload.session)) return;
       // The Well of Souls' options: the tier of each, beside its line on screen.
       if (await showTierLabels(payload.lines, payload.session)) return;
       if (revision !== ocrRevision) return;
+      expeditionOpen.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
       tradingView.value = false;
@@ -463,6 +490,7 @@ onMounted(async () => {
   unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      expeditionOpen.value = false;
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
@@ -556,6 +584,31 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
   }));
   try {
     await invoke("show_labels", { session, labels, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
+    return true;
+  } catch {
+    // A rejected label session must never fall back to reopening the OCR panel.
+    return true;
+  }
+}
+
+/**
+ * Expedition rumors / unique maps / bosses / sagas read on screen: rating chip + map/mod beside each line.
+ * False when none matched.
+ */
+async function showExpeditionLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
+  const matched = matchExpeditionLines(lines);
+  if (!matched.length) return false;
+  const labels = matched.map((m) => ({
+    x: m.x + m.width,
+    y: m.y,
+    height: m.height,
+    text: expeditionLabelText(m.entry),
+    muted: false,
+    best: m.entry.rating === "S+",
+    rank: m.entry.rating,
+  }));
+  try {
+    await invoke("show_labels", { session, labels, names: matched.map((m) => m.text) });
     return true;
   } catch {
     // A rejected label session must never fall back to reopening the OCR panel.
@@ -672,7 +725,7 @@ async function searchTrade() {
     <span v-if="debugState.recording" class="recording" :title="t('Recording a problem')"></span>
     <div ref="actions" class="actions">
       <button
-        v-if="item && tradeable"
+        v-if="item && tradeable && !expeditionOpen"
         class="icon trade"
         :class="{ active: tradeMode && !advancedView }"
         :title="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
@@ -708,8 +761,9 @@ async function searchTrade() {
       </button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
+    <ExpeditionCheatsheet v-if="expeditionOpen" @layout="onLayout" />
     <ScreenReadView
-      v-if="screenRead"
+      v-else-if="screenRead"
       :lines="screenRead.lines"
       :error="screenRead.error"
       :item="tierItem"
