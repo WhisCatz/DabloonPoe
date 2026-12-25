@@ -567,7 +567,8 @@ Corrupted`)!;
     expect(mantlePicks["d-ar"]?.checked).toBe(true);
     expect(mantlePicks["d-es"]?.checked).toBe(true);
     expect(mantlePicks["t-pseudo.pseudo_total_life"]?.checked).toBe(true);
-    expect(mantlePicks[corrLife!.key]?.checked).toBe(true);
+    // Covered by ticked total maximum Life: not double-ticked on Similar.
+    expect(mantlePicks[corrLife!.key]?.checked).toBe(false);
     expect(mantleFound.rows.filter((r) => r.group === "implicit" || r.group === "prefix" || r.group === "suffix").every((r) => !mantlePicks[r.key]?.checked)).toBe(true);
     const bowFound = tradeRows(parseItem(rareCrossbow)!, data);
     const bowPicks = presetPicks(bowFound, "similar", DEFAULT_TRADE_OPTIONS);
@@ -683,5 +684,28 @@ Item Level: 82
     expect(ms).toBeDefined();
     expect(ms!.value).toBe(35);
   });
+
+  it("maps plural 'Has 2(1-2) Charm Slots' to Trade2's singular 'Has # Charm Slot'", () => {
+    const belt = parseItem(`Item Class: Belts
+Rarity: Rare
+Rune Harness
+Double Belt
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+Has 2(1-2) Charm Slots (implicit)
+--------
+{ Prefix Modifier "Vigorous" (Tier: 1) }
++169(160-179) to maximum Life`)!;
+
+    const found = tradeRows(belt, data);
+    expect(found.unknown).toEqual([]);
+    const charm = found.rows.find((r) => r.group === "implicit");
+    expect(charm).toBeDefined();
+    expect(charm!.target.id).toBe("implicit.stat_1416292992");
+    expect(charm!.value).toBe(2);
+  });
 });
+
 

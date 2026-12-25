@@ -102,6 +102,45 @@ const states = ref<ItemStates>(startStates());
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
+/** Mod index (`m0`, `m1`…) of a prefix/suffix row when it comes from a single item modifier. */
+const modIndexOf = (r: TradeRow): number | undefined => {
+  const keys = r.sourceKeys ?? [r.key];
+  for (const k of keys) {
+    const m = /^m(\d+)l/.exec(k);
+    if (m) return Number(m[1]);
+  }
+  return undefined;
+};
+
+/** Mod indices that were split across 2+ rows in the same group (hybrid modifiers). */
+const hybridModIds = computed(() => {
+  const counts = new Map<number, number>();
+  for (const r of found.value.rows) {
+    if (r.group !== "prefix" && r.group !== "suffix") continue;
+    const idx = modIndexOf(r);
+    if (idx !== undefined) counts.set(idx, (counts.get(idx) ?? 0) + 1);
+  }
+  return new Set([...counts.entries()].filter(([, n]) => n >= 2).map(([idx]) => idx));
+});
+
+const isHybridRow = (r: TradeRow) => {
+  const idx = modIndexOf(r);
+  return idx !== undefined && hybridModIds.value.has(idx);
+};
+
+/** Visual connector position for consecutive rows belonging to the same hybrid modifier. */
+const hybridPos = (rows: TradeRow[], i: number): "top" | "mid" | "bot" | undefined => {
+  const r = rows[i];
+  const idx = modIndexOf(r);
+  if (idx === undefined || !hybridModIds.value.has(idx)) return undefined;
+  const prevSame = i > 0 && modIndexOf(rows[i - 1]) === idx;
+  const nextSame = i + 1 < rows.length && modIndexOf(rows[i + 1]) === idx;
+  if (!prevSame && nextSame) return "top";
+  if (prevSame && nextSame) return "mid";
+  if (prevSame && !nextSame) return "bot";
+  return undefined;
+};
+
 /** Active build profile rules used for stat rank badges (S+/S/A/B/C) and auto-ticking. */
 const activeRules = computed(() => props.rules ?? props.gradeRules);
 const rowRanks = computed(() => {
@@ -117,16 +156,17 @@ const rowRanks = computed(() => {
   });
   for (const r of found.value.rows) {
     if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
-    const keys = r.sourceKeys ?? [r.key];
+    const ownRuleRank = rankOfRule(ruleFor(rules, ruleKey(r.label), props.item.itemClass));
+    const idx = modIndexOf(r);
+    // On a split hybrid mod (e.g. % Phys / Accuracy), don't copy the hybrid's high rank onto an unranked secondary line that isn't part of any total.
     let rk: StatRank | undefined;
-    for (const k of keys) {
-      const m = /^m(\d+)l/.exec(k);
-      if (m && modRankByIdx.has(Number(m[1]))) {
-        rk = modRankByIdx.get(Number(m[1]));
-        break;
-      }
+    if (idx !== undefined && hybridModIds.value.has(idx)) {
+      if (ownRuleRank) rk = ownRuleRank;
+      else if (r.partOf?.length) rk = modRankByIdx.get(idx);
+    } else {
+      if (idx !== undefined && modRankByIdx.has(idx)) rk = modRankByIdx.get(idx);
+      rk ??= ownRuleRank;
     }
-    rk ??= rankOfRule(ruleFor(rules, ruleKey(r.label), props.item.itemClass));
     if (rk) out.set(r.key, rk);
   }
   return out;
@@ -149,6 +189,8 @@ const premiumKeys = computed(() => {
       out.add(r.key);
       continue;
     }
+    const idx = modIndexOf(r);
+    if (idx !== undefined && hybridModIds.value.has(idx)) continue;
     const keys = r.sourceKeys ?? [r.key];
     const byIndex = keys.some((k) => {
       const m = /^m(\d+)l/.exec(k);
@@ -163,10 +205,25 @@ const rowRank = (key: string): StatRank | undefined => {
   const rk = rowRanks.value.get(key);
   return rk && rk !== "ignore" ? rk : undefined;
 };
+
+/** Parent total/DPS/defence keys covering this row (or any sibling line of the same hybrid mod). */
+const coveringTotals = (r: TradeRow, currentPicks: Picks): string[] => {
+  const direct = (r.partOf ?? []).filter((k) => currentPicks[k]?.checked);
+  if (direct.length) return direct;
+  const idx = modIndexOf(r);
+  if (idx === undefined || !hybridModIds.value.has(idx)) return [];
+  const viaSibling = new Set<string>();
+  for (const other of found.value.rows) {
+    if (other.key !== r.key && modIndexOf(other) === idx) {
+      for (const k of other.partOf ?? []) if (currentPicks[k]?.checked) viaSibling.add(k);
+    }
+  }
+  return [...viaSibling];
+};
+
 const coveredByLabels = (r: TradeRow): string[] => {
-  if (!r.partOf?.length || picks.value[r.key]?.checked) return [];
-  return r.partOf
-    .filter((k) => picks.value[k]?.checked)
+  if (picks.value[r.key]?.checked) return [];
+  return coveringTotals(r, picks.value)
     .map((k) => found.value.rows.find((row) => row.key === k)?.label)
     .filter((l): l is string => !!l);
 };
@@ -233,8 +290,8 @@ function apply(p: Preset) {
     for (const r of found.value.rows) {
       const rk = rowRanks.value.get(r.key);
       if (!rankMeetsCutoff(rk, cutoff)) continue;
-      // Avoid double-filtering individual lines already covered by a ticked Total / DPS / Defence row.
-      if (r.partOf?.some((totalKey) => next[totalKey]?.checked)) continue;
+      // Avoid double-filtering individual lines (or hybrid siblings) already covered by a ticked Total / DPS / Defence row.
+      if (coveringTotals(r, next).length > 0) continue;
       if (next[r.key]) next[r.key] = { ...next[r.key], checked: true };
     }
   }
@@ -629,10 +686,13 @@ watch([found, () => props.league], () => {
             <h3 v-else class="tab-label">{{ t(g.title) }}</h3>
             <template v-if="isGroupOpen(g.id)">
               <div
-                v-for="r in g.rows"
+                v-for="(r, idx) in g.rows"
                 :key="r.key"
                 class="row glass-row"
-                :class="{ on: picks[r.key]?.checked, lit: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked, premium: premiumKeys.has(r.key) }"
+                :class="[
+                  { on: picks[r.key]?.checked, lit: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked, premium: premiumKeys.has(r.key) },
+                  hybridPos(g.rows, idx) ? `hybrid-${hybridPos(g.rows, idx)}` : '',
+                ]"
                 :title="rowTitle(r)"
               >
                 <label class="line">
@@ -653,6 +713,11 @@ watch([found, () => props.league], () => {
                       :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
                     >Q20</span>
                   </span>
+                  <span
+                    v-if="hybridPos(g.rows, idx) === 'top' || (isHybridRow(r) && !hybridPos(g.rows, idx))"
+                    class="hybrid-tag"
+                    :title="t('Part of a single hybrid modifier (counted once in Gear Score; split here so each line can be filtered separately on Trade2)')"
+                  >HYBRID</span>
                   <button
                     v-if="r.origin"
                     type="button"
@@ -836,6 +901,10 @@ p { margin: 0; }
 .rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
 .rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
 .rank-pill.covered { opacity: 0.55; border-style: dashed; }
+.row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 2px solid var(--info); }
+.row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 2px solid var(--info); }
+.row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 2px solid var(--info); }
+.hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.64); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 600; letter-spacing: 0.03em; line-height: 1.25; white-space: nowrap; opacity: 0.7; }
 .origin-tag.on { opacity: 1; }

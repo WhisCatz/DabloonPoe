@@ -301,14 +301,20 @@ interface StatLine {
   reduced?: boolean;
 }
 
+/** Explicit/implicit lines the trade site lists under their singular text only. */
+const TRADE_SINGULAR: Record<string, string> = {
+  "has # charm slots": "has # charm slot",
+};
+
 function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
   const trade = data.trade ?? {};
-  let ids: TradeStatIds | undefined = trade[english];
+  const lookup = TRADE_SINGULAR[english] ?? english;
+  let ids: TradeStatIds | undefined = trade[lookup];
   let sign = 1;
   if (!ids) {
     // The trade site lists "#% increased X" only: a "reduced" line is a negative "increased".
-    const opposite = english.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
-    if (opposite !== english && trade[opposite]) {
+    const opposite = lookup.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
+    if (opposite !== lookup && trade[opposite]) {
       ids = trade[opposite];
       sign = -1;
     }
@@ -869,6 +875,14 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         ? r.value
         : minimum(r.value, percent, r.negative);
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
+  }
+  // On Similar, don't double-filter Corruption Enchantments (e.g. +40 Life) already covered by a ticked Total/Defence row.
+  if (preset === "similar" && (options.startTicks ?? "settings") === "settings") {
+    for (const r of found.rows) {
+      if (r.group === "enchant" && picks[r.key]?.checked && r.partOf?.some((tk) => picks[tk]?.checked)) {
+        picks[r.key] = { ...picks[r.key], checked: false };
+      }
+    }
   }
   return picks;
 }

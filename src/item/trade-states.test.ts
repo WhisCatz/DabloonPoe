@@ -116,12 +116,16 @@ describe("enchantments in the price check", () => {
     expect(row).toMatchObject({ value: 12, target: { id: "enchant.stat_3372524247" } });
     expect(tradeRows(enchanted(["Glows in the dark"]), data).unknown).toContain("Glows in the dark");
   });
-  it("Exact and Similar tick enchantments right away; Base leaves them unticked", () => {
+  it("Exact ticks all enchantments; Similar skips ones covered by a ticked Total; Base leaves them unticked", () => {
     const found = tradeRows(enchanted(["+12(10-15)% to Fire Resistance"]), data);
     expect(presetPicks(found, "exact", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
-    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
+    // Covered by ticked total to Fire Resistance: not double-ticked on Similar.
+    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
     expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.min).toBe(12);
     expect(presetPicks(found, "base", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
+    // Non-total enchantments (e.g. +1 Power Charge) stay ticked on Similar.
+    const uniqueEnch = tradeRows(enchanted(["+1 to Maximum Power Charges"]), data);
+    expect(presetPicks(uniqueEnch, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
   });
   it("the gear comparison counts each once", () => {
     const here = enchanted(["+10 to maximum Life"]), mine = enchanted([]);

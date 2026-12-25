@@ -220,6 +220,7 @@ export const STAT_PRESETS: readonly StatPreset[] = [
     name: "Attack & Crit",
     shortDesc: "Bows, Crossbows, Melee & Quarterstaff builds: Phys/Ele DPS, Attack Speed, Crit & +Skills.",
     global: {
+      "# to level of all attack skills": "S+",
       "# to level of all melee skills": "S+",
       "# to level of all projectile skills": "S+",
       "#% increased physical damage": "S+",
