@@ -86,9 +86,11 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
 .tag { position: absolute; display: inline-flex; align-items: center; gap: 0.4em; transform: translateY(-50%); padding: 0.12em 0.6em; border-radius: 0.5em; background: var(--raised); border: 1px solid var(--line2); box-shadow: 0 0 0 2px var(--lead-solid); color: var(--text); font-weight: 600; font-size: calc(var(--u) * 1); white-space: nowrap; }
 .rank { display: inline-block; padding: 0.02em 0.38em; border-radius: 0.3em; font-weight: 800; font-size: 0.88em; border: 1px solid var(--line2); }
 .rank.rk-Sp { background: color-mix(in srgb, var(--accent) 24%, var(--lead-solid)); color: var(--accent); border-color: var(--accent); }
-.rank.rk-S { background: color-mix(in srgb, var(--good) 22%, var(--lead-solid)); color: var(--good); border-color: var(--good); }
+.rank.rk-S, .rank.rk-Ap { background: color-mix(in srgb, var(--good) 22%, var(--lead-solid)); color: var(--good); border-color: var(--good); }
 .rank.rk-A { background: color-mix(in srgb, var(--info) 20%, var(--lead-solid)); color: var(--info); border-color: var(--info); }
-.rank.rk-B { background: color-mix(in srgb, var(--warn) 20%, var(--lead-solid)); color: var(--warn); border-color: var(--warn); }
+.rank.rk-B, .rank.rk-Bp { background: color-mix(in srgb, var(--warn) 20%, var(--lead-solid)); color: var(--warn); border-color: var(--warn); }
+.rank.rk-C { background: color-mix(in srgb, var(--muted) 18%, var(--lead-solid)); color: var(--text2); border-color: var(--muted); }
+.rank.rk-D { background: color-mix(in srgb, var(--bad) 20%, var(--lead-solid)); color: var(--bad); border-color: var(--bad); }
 /* The best one: its colour, a thick rim and a heavier text. */
 .tag.best { color: var(--best); border: 2px solid var(--best); font-weight: 800; background: var(--lead-solid); }
 .tag.cell { box-sizing: border-box; justify-content: center; transform: translateY(-100%); padding: 0.05em 0; border-radius: 0.3em; text-align: center; box-shadow: none; }

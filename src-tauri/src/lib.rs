@@ -215,6 +215,25 @@ pub fn on_screen_read(app: &AppHandle) {
     screen_read(app);
 }
 
+#[derive(Clone, Serialize)]
+struct ExpeditionCheatsheetEvent {
+    window: String,
+}
+
+/// Toggles the Expedition cheatsheet overlay in front of the game.
+pub fn on_expedition_cheatsheet(app: &AppHandle) {
+    debug::line("[overlay] expedition cheatsheet pressed");
+    if !win::is_game_focused() && !overlay::is_focused(app) {
+        debug::line("[overlay] expedition cheatsheet ignored: the game isn't in front");
+        return;
+    }
+    if let Some(game) = win::game_client_rect() {
+        overlay::set_anchor(app, overlay::Anchor { cursor: win::cursor_pos(), game, sticky: true, trade: false });
+    }
+    let window = overlay::current_label(app);
+    let _ = app.emit("expedition-cheatsheet", ExpeditionCheatsheetEvent { window });
+}
+
 fn screen_read(app: &AppHandle) {
     let auto = false;
     if !may_read(

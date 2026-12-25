@@ -41,6 +41,8 @@ pub enum Action {
     ScreenRead,
     /// Mod check that opens the comparison with the user's saved gear.
     Compare,
+    /// Toggles the Expedition cheatsheet overlay.
+    ExpeditionCheatsheet,
 }
 
 /// Keyboard shortcuts currently registered, with their action.
@@ -78,6 +80,7 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.trade_site, Action::TradeSite));
             active.push((shortcuts.compare, Action::Compare));
             active.push((shortcuts.advanced_trading, Action::AdvancedTrading));
+            active.push((shortcuts.expedition_cheatsheet, Action::ExpeditionCheatsheet));
             if current.screen_read {
                 active.push((shortcuts.screen_read, Action::ScreenRead));
             }
@@ -101,6 +104,7 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::TradeSite => crate::on_mod_check(app, false, crate::Trade::Site),
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
         Action::AdvancedTrading => crate::on_mod_check(app, true, crate::Trade::Advanced),
+        Action::ExpeditionCheatsheet => crate::on_expedition_cheatsheet(app),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::CloseOverlay => overlay::hide(app, "its close shortcut"),
         Action::ShowWindow => crate::tray::show_main_window(app),
