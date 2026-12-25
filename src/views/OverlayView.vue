@@ -309,11 +309,6 @@ function invalidateWindowWork() {
   window.clearTimeout(saveTimer);
 }
 const hide = () => { invalidateWindowWork(); return invoke("hide_overlay"); };
-/** "?" button: closes the overlay and opens the help in the main window. */
-async function openHelp() {
-  await hide();
-  await invoke("open_help");
-}
 /** Gear button: closes the overlay and opens the options in the main window. */
 async function openOptions(search?: string) {
   await hide();
@@ -696,13 +691,10 @@ async function searchTrade() {
         class="icon account-notice"
         :title="t('Set your PoE account name to highlight your own listings (YOU) — click to open settings')"
         :aria-label="t('Set your PoE account name')"
-        @click="openOptions('Your account')"
+        @click="openOptions('PoE Account Name')"
       >
         <AppIcon name="user" style="width:18px;height:18px" />
         <span class="notice-dot" aria-hidden="true"></span>
-      </button>
-      <button class="icon help" :title="t('Help')" :aria-label="t('Help')" @click="openHelp">
-        <AppIcon name="circle-question-mark" style="width:18px;height:18px" />
       </button>
       <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions()">
         <AppIcon name="settings" style="width:18px;height:18px" />

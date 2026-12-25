@@ -53,6 +53,19 @@ watch([optionsOpen, helpOpen], ([options, help]) => {
 });
 
 const itemText = ref("");
+const accountDraft = ref("");
+const showAccountPrompt = computed(
+  () => !!settings.value && !settings.value.trade?.account?.trim() && !settings.value.trade?.accountPromptDismissed,
+);
+async function saveFirstRunAccount() {
+  const name = accountDraft.value.trim();
+  if (!name) return;
+  settings.value = await saveSettings({ trade: { account: name, accountPromptDismissed: true } });
+  accountDraft.value = "";
+}
+async function dismissAccountPrompt() {
+  settings.value = await saveSettings({ trade: { accountPromptDismissed: true } });
+}
 /** "This is my gear": the item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
   settings.value = await saveSettings({ myGear: { [slot]: text || null } });
@@ -136,6 +149,24 @@ onUnmounted(() => {
       <span class="dot"></span> {{ t("Recording a problem") }}
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
     </div>
+    <div v-if="showAccountPrompt && !optionsOpen" class="pane account-setup">
+      <div class="account-setup-text">
+        <strong>{{ t("Set your PoE Account Name") }}</strong>
+        <span>{{ t("Optional — stored locally only to tag your own trade listings with a YOU badge.") }}</span>
+      </div>
+      <div class="account-setup-form">
+        <input
+          v-model="accountDraft"
+          type="text"
+          placeholder="Name#1234"
+          autocomplete="off"
+          spellcheck="false"
+          @keydown.enter="saveFirstRunAccount"
+        />
+        <button class="primary" :disabled="!accountDraft.trim()" @click="saveFirstRunAccount">{{ t("Save") }}</button>
+        <button @click="dismissAccountPrompt">{{ t("Skip") }}</button>
+      </div>
+    </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>
       <OptionsPanel :start-search="optionsSearch" />
@@ -189,6 +220,11 @@ onUnmounted(() => {
 .recording-banner, .update-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.6em; margin-bottom: 0.6em; }
 .recording-banner button { margin-left: auto; }
 .recording-banner .dot { width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 1.5px var(--text); }
+.account-setup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55em 0.9em; margin-bottom: 0.75em; padding: 0.6em 0.85em; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--pane)); }
+.account-setup-text { display: flex; flex-direction: column; gap: 0.12em; font-size: calc(var(--u) * 0.9); }
+.account-setup-text span { color: var(--muted); font-size: calc(var(--u) * 0.84); }
+.account-setup-form { display: flex; align-items: center; gap: 0.4em; }
+.account-setup-form input { width: 12.5em; }
 .guide-folded { margin-bottom: 0.6em; }
 .guide-folded summary { margin-bottom: 0.4em; font-weight: 600; }
 .data { margin: 1em 0 0; color: var(--muted); font-size: calc(var(--u) * 0.88); }

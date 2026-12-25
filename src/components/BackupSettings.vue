@@ -58,20 +58,20 @@ const apply = (yes: boolean) =>
 <template>
   <section class="backup">
     <h2>{{ t("Backup") }}</h2>
-    <p class="help">{{ t("Save your settings to a file, to bring them to another computer or after a reinstall, or share your build profiles (map marks and item rules) with a friend.") }} {{ t("Your saved crafts and trades are in it too, unless you export only the profiles.") }}</p>
+    <p class="help">{{ t("Export your settings to a file to back them up or move to another PC, or share your build profiles with a friend.") }}</p>
 
     <label class="check">
       <input v-model="profilesOnly" type="checkbox" />
       <span>
         <span class="name">{{ t("Only the build profiles") }}</span>
-        <span class="help">{{ t("Map marks and item rules, nothing else: imported, they are added next to the profiles already there.") }}</span>
+        <span class="help">{{ t("Exports stat rankings only. Imported profiles are added alongside your existing ones.") }}</span>
       </span>
     </label>
     <label v-if="!profilesOnly" class="check">
       <input v-model="leaveOutPersonal" type="checkbox" />
       <span>
         <span class="name">{{ t("Leave out personal data") }}</span>
-        <span class="help">{{ t("Your account name and supporter code stay out of the file.") }}</span>
+        <span class="help">{{ t("Excludes your PoE Account Name from the exported file.") }}</span>
       </span>
     </label>
 
@@ -88,12 +88,11 @@ const apply = (yes: boolean) =>
       </p>
       <template v-else>
         <p>{{ t("Settings from DabloonPoe {version}, with the profiles {names}.", { version: pending.version, names: pending.profiles.join(", ") || "—" }) }}</p>
-        <p v-if="pending.saved">{{ t("Saved crafts and trades in the file: {n}. They are added to yours, which stay as they are.", { n: pending.saved }) }}</p>
-        <p class="warning">{{ t("They replace all your current settings (shortcuts, overlay, profiles…).") }}</p>
+        <p class="warning">{{ t("This replaces your current settings (shortcuts, overlay, profiles…).") }}</p>
         <p v-if="pending.account" class="help">
-          {{ t("The file also holds an account name.") }}
+          {{ t("The file also includes a PoE Account Name.") }}
         </p>
-        <p v-else class="help">{{ t("Your account name and supporter code stay as they are.") }}</p>
+        <p v-else class="help">{{ t("Your PoE Account Name stays as it is.") }}</p>
       </template>
       <div class="row">
         <button :disabled="busy" class="primary" @click="apply(true)">{{ pending.kind === "profiles" ? t("Add them") : t("Replace my settings") }}</button>

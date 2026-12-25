@@ -48,7 +48,7 @@ onUnmounted(() => unlisten?.());
 
 <template>
   <div v-if="settings" class="own-account">
-    <p class="name">{{ t("Your account") }}</p>
+    <p class="name">{{ t("PoE Account Name") }}</p>
     <div class="row">
       <template v-if="trade().account && !editingAccount">
         <input class="account" type="text" value="******" readonly />
@@ -70,7 +70,7 @@ onUnmounted(() => unlisten?.());
       </template>
       <button class="link" @click="openSite">{{ t("Open pathofexile.com") }} <AppIcon name="external-link" /></button>
     </div>
-    <p class="help">{{ t("Your Path of Exile account name (e.g. Name#1234 or Name). Only used locally on this PC to highlight your own listings with a YOU badge in price check results — it isn't sent anywhere.") }}</p>
+    <p class="help">{{ t("Stored locally on this PC only — highlights your own trade listings with a YOU badge.") }}</p>
   </div>
 </template>
 

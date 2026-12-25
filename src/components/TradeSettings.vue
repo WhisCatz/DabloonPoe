@@ -59,10 +59,11 @@ onUnmounted(() => unlisten?.());
   <section v-if="settings" class="trade-settings">
     <h2>{{ t("Price check") }}</h2>
     <p class="help">
-      {{ t("Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.") }}
+      {{ t("Hover an item in game and press Ctrl + D to price check in the overlay, or Ctrl + T to open it directly on the trade site.") }}
     </p>
+    <TradeAccountSettings />
 
-    <p class="name">{{ t("Items searched") }}</p>
+    <p class="name next">{{ t("Items searched") }}</p>
     <label class="check">
       <input type="radio" name="trade-base" :checked="!trade().sameBase" @change="update({ sameBase: false })" />
       {{ t("Any item of the same kind (any body armour, any ring…): more results, a better idea of the price") }}
@@ -244,8 +245,6 @@ onUnmounted(() => unlisten?.());
       </select>
     </div>
     <p class="help">{{ t("Highlights your preferred currency inside the Estimated Value hover conversion card.") }}</p>
-
-    <TradeAccountSettings />
   </section>
 </template>
 

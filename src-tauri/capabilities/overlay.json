@@ -49,7 +49,6 @@
     "allow-set-overlay-pinned",
     "allow-remember-overlay-position",
     "allow-open-options",
-    "allow-open-help",
     "allow-show-labels",
     "allow-hide-labels"
   ]

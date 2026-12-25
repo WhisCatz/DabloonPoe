@@ -1001,7 +1001,7 @@ p { margin: 0; }
 .row.covered { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--lead-solid) 36%, transparent) 8px 10px), color-mix(in srgb, var(--role) var(--glass), transparent); }
 .row.premium { box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--pane)); }
 .premium-star { flex: none; color: var(--accent); font-size: calc(var(--u) * 0.86); line-height: 1; }
-.rank-pill { flex: none; min-width: 1.55em; text-align: center; padding: 0.04em 0.3em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.68); font-weight: 700; letter-spacing: 0.02em; line-height: 1.25; }
+.rank-pill { flex: none; min-width: 1.3em; text-align: center; padding: 0.01em 0.2em; border-radius: 3px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.60); font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
 .rank-pill.rk-Sp { background: color-mix(in srgb, var(--accent) 20%, var(--field)); color: var(--accent); border-color: var(--accent); }
 .rank-pill.rk-S { background: color-mix(in srgb, var(--good) 18%, var(--field)); color: var(--good); border-color: var(--good); }
 .rank-pill.rk-A { background: color-mix(in srgb, var(--info) 16%, var(--field)); color: var(--info); border-color: var(--info); }
