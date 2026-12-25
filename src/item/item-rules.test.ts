@@ -119,12 +119,27 @@ describe("gear score", () => {
     expect(verdict(500, ranges)?.label).toBe("Awesome");
     expect(verdict(70, [{ min: 0, max: 10, label: "Bad" }])).toBeUndefined();
   });
-  it("scores a trade listing by its lines' tiers", () => {
+  it("scores a trade listing by its lines' tiers (rounded to whole numbers)", () => {
     const rules = { mode: "global" as const, rules: [{ type: ruleKey("+(80-89) to maximum Life"), itemClass: "", score: 10 }] };
     const sections = [{ kind: "explicit", lines: [{ text: "+80 to maximum Life", tier: "P3" }, { text: "+20% to Fire Resistance", tier: "S2" }] }];
-    // Life: its rule's 10 points (T3: 8); fire resistance: the unranked C-tier default 25 (T2: 22.5).
-    expect(listingScore(sections, "Gloves", rules)).toBe(30.5);
+    // Life: its rule's 10 points (T3: 8); fire resistance: the unranked C-tier default 25 (T2: 22.5) → 30.5 → 31.
+    expect(listingScore(sections, "Gloves", rules)).toBe(31);
     expect(listingScore([{ kind: "implicit", lines: [{ text: "+20% to Fire Resistance", tier: "S2" }] }], "Gloves", rules)).toBe(0);
+  });
+  it("matches hybrid rules first on trade listings and keeps itemScore/listingScore in parity", () => {
+    const rules = {
+      mode: "global" as const,
+      rules: [
+        { type: "# to armour / # to evasion rating", itemClass: "", score: 100 },
+        { type: "# to armour", itemClass: "", score: 50 },
+      ],
+    };
+    const sections = [
+      { kind: "explicit", lines: [{ text: "+66 to Armour", tier: "P2" }, { text: "+53 to Evasion Rating" }] },
+      { kind: "fractured", lines: [{ text: "Pinned you inflict on Rare or Unique targets can be Consumed +1 time", tier: "S1" }] },
+    ];
+    // Hybrid T2 (90) + unlisted fractured T1 (25) = 115.
+    expect(listingScore(sections, "Gloves", rules)).toBe(115);
   });
 });
 

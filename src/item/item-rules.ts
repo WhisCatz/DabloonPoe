@@ -183,14 +183,15 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
   });
 }
 
-/** Each modifier's points on this item, by the profile's rules (undefined: no points), and their sum. */
+/** Each modifier's points on this item, by the profile's rules (undefined: no points), and their sum (whole number). */
 export function itemScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined): { total: number; parts: (number | undefined)[] } {
   const types = modTypes(item, data);
   const parts = item.mods.map((mod, i) => {
-    const type = types[i];
+    if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
+    const type = types[i] ?? (mod.tier ? ruleKey(mod.lines.join("\n")) : undefined);
     return type ? tierScore(ruleFor(rules, type, item.itemClass), mod.tier) : undefined;
   });
-  return { total: Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0) * 10) / 10, parts };
+  return { total: Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0)), parts };
 }
 
 type ListingSections = { kind: string; lines: { text: string; tier?: string }[] }[];
@@ -198,32 +199,29 @@ type ListingSections = { kind: string; lines: { text: string; tier?: string }[] 
 /**
  * Each line's points on a trade listing (same shape as its sections; undefined: none). The rule
  * comes from the line's text (numbers as "#"), the tier from the trade site ("P6", "S3"). A hybrid
- * modifier's two lines are tried together too.
+ * modifier's two lines are matched together first so hybrid rules apply consistently with itemScore.
  */
 export function listingLinePoints(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): (number | undefined)[][] {
   return sections.map((s) => {
-    if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated") return s.lines.map(() => undefined);
+    if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated" && s.kind !== "crafted") return s.lines.map(() => undefined);
     return s.lines.map((line, i) => {
       const tier = Number(/\d+/.exec(line.tier ?? "")?.[0]);
       if (!tier) return undefined;
       const next = s.lines[i + 1];
-      const keys = [ruleKey(line.text), ...(next && !next.tier ? [ruleKey(`${line.text}\n${next.text}`)] : [])];
-      for (const key of keys) {
-        const points = tierScore(ruleFor(rules, key, itemClass), tier);
-        if (points !== undefined) return points;
-      }
-      return undefined;
+      const hybridKey = next && !next.tier ? ruleKey(`${line.text}\n${next.text}`) : undefined;
+      const rule = (hybridKey ? ruleFor(rules, hybridKey, itemClass) : undefined) ?? ruleFor(rules, ruleKey(line.text), itemClass);
+      return tierScore(rule, tier);
     });
   });
 }
 
-/** A trade listing's score: its lines' points added up (0 when none has points; undefined: no rule has points). */
+/** A trade listing's score: its lines' points added up and rounded to a whole number. */
 export function listingScore(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): number | undefined {
   if (!hasScores(rules)) return undefined;
   const total = listingLinePoints(sections, itemClass, rules)
     .flat()
     .reduce<number>((a, b) => a + (b ?? 0), 0);
-  return Math.round(total * 10) / 10;
+  return Math.round(total);
 }
 
 /** The colours of the tier marks (★ good, ⚠ fair, ⛔ low). */
