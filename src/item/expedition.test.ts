@@ -119,4 +119,29 @@ describe("matchExpeditionLines (Screen Read OCR)", () => {
       ["Unknown ruins", "Exhumed Ruins"],
     ]);
   });
+
+  it("recovers Cold as ice, Origin of the fall, and The last to fall via parchment keywords", () => {
+    const parchment = [
+      line("ISLAND RUMOURS", 240, 380, 240, 24),
+      line("Cold xx xxx...", 300, 410, 180, 24),
+      line("Origin xx xxxx...", 360, 410, 180, 24),
+      line("Xxx last xx xxxx...", 420, 410, 180, 24),
+      line("Expedition Logbook", 500, 360, 260, 24),
+    ];
+    const matches = matchExpeditionLines(parchment, { parchmentOnly: true });
+    expect(matches.map((m) => m.entry.rumor)).toEqual([
+      "Cold as ice",
+      "Origin of the fall",
+      "The last to fall",
+    ]);
+  });
+
+  it("skips stray Saga words on non-parchment screens when parchmentOnly is true", () => {
+    const nonParchment = [
+      line("Olroth's Resolve", 240, 400, 220, 24),
+      line("Vorana's Preparation", 300, 400, 220, 24),
+    ];
+    expect(matchExpeditionLines(nonParchment, { parchmentOnly: true })).toEqual([]);
+    expect(matchExpeditionLines(nonParchment, { parchmentOnly: false }).length).toBeGreaterThan(0);
+  });
 });

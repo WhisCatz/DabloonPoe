@@ -174,6 +174,9 @@ const PARCHMENT_KEYWORDS: [string, string][] = [
   ["risky", "Warm but risky"],
   ["least", "It's dry at least"],
   ["stars", "Fallen stars"],
+  ["cold", "Cold as ice"],
+  ["origin", "Origin of the fall"],
+  ["last", "The last to fall"],
 ];
 
 /** Merges horizontally split OCR fragments on the same row inside the parchment box. */
@@ -201,9 +204,12 @@ function mergeParchmentRows(lines: ScreenLine[], inBox: (l: ScreenLine) => boole
  * Matches OCR lines against Expedition rumor, unique map, boss, and saga names.
  * Inside a detected Uncharted Waters parchment box, merges split same-row fragments and uses
  * space-stripped fuzzy matching + unique-keyword fallback to handle the thin cursive font.
+ * When `parchmentOnly` is true, only matches lines inside a detected parchment box so
+ * non-Expedition screens (Runeshape tome, Well of Souls) are never hijacked by a stray Saga word.
  */
-export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch[] {
+export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentOnly?: boolean }): ExpeditionScreenMatch[] {
   const box = findParchmentBox(lines);
+  if (options?.parchmentOnly && !box) return [];
   const inBox = (l: ScreenLine) => {
     if (!box) return false;
     const cx = l.x + l.width / 2;
@@ -237,6 +243,7 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     if (shape.length < 5) continue;
     const flat = shape.replace(/ /g, "");
     const insideParchment = inBox(line);
+    if (options?.parchmentOnly && !insideParchment) continue;
     const targets = insideParchment ? rumorTargets : globalTargets;
     const minScore = insideParchment ? PARCHMENT_MIN_SCORE : MIN_OCR_SCORE;
     const words = shape.split(" ");
@@ -258,13 +265,28 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     }
 
     // Fallback inside the parchment box: if one word was heavily mangled, match any unique keyword.
+    // Exact keyword hits beat fuzzy word hits (e.g. "last" must not match "least" at 0.80 similarity).
     if (!best && insideParchment) {
       for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
-        if (flat.includes(kw) || words.some((w) => w.length >= 4 && similarity(w, kw) >= 0.78)) {
+        if (flat.includes(kw)) {
           const entry = entryByRumor.get(rumorName);
-          if (entry) {
+          if (entry && (!best || kw.length > best.rank)) {
             best = { entry, score: 0.75, rank: kw.length };
-            break;
+          }
+        }
+      }
+      if (!best) {
+        for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
+          let kwScore = 0;
+          for (const w of words) {
+            if (w.length >= 4) kwScore = Math.max(kwScore, similarity(w, kw));
+          }
+          if (kwScore >= 0.78) {
+            const entry = entryByRumor.get(rumorName);
+            const rank = kwScore * 100 + kw.length;
+            if (entry && (!best || rank > best.rank)) {
+              best = { entry, score: 0.75, rank };
+            }
           }
         }
       }
