@@ -1,9 +1,9 @@
-//! "Record a problem": a detailed log of what LazyPoe2 does (keys it reserves, shortcuts it
+//! "Record a problem": a detailed log of what DabloonPoe does (keys it reserves, shortcuts it
 //! receives, the game window, item copies, the overlay, the craft shown…), written to its own
 //! file while the user reproduces a problem, then copied as one report.
 //!
 //! Off by default and never kept on: it stops by itself after `MAX_DURATION` and at each start
-//! (the state lives in memory only). It records LazyPoe2's own activity, never the keys typed.
+//! (the state lives in memory only). It records DabloonPoe's own activity, never the keys typed.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn anonymize_replaces_the_profile_folder() {
         let Ok(profile) = std::env::var("USERPROFILE") else { return };
-        let text = format!(r"{profile}\AppData\Roaming\com.lazypoe2.app\settings.json");
-        assert_eq!(anonymize(&text), r"%USERPROFILE%\AppData\Roaming\com.lazypoe2.app\settings.json");
+        let text = format!(r"{profile}\AppData\Roaming\com.dabloonpoe.app\settings.json");
+        assert_eq!(anonymize(&text), r"%USERPROFILE%\AppData\Roaming\com.dabloonpoe.app\settings.json");
     }
 }

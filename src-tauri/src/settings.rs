@@ -66,7 +66,7 @@ pub struct Shortcuts {
     pub keep_open: Binding,
     /// Closes the overlay (only active while it is shown).
     pub close_overlay: Binding,
-    /// Opens the LazyPoe2 window, from anywhere. Not set by default.
+    /// Opens the DabloonPoe window, from anywhere. Not set by default.
     pub show_window: Binding,
     /// Copies the hovered item and shows the price check in the overlay.
     #[serde(default = "default_trade_search")]
@@ -1187,7 +1187,7 @@ mod tests {
 
     #[test]
     fn read_settings_cases() {
-        let dir = std::env::temp_dir().join(format!("lazypoe2-settings-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dabloonpoe-settings-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("settings.json");
         assert_eq!(read_settings(&file).unwrap_err(), "missing");
@@ -1218,7 +1218,7 @@ mod update_tests {
     use serde_json::json;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lazypoe2-update-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dabloonpoe-update-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }
@@ -1518,7 +1518,7 @@ mod shortcut_tests {
 
     #[test]
     fn migrated_shortcuts_are_saved_at_the_first_read() {
-        let dir = std::env::temp_dir().join(format!("lazypoe2-keys-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dabloonpoe-keys-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut saved = Settings { language: "fr".into(), ..Default::default() };
         saved.shortcuts.mod_check = bind("KeyQ", 0x41, &["Alt"], "Alt + Q");

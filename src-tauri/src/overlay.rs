@@ -581,7 +581,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64, bef
             break (reason, main_in_front(&app, fg));
         }
     };
-    let detail = if reason == Reason::LeftGame && front { "the LazyPoe2 window came in front" } else { reason.text() };
+    let detail = if reason == Reason::LeftGame && front { "the DabloonPoe window came in front" } else { reason.text() };
     let resized = match watch.since_resize(started.elapsed()) {
         Some(ago) if ago < Duration::from_secs(5) => format!(", {} ms after a resize", ago.as_millis()),
         _ => String::new(),

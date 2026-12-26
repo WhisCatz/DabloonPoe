@@ -43,12 +43,12 @@ describe("economy snapshot refresh", () => {
     respond("Ritual");
     const { prices, refreshPrices, priceLabel } = await import("./prices");
     prices.snapshot = old("Old");
-    localStorage.setItem("lazypoe2-prices", JSON.stringify(old("Old")));
+    localStorage.setItem("dabloonpoe-prices", JSON.stringify(old("Old")));
     await refreshPrices({ enabled: true, league: "New" } as never, true);
     // What arrived of the new league is shown, nothing of the old one.
     expect(prices.snapshot).toMatchObject({ league: "New", values: { "Exalted Orb": 1 }, missing: ["Ritual"], categories: 14 });
     expect(priceLabel("Old quote", ["exalted"])).toBe("");
-    expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
+    expect(JSON.parse(localStorage.getItem("dabloonpoe-prices")!).league).toBe("New");
   });
 
   describe("a category that doesn't answer", () => {
@@ -112,7 +112,7 @@ describe("economy snapshot refresh", () => {
       await refreshPrices(LEAGUE);
       expect(JSON.stringify(prices.snapshot)).toBe(before);
       expect(prices.failed).toEqual(["Runes"]);
-      expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!)).toEqual(JSON.parse(before));
+      expect(JSON.parse(localStorage.getItem("dabloonpoe-prices")!)).toEqual(JSON.parse(before));
     });
     it("nothing at all: no price is made up, and the service isn't asked at every call", async () => {
       market(() => ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"]);
@@ -171,7 +171,7 @@ describe("economy snapshot refresh", () => {
     await first;
     expect(prices.snapshot?.league).toBe("New");
     expect(prices.error).toBe("");
-    expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
+    expect(JSON.parse(localStorage.getItem("dabloonpoe-prices")!).league).toBe("New");
   });
 
   it("parses poe.ninja unique item overviews (uncorrupted, corrupted, variants, URL)", async () => {

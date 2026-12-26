@@ -3,7 +3,7 @@
 // or its export), so the options open again at the same spot, even after DabloonPoe was restarted.
 import { ref, watch, type Ref } from "vue";
 
-const STORAGE_KEY = "lazypoe2-options-place";
+const STORAGE_KEY = "dabloonpoe-options-place";
 
 export interface Spot {
   /** The section at the top of the window; "" when the options are at their very top. */
