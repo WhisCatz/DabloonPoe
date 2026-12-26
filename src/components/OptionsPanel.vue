@@ -6,8 +6,6 @@ import { t } from "../i18n";
 import { remembered } from "../options-place";
 import ShortcutSettings from "./ShortcutSettings.vue";
 import WindowSettings from "./WindowSettings.vue";
-import OverlaySettings from "./OverlaySettings.vue";
-import PriceSettings from "./PriceSettings.vue";
 import TradeSettings from "./TradeSettings.vue";
 import ItemCheckSettings from "./ItemCheckSettings.vue";
 import ExperimentalSettings from "./ExperimentalSettings.vue";
@@ -30,8 +28,6 @@ const SECTIONS: Section[] = [
   { id: "window", title: "Appearance", group: "options", icon: "palette", component: WindowSettings },
   { id: "shortcuts", title: "Shortcuts", group: "options", icon: "settings", component: ShortcutSettings },
   { id: "trade", title: "Price check", group: "options", icon: "search", component: TradeSettings },
-  { id: "overlay", title: "Overlay", group: "options", icon: "panels-top-left", component: OverlaySettings },
-  { id: "prices", title: "Prices", group: "options", icon: "coins", component: PriceSettings },
   { id: "items", title: "Item check", group: "options", icon: "eye", component: ItemCheckSettings },
   { id: "experimental", title: "Experimental", group: "system", icon: "globe", component: ExperimentalSettings, badge: "beta" },
   { id: "backup", title: "Backup", group: "system", icon: "vault", component: BackupSettings },
@@ -112,6 +108,8 @@ watch(() => props.startSearch, (search) => search && startSearch(search.text), {
 
 onMounted(() => {
   if (activeId.value === "profiles") activeId.value = "items";
+  else if (activeId.value === "overlay") activeId.value = "window";
+  else if (activeId.value === "prices") activeId.value = "trade";
   else if (!SECTIONS.some((s) => s.id === activeId.value)) activeId.value = "window";
 });
 onUnmounted(() => {

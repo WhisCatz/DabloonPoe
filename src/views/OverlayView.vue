@@ -20,7 +20,7 @@ import { profileRules, saveProfileRules } from "../profiles";
 import { inList, matchNames, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
 import { hasModPool, readTiers, screenItem, tierColumnX, tierRankFor } from "../item/screen-families";
-import { expeditionLabelText, matchExpeditionLines } from "../item/expedition";
+import { expeditionLabelText, expeditionRightX, matchExpeditionLines } from "../item/expedition";
 import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
 import { marketName } from "../item/market";
@@ -590,7 +590,7 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
 async function showExpeditionLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
   const matched = matchExpeditionLines(lines);
   if (!matched.length) return false;
-  const rightX = Math.max(...matched.map((m) => m.x + m.width));
+  const rightX = expeditionRightX(lines, matched);
   const labels = matched.map((m) => ({
     x: rightX,
     y: m.y,
@@ -598,7 +598,7 @@ async function showExpeditionLabels(lines: ScreenLine[], session?: number): Prom
     text: expeditionLabelText(m.entry),
     muted: false,
     best: m.entry.rating === "S+",
-    rank: m.entry.rating,
+    ...(m.entry.rating ? { rank: m.entry.rating } : {}),
   }));
   try {
     await invoke("show_labels", { session, labels, names: matched.map((m) => m.text) });

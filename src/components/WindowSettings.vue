@@ -7,6 +7,7 @@ import { getSettings, saveSettings, type Settings } from "../settings";
 import { t } from "../i18n";
 import { normalizeTheme } from "../theme";
 import ThemePicker from "./ThemePicker.vue";
+import OverlaySettings from "./OverlaySettings.vue";
 
 const settings = ref<Settings | null>(null);
 /** Start with Windows: stored by Windows itself (Run key), not in the settings file. */
@@ -55,6 +56,8 @@ onUnmounted(() => unlisten?.());
     <p class="name">{{ t("Theme") }}</p>
     <ThemePicker :theme="normalizeTheme(settings.theme)" />
     <p class="help">{{ t("Applies to all windows immediately. Custom item text colours stay yours.") }}</p>
+
+    <OverlaySettings class="next" />
 
     <h2 class="next">{{ t("Startup and window") }}</h2>
     <label class="check startup">
