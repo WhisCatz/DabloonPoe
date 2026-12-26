@@ -90,7 +90,7 @@ impl Default for Shortcuts {
         Self {
             mod_check: Binding::none(),
             mod_check_sticky: default_mod_check_sticky(),
-            keep_open: Binding::key("AltLeft", 0x12, &[], "Alt"),
+            keep_open: Binding::none(),
             close_overlay: Binding::key("Escape", 0x1B, &[], "Escape"),
             show_window: default_show_window(),
             trade_search: default_trade_search(),
@@ -326,7 +326,7 @@ pub struct HotCorner {
 
 impl Default for HotCorner {
     fn default() -> Self {
-        Self { enabled: true, corner: "topRight".into(), delay_ms: 2000, in_game: true }
+        Self { enabled: false, corner: "topRight".into(), delay_ms: 2000, in_game: true }
     }
 }
 
@@ -643,6 +643,9 @@ pub struct Settings {
     /// Expedition cheatsheet default shortcut (Ctrl + G) applied once if unset; future manual choices stay.
     #[serde(default)]
     pub expedition_shortcut_v1_migrated: bool,
+    /// Settings overhaul v1: disables removed Hot corner and clears removed Keep overlay open shortcut once.
+    #[serde(default)]
+    pub settings_overhaul_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -698,6 +701,7 @@ impl Default for Settings {
             stat_ranking_v1_migrated: true,
             auto_search_v1_migrated: true,
             expedition_shortcut_v1_migrated: true,
+            settings_overhaul_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -916,6 +920,19 @@ impl Settings {
         self.expedition_shortcut_v1_migrated = true;
         true
     }
+
+    /// True when something changed. Disables removed Hot corner and clears removed Keep overlay open
+    /// shortcut once for existing users.
+    fn migrate_settings_overhaul_v1(&mut self) -> bool {
+        if self.settings_overhaul_v1_migrated {
+            return false;
+        }
+        self.hot_corner.enabled = false;
+        self.shortcuts.keep_open = Binding::none();
+        self.alt_shortcuts.keep_open = Binding::none();
+        self.settings_overhaul_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -947,11 +964,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let stat_ranking_changed = settings.migrate_stat_ranking_v1();
                 let auto_search_changed = settings.migrate_auto_search_v1();
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
+                let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 settings.item_check.migrate();
                 migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1548,5 +1566,21 @@ mod shortcut_tests {
         legacy.trade.auto_search = true;
         assert!(!legacy.migrate_auto_search_v1());
         assert!(legacy.trade.auto_search);
+    }
+
+    #[test]
+    fn settings_overhaul_v1_disables_hot_corner_and_clears_keep_open_once() {
+        let mut legacy: Settings = serde_json::from_str(
+            r#"{"hotCorner":{"enabled":true,"corner":"topRight","delayMs":2000,"inGame":true},"shortcuts":{"keepOpen":{"code":"AltLeft","vk":18,"modifiers":[],"label":"Alt"}}}"#,
+        )
+        .unwrap();
+        assert!(!legacy.settings_overhaul_v1_migrated);
+        assert!(legacy.hot_corner.enabled);
+        assert!(legacy.shortcuts.keep_open.is_set());
+        assert!(legacy.migrate_settings_overhaul_v1());
+        assert!(!legacy.hot_corner.enabled);
+        assert!(!legacy.shortcuts.keep_open.is_set());
+        assert!(legacy.settings_overhaul_v1_migrated);
+        assert!(!legacy.migrate_settings_overhaul_v1());
     }
 }

@@ -26,27 +26,25 @@ const sections = computed<Section[]>(() => {
   const k = s?.shortcuts;
   const mod = keyLabel(k?.modCheck);
   const list: (Section | false)[] = [
-    { icon: "palette", title: "Theme", steps: [t("Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → Appearance. The theme is saved for all windows.")] },
+    { icon: "palette", title: "Theme", steps: [t("Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → General. The theme is saved for all windows.")] },
     {
       icon: "search",
       title: "Mod check",
       key: k?.modCheck,
       steps: [
         "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers.",
-        "Your tier rules colour the modifiers: click a modifier to mark its tiers ★ good, ⚠ fair or ⛔ low, for every item or only this item type.",
+        "Your stat rankings colour the modifiers and power Gear Score verdicts.",
       ].map((step) => t(step, { key: mod })),
     },
     {
-      icon: "search",
+      icon: "sliders-horizontal",
       title: "Advanced Trading",
       key: k?.advancedTrading,
       steps: [
-        "Open it with the Advanced Trading button of a price check, or with its own shortcut: it has none until you choose one in Options → Shortcuts. With no item under the cursor, the shortcut opens an empty search.",
-        "Fill the sections as on the trade site, or type in Find a filter or a modifier. The item's own value is beside a filter: click it to search at least that. Active filters are listed at the top: click one to remove it.",
-        "Modifiers go in groups: And, Not, If, Count or a weighted sum. Untick a modifier, a group or a section to keep it without applying it.",
-        "Press Search: 10 listings come, then 10 more on each click, up to the 100 the trade site gives.",
-        "Saved trades, at the top: Save keeps the whole form under a name. Open one to fill the form again; nothing is searched until you press Search. The league is the one of your options, unless you had chosen another one in the form.",
-        "Trade site opens the same search in your browser. Live search and weighted sums only work there, with your login.",
+        "Open it with the sliders icon beside the trade site button in Price check, or assign a shortcut in Options → Shortcuts.",
+        "Fill the sections as on the trade site, or type in Find a filter or a modifier. The item's own value is beside a filter: click it to search at least that.",
+        "Modifiers go in groups: And, Not, If, Count or a weighted sum. Press Search to fetch 10 listings at a time.",
+        "Trade site opens the same search in your browser.",
       ].map((step) => t(step)),
     },
     {
@@ -55,12 +53,8 @@ const sections = computed<Section[]>(() => {
       key: k?.tradeSearch,
       steps: [
         "Hover an item and press {key}: its modifiers show as rows, the best ones already ticked.",
-        "Untick a row, move a slider or type a value, then search: the cheapest offers show in the overlay.",
-        "Corrupted, Mirrored, Sanctified, Fractured: the search leaves none out at first, whatever the state of your item. To keep only these items, or leave them out, choose Yes or No in the lists.",
-        "Enchantments and instilled passive skills have their own rows, unticked at first: tick one to search for it.",
-        "The item's sockets have their own rows too, unticked at first. The copy doesn't say if one holds a Socket-Bound augment: the total counts those, Augmentable Sockets doesn't.",
+        "Untick a row, adjust values, then search: the cheapest offers show in the overlay.",
         "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days.",
-        "When a poe.ninja category doesn't answer, the others still show. Options → Price check names the missing ones, asked for again later: an item without a price isn't worth zero.",
       ].map((step) => t(step, { key: keyLabel(k?.tradeSearch) })),
     },
     {
@@ -71,34 +65,32 @@ const sections = computed<Section[]>(() => {
     },
     {
       icon: "user",
-      title: "Build profiles and backup",
+      title: "Build profiles & Stat ranking",
       steps: [
-        "Options → Build profiles: one profile per character, each with its own tier rules.",
-        "Options → Backup: export your settings, or only your profiles to share them with a friend. Your account name is left out unless you choose otherwise.",
-        "Your saved trades are exported with the settings. Imported, they are added to the ones already there.",
+        "Options → Build profile: manage one profile per character, apply starter/ascendancy presets, or share codes.",
+        "Options → Stat ranking: customize S+ to C modifier tiers and Gear Score verdict thresholds.",
       ].map((step) => t(step)),
     },
     !!s?.screenRead && {
       icon: "eye",
-      title: "Screen read (experimental)",
+      title: "Screen read",
       key: k?.screenRead,
       steps: [
-        "Runeshape tome: open it and press {key}: each reward's price shows beside its line. The prices go as soon as you press a key, click or scroll, and after 10 seconds at most. Press {key} again to read the page again.",
-        "Currency tab: open it and press {key}: the price of each stack shows in its cell, the tab's total above, for the tab's own slots (not the free ones at the bottom). “?” is an amount that can't be read for certain, “–” a currency without a price: neither is in the total.",
-        "Well of Souls: hover the item so that its name shows, then press {key}: each option's tier shows. If the item isn't recognised, hover it and press {mod}, then press {key} again.",
-        "It reads the screen with Windows OCR, only when you press the key: a line may now and then be missed or misread.",
+        "Expedition Rumour check: open Uncharted Waters and press {key} to see map names and tier ratings beside each line.",
+        "Expedition runes & rewards: open the Runeshape tome (or Currency tab) and press {key} to show live poe.ninja prices.",
+        "Well of Souls (Desecration): hover the item so its name shows, then press {key} to see each option's tier and stat rank.",
+        "Reads the screen on-demand with Windows OCR. Nothing is sent to the game.",
       ].map((step) => t(step, { key: keyLabel(k?.screenRead), mod })),
     },
     {
       icon: "panels-top-left",
       title: "The overlay",
       steps: [
-        "It closes when you click next to it, move the mouse away (hold {keep} to keep it), press {close} or leave the game.",
-        "The pin keeps it open: then move it and resize it from its edges.",
-        "The × at the top right closes it, pinned or not. Other pinned overlays stay open.",
-        "Every shortcut can be changed in Options → Shortcuts, with a key or a mouse button.",
-        "To have DabloonPoe quit with the game, tick Quit DabloonPoe when Path of Exile 2 closes in Options (off by default; it waits 10 seconds after the game closes).",
-      ].map((step) => t(step, { keep: keyLabel(k?.keepOpen), close: keyLabel(k?.closeOverlay) })),
+        "It closes when you click outside it, press {close}, or leave the game.",
+        "The pin keeps it open so you can move and resize it from its edges.",
+        "Every shortcut can be changed in Options → Shortcuts, with a key or mouse button.",
+        "To have DabloonPoe quit with the game, enable it under Options → General → Startup.",
+      ].map((step) => t(step, { close: keyLabel(k?.closeOverlay) })),
     },
   ];
   return list.filter((x): x is Section => !!x);

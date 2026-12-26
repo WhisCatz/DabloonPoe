@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import AppIcon from "./AppIcon.vue";
-// Options → Price check → Your account: the user's account name, so the price check hides their
-// own listings.
+// Options → Price check → PoE Account Name: highlights the user's own listings with a YOU badge.
 import { onMounted, onUnmounted, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -47,13 +46,16 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <div v-if="settings" class="own-account">
-    <p class="name">{{ t("PoE Account Name") }}</p>
-    <div class="row">
+  <div v-if="settings" class="setting-row stack own-account">
+    <div class="setting-info">
+      <span class="setting-name">{{ t("PoE Account Name") }}</span>
+      <span class="setting-desc">{{ t("Stored locally to highlight your own listings with a YOU badge.") }}</span>
+    </div>
+    <div class="setting-control account-controls">
       <template v-if="trade().account && !editingAccount">
         <input class="account" type="text" value="******" readonly />
-        <button @click="changeAccount">{{ t("Change") }}</button>
-        <button @click="removeAccount">{{ t("Remove") }}</button>
+        <button type="button" @click="changeAccount">{{ t("Change") }}</button>
+        <button type="button" @click="removeAccount">{{ t("Remove") }}</button>
       </template>
       <template v-else>
         <input
@@ -65,15 +67,15 @@ onUnmounted(() => unlisten?.());
           spellcheck="false"
           @keydown.enter="saveAccount"
         />
-        <button :disabled="!accountInput.trim()" @click="saveAccount">{{ t("Save") }}</button>
-        <button v-if="editingAccount" @click="editingAccount = false">{{ t("Cancel") }}</button>
+        <button type="button" :disabled="!accountInput.trim()" @click="saveAccount">{{ t("Save") }}</button>
+        <button v-if="editingAccount" type="button" @click="editingAccount = false">{{ t("Cancel") }}</button>
       </template>
-      <button class="link" @click="openSite">{{ t("Open pathofexile.com") }} <AppIcon name="external-link" /></button>
+      <button type="button" class="link" @click="openSite">{{ t("pathofexile.com") }} <AppIcon name="external-link" /></button>
     </div>
-    <p class="help">{{ t("Stored locally on this PC only — highlights your own trade listings with a YOU badge.") }}</p>
   </div>
 </template>
 
 <style scoped>
-.account { width: 14em; }
+.account { width: 13em; }
+.account-controls { gap: 0.45em; flex-wrap: wrap; }
 </style>
