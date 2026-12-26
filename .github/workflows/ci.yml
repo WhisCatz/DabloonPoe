@@ -1,4 +1,4 @@
-# Verifies frontend tests/build and Windows Rust tests/clippy on pull requests (no secrets, no releases).
+# Verifies frontend tests/build on Ubuntu for every PR and Windows Rust tests/clippy when Rust/Tauri inputs change.
 name: CI
 
 on:
@@ -8,9 +8,54 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  windows:
-    runs-on: windows-latest
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect Rust-affecting changes
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! CHANGED=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1...HEAD^2); then
+            echo "Diff failed; defaulting to running Rust checks."
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          RUST=false
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              src-tauri/*|src/item/fixtures/*|package.json|package-lock.json|.github/workflows/ci.yml)
+                RUST=true
+                break
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+
+  frontend:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +65,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure frontendDist directory exists for tauri::generate_context!
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          if (-not (Test-Path dist/index.html)) {
+            [IO.File]::WriteAllText((Join-Path (Resolve-Path dist) "index.html"), "", (New-Object Text.UTF8Encoding $false))
+          }
       - name: Rust toolchain
         run: |
           rustc --version
