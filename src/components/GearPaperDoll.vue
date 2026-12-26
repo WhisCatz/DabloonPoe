@@ -24,6 +24,8 @@ const props = withDefaults(
     compatibleSlots?: string[];
     /** Tighter sizing when embedded in the overlay. */
     compact?: boolean;
+    /** Optional Back button label when shown as a dedicated overlay view. */
+    backLabel?: string;
   }>(),
   { activeSet: 1, weaponSets: "swap", compact: false },
 );
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   remove: [slot: string];
   resetAll: [];
   setActiveSet: [set: 1 | 2];
+  back: [];
 }>();
 
 const confirmReset = ref(false);
@@ -144,6 +147,7 @@ function onConfirmReset() {
   <div class="paperdoll" :class="{ compact }">
     <div class="pd-head">
       <div class="pd-title-wrap">
+        <button v-if="backLabel" type="button" class="back-btn" @click="emit('back')">← {{ backLabel }}</button>
         <span class="pd-title">{{ t("My Gear") }}</span>
         <span class="pd-count">{{ totalEquipped }}</span>
         <span v-if="gearTotal.count" class="pd-score" :title="t('Total gear score across active equipped slots')">
@@ -281,7 +285,9 @@ function onConfirmReset() {
 .paperdoll { display: flex; flex-direction: column; gap: 0.4em; padding: 0.5em 0.6em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); }
 .paperdoll.compact { padding: 0.42em 0.5em; gap: 0.35em; }
 .pd-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; flex-wrap: wrap; }
-.pd-title-wrap { display: flex; align-items: baseline; gap: 0.4em; }
+.pd-title-wrap { display: flex; align-items: center; gap: 0.4em; }
+.back-btn { padding: 0.14em 0.52em; font-size: calc(var(--u) * 0.78); font-weight: 600; color: var(--text); background: var(--field); border: 1px solid var(--line2); border-radius: 5px; }
+.back-btn:hover { background: var(--btn-hover); border-color: var(--accent); }
 .pd-title { font-size: calc(var(--u) * 0.8); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
 .pd-count { font-size: calc(var(--u) * 0.76); padding: 0.05em 0.42em; border-radius: 99px; background: var(--field); border: 1px solid var(--line); color: var(--text2); font-variant-numeric: tabular-nums; }
 .pd-score { font-size: calc(var(--u) * 0.8); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }

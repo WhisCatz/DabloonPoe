@@ -171,12 +171,6 @@ export interface UpgradeDiff {
   pct?: number | null;
 }
 
-export interface CompareVerdict {
-  winner: "candidate" | "baseline" | "tradeoff" | "neutral";
-  label: string;
-  tooltip: string;
-}
-
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const avg = (r?: [number, number]) => (r ? (r[0] + r[1]) / 2 : 0);
 
@@ -310,20 +304,41 @@ export function upgradeDiffs(candidate: ItemMetrics, baseline: ItemMetrics): Upg
   return out;
 }
 
+export interface CompareVerdict {
+  winner: "candidate" | "baseline" | "tradeoff" | "neutral" | "mismatch";
+  label: string;
+  tooltip: string;
+}
+
 /**
  * Heuristic comparison verdict between candidate and baseline equipped item.
  * Combines the active build profile's Gear Score (when available) with item-local DPS / eHP / Ele Res,
- * surfacing "Trade-off" whenever metrics disagree instead of forcing a misleading winner.
+ * surfacing "Trade-off" whenever metrics disagree and warning when comparing different item classes.
  */
 export function compareVerdict(
   candidate: ItemMetrics,
   baseline: ItemMetrics,
-  opts?: { candidateScore?: number; baselineScore?: number; isUnique?: boolean; profileName?: string },
+  opts?: {
+    candidateScore?: number;
+    baselineScore?: number;
+    isUnique?: boolean;
+    profileName?: string;
+    candidateClass?: string;
+    baselineClass?: string;
+  },
 ): CompareVerdict {
   const profileLabel = opts?.profileName ? `Profile: ${opts.profileName}` : "Active build profile";
   const disclaimer = opts?.isUnique
     ? "Unique modifiers aren't scored — check Mod differences for build-defining effects. Item-local estimate only (not a PoB simulation)."
-    : `${profileLabel}. Based on Gear Score and item-local DPS/eHP/Ele Res (not a full PoB simulation). Switch profiles for build-specific weighting.`;
+    : `${profileLabel}. Based on Gear Score and item-local DPS/eHP/Ele Res (not a full PoB simulation). Switch profiles in Options → Item check for build-specific weighting.`;
+
+  if (opts?.candidateClass && opts?.baselineClass && opts.candidateClass !== opts.baselineClass) {
+    return {
+      winner: "mismatch",
+      label: `Different type: ${opts.candidateClass} vs ${opts.baselineClass}`,
+      tooltip: `Comparing ${opts.candidateClass} against ${opts.baselineClass}. Check Weapon Set I / II if this wasn't intentional — stats across different weapon/offhand classes aren't directly comparable.`,
+    };
+  }
 
   const hasScore = opts?.candidateScore != null && opts?.baselineScore != null;
   const scoreDiff = hasScore ? r1(opts!.candidateScore! - opts!.baselineScore!) : null;
@@ -345,11 +360,11 @@ export function compareVerdict(
 
   if (scoreDiff != null) {
     if (scoreDiff > 0) {
-      if (metricDir === "down") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher Gear Score, lower base stats. ${disclaimer}` };
+      if (metricDir === "down") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher Gear Score (+${scoreDiff}), lower base stats. ${disclaimer}` };
       return { winner: "candidate", label: "Likely Upgrade", tooltip: disclaimer };
     }
     if (scoreDiff < 0) {
-      if (metricDir === "up") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher base stats, lower Gear Score. ${disclaimer}` };
+      if (metricDir === "up") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher base stats, lower Gear Score (${scoreDiff}). ${disclaimer}` };
       return { winner: "baseline", label: "Current Better", tooltip: disclaimer };
     }
   }

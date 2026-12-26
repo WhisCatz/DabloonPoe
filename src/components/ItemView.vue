@@ -7,12 +7,13 @@ import { computed, onUnmounted, ref, watch } from "vue";
 import { modData, readItem } from "../mod-data";
 import { compareEffects, compareVerdict, formatPercentDelta, groupEffects, parsedItemMetrics, percentDelta, upgradeDiffs } from "../item/compare-effects";
 import { gameName, t } from "../i18n";
-import type { ItemSection, ScoreLevel } from "../settings";
+import type { ItemSection, MapProfile, ScoreLevel } from "../settings";
 import { affixSlots, isFractured, isSimpleCopy, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
 import { TOOLTIP_HIGHLIGHT } from "../tooltip";
 import { gearSlotsFor, inactiveSlot, slotTitle } from "../item/gear-slots";
 import { tiersTooltip as sharedTiersTooltip } from "../item/tiers-tooltip";
+import { isDefaultMarketProfile } from "../profiles";
 import {
   baseTiers,
   currentModTiers,
@@ -22,8 +23,8 @@ import {
   type BaseProps,
   type ModTier,
 } from "../item/possible-mods";
-import { defaultScope, gradeColourOf, hasScores, itemGrades, itemScore, modTypes, rangeLabel, ruleFor, verdict, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
-import TierMarks from "./TierMarks.vue";
+import { defaultScope, hasScores, itemScore, modTypes, ruleFor, scoreSkipped, verdict, withRule, type ItemRules, type RuleMode } from "../item/item-rules";
+import { STAT_RANKS, rankInfo, rankOfRule, ruleFromRank, type StatRank } from "../item/stat-ranking";
 
 const props = withDefaults(
   defineProps<{
@@ -31,16 +32,16 @@ const props = withDefaults(
     columns?: number;
     /** Parts left out (overlay settings). */
     hidden?: ItemSection[];
-    /** Item check: the build profile's tier rules (undefined: the item check is off). */
+    /** Item check: the build profile's stat ranking rules (undefined: the item check is off). */
     rules?: ItemRules;
     /** Gear score verdicts (undefined: the score isn't shown). */
     scoreLevels?: ScoreLevel[];
-    /** Item types excluded from gear score (for paper-doll slot badges). */
+    /** Item types excluded from gear score (for paper-doll slot badges and compare guard). */
     scoreSkip?: string[];
     /** Whether gear score is enabled in settings. */
     showScore?: boolean;
     /** Available build profiles for quick switching in comparison mode. */
-    profiles?: { name: string }[];
+    profiles?: MapProfile[];
     /** Index of the active build profile. */
     activeProfileIndex?: number;
     /** The user's own gear, saved by hand (slot → item text), to compare with. */
@@ -107,18 +108,27 @@ const mine = computed(() => {
   return text ? readItem(text) : null;
 });
 const isComparing = computed(() => Boolean(comparing.value && mine.value));
-watch(isComparing, (active) => emit("compareActive", active), { immediate: true });
+watch(() => isComparing.value && !showPaperDoll.value, (active) => emit("compareActive", active), { immediate: true });
 
 const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
 const effectRows = computed(() => (mine.value ? compareEffects(props.item, mine.value, modData) : []));
 const effectGroups = computed(() => groupEffects(effectRows.value));
-const mineScore = computed(() => (mine.value && score.value && props.rules ? itemScore(mine.value, modData, props.rules) : undefined));
+const mineScore = computed(() => {
+  if (!mine.value || !score.value || !props.rules || scoreSkipped(mine.value, props.scoreSkip)) return undefined;
+  const res = itemScore(mine.value, modData, props.rules);
+  return res.parts.some((p) => p !== undefined) ? res : undefined;
+});
 const candidateMetrics = computed(() => (mine.value ? parsedItemMetrics(props.item, modData) : null));
 const baselineMetrics = computed(() => (mine.value ? parsedItemMetrics(mine.value, modData) : null));
 const compareDiffs = computed(() => (candidateMetrics.value && baselineMetrics.value ? upgradeDiffs(candidateMetrics.value, baselineMetrics.value) : []));
-const activeProfileName = computed(() => {
+const activeProfileObj = computed(() => {
   if (!props.profiles?.length) return undefined;
-  return props.profiles[props.activeProfileIndex ?? 0]?.name ?? props.profiles[0]?.name;
+  return props.profiles[props.activeProfileIndex ?? 0] ?? props.profiles[0];
+});
+const activeProfileName = computed(() => {
+  const p = activeProfileObj.value;
+  if (!p) return undefined;
+  return p.name === "Default" && isDefaultMarketProfile(p) ? "Market Value" : p.name;
 });
 const verdictResult = computed(() => {
   if (!candidateMetrics.value || !baselineMetrics.value) return null;
@@ -127,16 +137,18 @@ const verdictResult = computed(() => {
     baselineScore: mineScore.value?.total,
     isUnique: props.item.rarity === "Unique" || mine.value?.rarity === "Unique",
     profileName: activeProfileName.value,
+    candidateClass: props.item.itemClass,
+    baselineClass: mine.value?.itemClass,
   });
 });
 const scorePctText = computed(() =>
   score.value && mineScore.value ? formatPercentDelta(percentDelta(score.value.total, mineScore.value.total)) : "",
 );
 
-// Collapsible sections: mod diffs open in compare mode; item modifier groups auto-collapse in compare mode.
+// Collapsible sections: open by default (including Prefixes/Suffixes in compare mode), clickable to fold.
 const showModDiff = ref(true);
 const collapsedGroups = ref<Record<string, boolean>>({});
-const isGroupCollapsed = (key: string) => (key in collapsedGroups.value ? collapsedGroups.value[key] : isComparing.value);
+const isGroupCollapsed = (key: string) => Boolean(collapsedGroups.value[key]);
 function toggleGroup(key: string) {
   collapsedGroups.value = { ...collapsedGroups.value, [key]: !isGroupCollapsed(key) };
   emit("layout");
@@ -177,6 +189,7 @@ const slotLabel = (slot: string) => {
 const anySaved = computed(() => gearSlots.value.some((s) => props.myGear?.[s]));
 function toggleCompare(slot: string) {
   comparing.value = comparing.value === slot ? null : slot;
+  showPaperDoll.value = false;
   collapsedGroups.value = {};
   showModDiff.value = true;
   emit("layout");
@@ -198,12 +211,12 @@ const MANUAL =
   "Your gear is saved by hand: copy your own item in game, then click \"This is my gear\". DabloonPoe never reads what your character wears: doing it automatically would break GGG's rules.";
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "=");
 
-// Item check: each modifier coloured by the profile's rule on its family.
+// Item check: S+ / S / A / B / C stat rank chips from the active build profile.
 const types = computed(() => (props.rules ? modTypes(props.item, data) : []));
-const modGrades = computed(() => (props.rules ? itemGrades(props.item, data, props.rules) : []));
-const gradeCount = (g: string) => modGrades.value.filter((x) => x === g).length;
-const hasGrades = computed(() => modGrades.value.some(Boolean));
-const gradeColour = computed(() => gradeColourOf(modGrades.value));
+const modRanks = computed<(StatRank | undefined)[]>(() =>
+  types.value.map((type) => (props.rules && type ? rankOfRule(ruleFor(props.rules, type, props.item.itemClass)) : undefined)),
+);
+const rankClass = (rk: StatRank) => `rk-${rk.replace("+", "p")}`;
 const editing = ref<number | null>(null);
 const editScope = ref("");
 watch(() => props.item, () => (editing.value = null));
@@ -223,31 +236,32 @@ function toggleEdit(index: number) {
   }
   emit("layout");
 }
-const editedRule = computed(() => {
+const editedRank = computed<StatRank | undefined>(() => {
   if (editing.value === null || !props.rules) return undefined;
   const type = types.value[editing.value]!;
-  return props.rules.rules.find((r) => r.type === type && r.itemClass === editScope.value);
+  return rankOfRule(props.rules.rules.find((r) => r.type === type && r.itemClass === editScope.value));
 });
-function setRule(ranges: RuleRanges) {
+function setModRank(rank: StatRank) {
   if (editing.value === null || !props.rules) return;
-  const next = withRule(props.rules, types.value[editing.value]!, editScope.value, ranges);
-  emit("rules", { ...next, mode: modeFor(props.rules.mode, editScope.value) });
+  const type = types.value[editing.value]!;
+  const next = editedRank.value === rank ? withRule(props.rules, type, editScope.value, null) : withRule(props.rules, type, editScope.value, ruleFromRank(rank));
+  emit("rules", { ...next, preset: "custom", mode: modeFor(props.rules.mode, editScope.value) });
 }
 const modeFor = (mode: RuleMode, scope: string): RuleMode =>
   (mode === "global" && scope) || (mode === "perType" && !scope) ? "exceptions" : mode;
 const scopeTitle = computed(() =>
   props.rules && modeFor(props.rules.mode, editScope.value) !== props.rules.mode
-    ? t("Setting a mark here switches the item check to \"Global, with exceptions by item type\" (Options → Item check).")
-    : t("Where this rule applies: every item, or only this item type."),
+    ? t("Setting a rank here switches the item check to \"Global, with exceptions by item type\" (Options → Item check).")
+    : t("Where this rank applies: every item, or only this item type."),
 );
 const ruleTitle = (index: number) => {
-  const rule = props.rules && types.value[index] ? ruleFor(props.rules, types.value[index]!, props.item.itemClass) : undefined;
-  const parts = rule
-    ? (["good", "fair", "low"] as const).flatMap((g) => (rule[g] ? [`${{ good: "★", fair: "⚠", low: "⛔" }[g]} ${rangeLabel(rule[g]!)}`] : []))
-    : [];
-  return parts.length
-    ? t("Your rule: {rule}. Click to change it.", { rule: parts.join(" · ") })
-    : t("Click to mark which tiers of this modifier are wanted, fair or too low for your build.");
+  const rk = modRanks.value[index];
+  const pts = score.value?.parts[index];
+  const info = rk ? rankInfo(rk) : undefined;
+  const base = info ? `${info.label}${pts != null ? ` · ${pts} pts` : ""}` : pts != null ? `${pts} pts` : "";
+  return base
+    ? t("{info}. Click to change this stat's rank.", { info: base })
+    : t("Click to set this modifier's stat rank (S+ / S / A / B / C) for your build.");
 };
 
 const slots = computed(() => affixSlots(props.item));
@@ -310,7 +324,7 @@ const dpsTitle = computed(() =>
 );
 
 watch(
-  () => ({ grade: gradeColour.value, score: score.value ? scoreVerdict.value?.color : undefined }),
+  () => ({ score: score.value ? scoreVerdict.value?.color : undefined }),
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
@@ -342,6 +356,9 @@ onUnmounted(() => headObserver.disconnect());
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       {{ item.itemClass }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
+      <span v-if="score" class="meta-score" :style="{ color: readable(scoreVerdict?.color ?? 'var(--muted)') }">
+        · <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
+      </span>
       <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
       <span v-if="item.unidentified" class="warn">
         · {{ item.unidentifiedTier ? t("Unidentified (Tier {tier})", { tier: item.unidentifiedTier }) : t("Unidentified") }}</span
@@ -350,19 +367,11 @@ onUnmounted(() => headObserver.disconnect());
     <div v-if="allocated.length" class="current">
       <p v-for="allocation in allocated" :key="allocation" class="mod-lines">{{ allocation }}</p>
     </div>
-    <p v-if="hasGrades" class="grades">
-      <span v-if="gradeCount('good')" class="g-good">★ {{ t(gradeCount("good") === 1 ? "1 good modifier" : "{n} good modifiers", { n: gradeCount("good") }) }}</span>
-      <span v-if="gradeCount('fair')" class="g-fair">⚠ {{ t(gradeCount("fair") === 1 ? "1 fair" : "{n} fair", { n: gradeCount("fair") }) }}</span>
-      <span v-if="gradeCount('low')" class="g-low">⛔ {{ t(gradeCount("low") === 1 ? "1 low tier" : "{n} low tiers", { n: gradeCount("low") }) }}</span>
-    </p>
-    <p v-if="score" class="gear-score" :style="{ color: readable(scoreVerdict?.color ?? 'var(--muted)') }">
-      <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
-    </p>
     <div v-if="gearSlots.length && itemText" class="my-gear">
       <span v-if="savedHere" class="saved-here">✓ {{ t("Saved as my gear ({slot})", { slot: slotLabel(savedHere) }) }}</span>
       <button
         v-if="comparableSlots.length === 1"
-        :class="{ on: comparing === comparableSlots[0] }"
+        :class="{ on: comparing === comparableSlots[0] && !showPaperDoll }"
         :title="t('Compare this item with the one you saved as yours.')"
         @click="toggleCompare(comparableSlots[0])"
       >
@@ -370,7 +379,7 @@ onUnmounted(() => headObserver.disconnect());
       </button>
       <button
         v-else-if="comparableSlots.length > 1"
-        :class="{ on: isComparing }"
+        :class="{ on: isComparing && !showPaperDoll }"
         :title="t('Compare this item with your saved gear.')"
         @click="toggleCompare(comparing ?? comparableSlots[0])"
       >
@@ -411,6 +420,7 @@ onUnmounted(() => headObserver.disconnect());
     <GearPaperDoll
       v-if="showPaperDoll"
       compact
+      :back-label="isComparing ? t('Comparison') : t('Item')"
       :my-gear="myGear"
       :active-set="activeSet"
       :weapon-sets="weaponSets"
@@ -420,227 +430,240 @@ onUnmounted(() => headObserver.disconnect());
       :show-score="showScore"
       :active-slot="comparing"
       :compatible-slots="gearSlots"
+      @back="togglePaperDoll"
       @select="onPaperDollSelect"
       @remove="(slot) => emit('saveGear', slot, null)"
       @reset-all="emit('resetGear')"
       @set-active-set="(s) => emit('setActiveSet', s)"
     />
 
-    <p v-if="dps && !hidden.includes('dps')" class="pane dps" :title="dpsTitle">
-      <span class="dps-total">{{ t("DPS") }} {{ formatDps(dps.total) }}</span>
-      <span v-if="dps.physical"> · {{ t("Physical") }} <b class="phys">{{ formatDps(dps.physical) }}</b></span>
-      <span v-if="dps.elemental"> · {{ t("Elemental") }} <b class="ele">{{ formatDps(dps.elemental) }}</b></span>
-      <span v-if="dps.chaos"> · {{ t("Chaos") }} <b class="chaos">{{ formatDps(dps.chaos) }}</b></span>
-      <span v-if="dps.physicalAtQ20 && dps.physicalAtQ20 - dps.physical >= 0.5" class="q20">
-        · {{ t("Physical at 20% quality: {dps}", { dps: formatDps(dps.physicalAtQ20) }) }}</span
-      >
-    </p>
-    <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn note-warn">
-      {{ t("Unidentified: its modifiers stay hidden until you identify it.") }}
-    </p>
-    <p v-else-if="isSimpleCopy(item)" class="warn note-warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
+    <template v-else>
+      <p v-if="dps && !hidden.includes('dps') && !isComparing" class="pane dps" :title="dpsTitle">
+        <span class="dps-total">{{ t("DPS") }} {{ formatDps(dps.total) }}</span>
+        <span v-if="dps.physical"> · {{ t("Physical") }} <b class="phys">{{ formatDps(dps.physical) }}</b></span>
+        <span v-if="dps.elemental"> · {{ t("Elemental") }} <b class="ele">{{ formatDps(dps.elemental) }}</b></span>
+        <span v-if="dps.chaos"> · {{ t("Chaos") }} <b class="chaos">{{ formatDps(dps.chaos) }}</b></span>
+        <span v-if="dps.physicalAtQ20 && dps.physicalAtQ20 - dps.physical >= 0.5" class="q20">
+          · {{ t("Physical at 20% quality: {dps}", { dps: formatDps(dps.physicalAtQ20) }) }}</span
+        >
+      </p>
+      <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn note-warn">
+        {{ t("Unidentified: its modifiers stay hidden until you identify it.") }}
+      </p>
+      <p v-else-if="isSimpleCopy(item)" class="warn note-warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
 
-    <div class="compare-body" :class="{ split: isComparing }">
-      <div v-if="comparing && mine" class="pane compare compare-left">
-        <div class="compare-bar">
-          <div v-if="comparableSlots.length > 1" class="slot-tabs" role="tablist">
-            <button
-              v-for="slot in comparableSlots"
-              :key="slot"
-              type="button"
-              class="slot-tab"
-              :class="{ on: comparing === slot }"
-              @click="comparing = slot"
-            >{{ slotLabel(slot) }}</button>
-          </div>
-          <span
-            v-if="verdictResult"
-            class="verdict-pill hint"
-            :class="`v-${verdictResult.winner}`"
-            :title="verdictResult.tooltip"
-          >
-            {{ verdictResult.winner === 'candidate' || verdictResult.winner === 'baseline' ? '✓ ' : verdictResult.winner === 'tradeoff' ? '⇄ ' : '' }}{{ t(verdictResult.label) }} ⓘ
-          </span>
-          <div v-if="profiles && profiles.length > 1" class="profile-pick" :title="t('Switch build profile used for Gear Score and comparison verdict')">
-            <select
-              class="profile-select"
-              :value="activeProfileIndex ?? 0"
-              :aria-label="t('Build profile')"
-              @change="emit('selectProfile', Number(($event.target as HTMLSelectElement).value))"
-            >
-              <option v-for="(p, idx) in profiles" :key="idx" :value="idx">{{ p.name }}</option>
-            </select>
-          </div>
-          <button
-            v-else-if="activeProfileName"
-            type="button"
-            class="profile-chip"
-            :title="t('Active build profile: {name}. Click to customize in Options → Item check.', { name: activeProfileName })"
-            @click="emit('openOption', 'Item check')"
-          >{{ activeProfileName }}</button>
-        </div>
-
-        <div class="compare-grid">
-          <div class="compare-card" :class="{ winner: verdictResult?.winner === 'baseline' }">
-            <div class="kicker-row">
-              <p class="compare-kicker">{{ t("Current Equipped") }}</p>
-              <span v-if="verdictResult?.winner === 'baseline'" class="winner-tag">{{ t("Better") }}</span>
-            </div>
-            <p class="compare-name">{{ mine.name ? `${mine.name} — ${mine.baseType}` : mine.baseType }}</p>
-            <p class="compare-sub">
-              {{ mine.itemClass }}<template v-if="mine.itemLevel"> · ilvl {{ mine.itemLevel }}</template><template v-if="mine.quality"> · +{{ mine.quality }}% Q</template>
-            </p>
-            <div class="metric-tiles">
-              <div v-for="d in compareDiffs" :key="'m-' + d.id" class="metric-tile">
-                <span class="tile-label">{{ t(d.label) }}</span>
-                <strong class="tile-val">{{ d.baseline }}{{ d.unit ?? "" }}</strong>
-              </div>
-              <div v-if="mineScore" class="metric-tile">
-                <span class="tile-label">{{ t("Gear score") }}</span>
-                <strong class="tile-val">{{ mineScore.total }}</strong>
-              </div>
-            </div>
-          </div>
-
-          <div class="compare-card candidate" :class="{ winner: verdictResult?.winner === 'candidate' }">
-            <div class="kicker-row">
-              <p class="compare-kicker">{{ t("This Item (Candidate)") }}</p>
-              <span v-if="verdictResult?.winner === 'candidate'" class="winner-tag">{{ t("Better") }}</span>
+      <div class="compare-body" :class="{ split: isComparing }">
+        <div v-if="comparing && mine" class="pane compare compare-left">
+          <div class="compare-bar">
+            <div v-if="comparableSlots.length > 1" class="slot-tabs" role="tablist">
               <button
-                v-if="!savedHere && itemText && comparing"
+                v-for="slot in comparableSlots"
+                :key="slot"
                 type="button"
-                class="equip-btn"
-                :title="t('Replace your saved {slot} with this item', { slot: slotLabel(comparing) })"
-                @click="saveIn(comparing)"
-              >{{ t("Equip") }}</button>
+                class="slot-tab"
+                :class="{ on: comparing === slot }"
+                @click="comparing = slot"
+              >{{ slotLabel(slot) }}</button>
             </div>
-            <p class="compare-name">{{ item.name ? `${item.name} — ${item.baseType}` : item.baseType }}</p>
-            <p class="compare-sub">
-              {{ item.itemClass }}<template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template><template v-if="item.quality"> · +{{ item.quality }}% Q</template>
-            </p>
-            <div class="metric-tiles">
-              <div v-for="d in compareDiffs" :key="'c-' + d.id" class="metric-tile">
-                <span class="tile-label">{{ t(d.label) }}</span>
-                <strong class="tile-val">{{ d.candidate }}{{ d.unit ?? "" }}</strong>
-              </div>
-              <div v-if="score" class="metric-tile">
-                <span class="tile-label">{{ t("Gear score") }}</span>
-                <strong class="tile-val">{{ score.total }}</strong>
-              </div>
+            <span
+              v-if="verdictResult"
+              class="verdict-pill hint"
+              :class="`v-${verdictResult.winner}`"
+              :title="verdictResult.tooltip"
+            >
+              {{ verdictResult.winner === 'candidate' || verdictResult.winner === 'baseline' ? '✓ ' : verdictResult.winner === 'tradeoff' ? '⇄ ' : verdictResult.winner === 'mismatch' ? '⚠ ' : '' }}{{ t(verdictResult.label) }} ⓘ
+            </span>
+            <div v-if="profiles && profiles.length > 1" class="profile-pick" :title="t('Switch build profile used for Gear Score and comparison verdict')">
+              <select
+                class="profile-select"
+                :value="activeProfileIndex ?? 0"
+                :aria-label="t('Build profile')"
+                @change="emit('selectProfile', Number(($event.target as HTMLSelectElement).value))"
+              >
+                <option v-for="(p, idx) in profiles" :key="idx" :value="idx">{{ p.name === 'Default' && isDefaultMarketProfile(p) ? 'Market Value' : p.name }}</option>
+              </select>
             </div>
+            <button
+              v-else-if="activeProfileName"
+              type="button"
+              class="profile-chip"
+              :title="t('Active build profile: {name}. Click to customize in Options → Item check.', { name: activeProfileName })"
+              @click="emit('openOption', 'Item check')"
+            >{{ activeProfileName }}</button>
           </div>
-        </div>
 
-        <div v-if="compareDiffs.length || (score && mineScore)" class="upgrade-box">
-          <div class="upgrade-head">
-            <span>{{ t("Upgrade Comparison") }}</span>
-            <span class="upgrade-vs">{{ item.name || item.baseType }} vs {{ mine.name || mine.baseType }}</span>
-          </div>
-          <div class="upgrade-pills">
-            <span
-              v-for="d in compareDiffs"
-              :key="'u-' + d.id"
-              class="upgrade-pill"
-              :class="{ up: d.diff > 0, down: d.diff < 0 }"
-            >
-              {{ t(d.label) }}: {{ signed(d.diff) }}{{ d.unit ?? "" }}<span v-if="formatPercentDelta(d.pct)" class="pill-pct"> ({{ formatPercentDelta(d.pct) }})</span>
-            </span>
-            <span
-              v-if="score && mineScore && score.total !== mineScore.total"
-              class="upgrade-pill"
-              :class="{ up: score.total > mineScore.total, down: score.total < mineScore.total }"
-            >
-              {{ t("Gear score") }}: {{ signed(Math.round((score.total - mineScore.total) * 10) / 10) }}<span v-if="scorePctText" class="pill-pct"> ({{ scorePctText }})</span>
-            </span>
-          </div>
-        </div>
-
-        <p v-if="!compareDiffs.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
-      </div>
-
-      <div class="compare-right">
-        <div v-if="comparing && mine && effectGroups.length" class="pane mod-diff-pane">
-          <button type="button" class="mod-diff-toggle" :aria-expanded="showModDiff" @click="toggleModDiff">
-            {{ showModDiff ? "▾" : "▸" }} {{ t("Mod differences ({n})", { n: effectRows.length }) }}
-          </button>
-          <template v-if="showModDiff">
-            <section v-for="group in effectGroups" :key="group.kind" class="effect-group" :class="group.kind">
-              <h4>{{ t(group.title) }}</h4>
-              <p v-for="(r, i) in group.rows" :key="i" class="effect-line">
-                <span>{{ group.kind === 'added' ? '+ ' : group.kind === 'removed' ? '− ' : '' }}{{ r.line }}</span>
-                <span v-if="r.kind === 'changed'" class="effect-change"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
+          <div class="compare-grid">
+            <div class="compare-card" :class="{ winner: verdictResult?.winner === 'baseline' }">
+              <div class="kicker-row">
+                <p class="compare-kicker">{{ t("Current Equipped") }}</p>
+                <span v-if="verdictResult?.winner === 'baseline'" class="winner-tag hint" :title="verdictResult.tooltip">{{ t("Better") }} ⓘ</span>
+              </div>
+              <p class="compare-name">{{ mine.name ? `${mine.name} — ${mine.baseType}` : mine.baseType }}</p>
+              <p class="compare-sub">
+                {{ mine.itemClass }}<template v-if="mine.itemLevel"> · ilvl {{ mine.itemLevel }}</template><template v-if="mine.quality"> · +{{ mine.quality }}% Q</template>
               </p>
-            </section>
-          </template>
+              <div class="metric-tiles">
+                <div v-for="d in compareDiffs" :key="'m-' + d.id" class="metric-tile">
+                  <span class="tile-label">{{ t(d.label) }}</span>
+                  <strong class="tile-val">{{ d.baseline }}{{ d.unit ?? "" }}</strong>
+                </div>
+                <div v-if="mineScore" class="metric-tile">
+                  <span class="tile-label">{{ t("Gear score") }}</span>
+                  <strong class="tile-val">{{ mineScore.total }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="compare-card candidate" :class="{ winner: verdictResult?.winner === 'candidate' }">
+              <div class="kicker-row">
+                <p class="compare-kicker">{{ t("This Item (Candidate)") }}</p>
+                <span v-if="verdictResult?.winner === 'candidate'" class="winner-tag hint" :title="verdictResult.tooltip">{{ t("Better") }} ⓘ</span>
+              </div>
+              <p class="compare-name">{{ item.name ? `${item.name} — ${item.baseType}` : item.baseType }}</p>
+              <p class="compare-sub">
+                {{ item.itemClass }}<template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template><template v-if="item.quality"> · +{{ item.quality }}% Q</template>
+              </p>
+              <div class="metric-tiles">
+                <div
+                  v-for="d in compareDiffs"
+                  :key="'c-' + d.id"
+                  class="metric-tile"
+                  :title="d.id === 'pdps' && dps?.physicalAtQ20 && dps.physicalAtQ20 - dps.physical >= 0.5 ? t('Physical at 20% quality: {dps}', { dps: formatDps(dps.physicalAtQ20) }) : undefined"
+                >
+                  <span class="tile-label">{{ t(d.label) }}</span>
+                  <strong class="tile-val">{{ d.candidate }}{{ d.unit ?? "" }}</strong>
+                </div>
+                <div v-if="score && mineScore" class="metric-tile">
+                  <span class="tile-label">{{ t("Gear score") }}</span>
+                  <strong class="tile-val">{{ score.total }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="compareDiffs.length || (score && mineScore)" class="upgrade-box">
+            <div class="upgrade-head">
+              <span>{{ t("Upgrade Comparison") }}</span>
+              <span class="upgrade-vs">{{ item.name || item.baseType }} vs {{ mine.name || mine.baseType }}</span>
+            </div>
+            <div class="upgrade-pills">
+              <span
+                v-for="d in compareDiffs"
+                :key="'u-' + d.id"
+                class="upgrade-pill"
+                :class="{ up: d.diff > 0, down: d.diff < 0 }"
+              >
+                {{ t(d.label) }}: {{ signed(d.diff) }}{{ d.unit ?? "" }}<span v-if="formatPercentDelta(d.pct)" class="pill-pct"> ({{ formatPercentDelta(d.pct) }})</span>
+              </span>
+              <span
+                v-if="score && mineScore && score.total !== mineScore.total"
+                class="upgrade-pill"
+                :class="{ up: score.total > mineScore.total, down: score.total < mineScore.total }"
+              >
+                {{ t("Gear score") }}: {{ signed(Math.round((score.total - mineScore.total) * 10) / 10) }}<span v-if="scorePctText" class="pill-pct"> ({{ scorePctText }})</span>
+              </span>
+            </div>
+          </div>
+
+          <div v-if="effectGroups.length" class="mod-diff-wrap">
+            <button type="button" class="mod-diff-toggle" :aria-expanded="showModDiff" @click="toggleModDiff">
+              {{ showModDiff ? "▾" : "▸" }} {{ t("Mod differences ({n})", { n: effectRows.length }) }}
+            </button>
+            <template v-if="showModDiff">
+              <section v-for="group in effectGroups" :key="group.kind" class="effect-group" :class="group.kind">
+                <h4>{{ t(group.title) }}</h4>
+                <p v-for="(r, i) in group.rows" :key="i" class="effect-line">
+                  <span>{{ group.kind === 'added' ? '+ ' : group.kind === 'removed' ? '− ' : '' }}{{ r.line }}</span>
+                  <span v-if="r.kind === 'changed'" class="effect-change"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
+                </p>
+              </section>
+            </template>
+          </div>
+
+          <p v-if="!compareDiffs.length && !effectRows.length && !mineScore" class="effect">{{ t("Nothing to compare on these two items.") }}</p>
         </div>
 
-        <div v-if="uniqueMods.length" class="group unique-mods" data-role="defence">
-          <button
-            type="button"
-            class="tab-label tab-toggle"
-            :aria-expanded="!isGroupCollapsed('unique')"
-            @click="toggleGroup('unique')"
-          >
-            <span class="chev">{{ isGroupCollapsed('unique') ? "▸" : "▾" }}</span>
-            {{ t("Unique modifiers") }}
-            <span class="muted">({{ uniqueMods.length }})</span>
-          </button>
-          <ul v-if="!isGroupCollapsed('unique')" class="current">
-            <li v-for="(mod, i) in uniqueMods" :key="i" class="glass-row" :data-role="mod.kind === 'implicit' ? 'implicit' : 'defence'" :class="{ implicit: mod.kind === 'implicit' }">
-              <span class="mod-lines"><span v-for="line in mod.lines" :key="line"><GameTerms :text="line.replace(/\s+[—-]\s+(Unscalable Value|Valeur non modifiable)$/i, '')" /></span></span>
-            </li>
-          </ul>
-        </div>
-        <div v-else class="groups" :style="{ gridTemplateColumns: isComparing ? 'minmax(0, 1fr)' : `repeat(${columns}, 1fr)` }">
-          <div v-for="group in groups" :key="group.label" class="group" :data-role="SIDE[group.key]">
+        <div class="compare-right">
+          <div v-if="uniqueMods.length" class="group unique-mods" data-role="defence">
             <button
               type="button"
               class="tab-label tab-toggle"
-              :aria-expanded="!isGroupCollapsed(group.key)"
-              @click="toggleGroup(group.key)"
+              :aria-expanded="!isGroupCollapsed('unique')"
+              @click="toggleGroup('unique')"
             >
-              <span class="chev">{{ isGroupCollapsed(group.key) ? "▸" : "▾" }}</span>
-              {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
-              <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
-              <span v-else class="muted">{{ t("full") }}</span>
+              <span class="chev">{{ isGroupCollapsed('unique') ? "▸" : "▾" }}</span>
+              {{ t("Unique modifiers") }}
+              <span class="muted">({{ uniqueMods.length }})</span>
             </button>
-            <ul v-if="!isGroupCollapsed(group.key)" class="current">
-              <template v-for="({ mod, index, tiers }, i) in group.mods" :key="i">
-              <li
-                tabindex="0"
-                class="glass-row"
-                :class="[
-                  { hint: tiers, fractured: isFractured(mod), 'rule-click': rules && types[index], open: editing === index },
-                  modGrades[index] ? `g-${modGrades[index]}` : '',
-                ]"
-                :title="
-                  tiersTooltip(tiers, mod.tier) +
-                  (isFractured(mod) ? `\n\n${t('Fractured')}` : '') +
-                  (rules && types[index] ? `\n\n${ruleTitle(index)}` : '')
-                "
-                @click="rules && types[index] && toggleEdit(index)"
-              >
-                <span class="tier" :class="tierClass(mod.tier)">T{{ mod.tier }}<span v-if="tiers" class="of">/{{ tiers.length }}</span></span>
-                <span class="mod-lines"
-                  ><span v-for="(line, j) in mod.lines" :key="line"
-                    ><GameTerms :text="line" /><span v-if="j === 0 && isFractured(mod)" class="fractured-badge">◈ {{ t("Fractured") }}</span></span
-                  ></span
-                >
-                <span v-if="score?.parts[index] != null" class="pts" :title="t('Gear score points of this tier')">{{ t("{n} pts", { n: score.parts[index]! }) }}</span>
+            <ul v-if="!isGroupCollapsed('unique')" class="current">
+              <li v-for="(mod, i) in uniqueMods" :key="i" class="glass-row" :data-role="mod.kind === 'implicit' ? 'implicit' : 'defence'" :class="{ implicit: mod.kind === 'implicit' }">
+                <span class="mod-lines"><span v-for="line in mod.lines" :key="line"><GameTerms :text="line.replace(/\s+[—-]\s+(Unscalable Value|Valeur non modifiable)$/i, '')" /></span></span>
               </li>
-              <li v-if="rules && editing === index" class="rule-edit">
-                <select v-model="editScope" :title="scopeTitle">
-                  <option value="">{{ t("Every item") }}</option>
-                  <option :value="item.itemClass">{{ t("Only {type}", { type: item.itemClassLabel ?? item.itemClass }) }}</option>
-                </select>
-                <TierMarks :ranges="editedRule" :tiers="tiers?.length ?? mod.tier ?? 1" @change="setRule" />
-              </li>
-              </template>
             </ul>
+          </div>
+          <div v-else class="groups" :style="{ gridTemplateColumns: isComparing ? 'minmax(0, 1fr)' : `repeat(${columns}, 1fr)` }">
+            <div v-for="group in groups" :key="group.label" class="group" :data-role="SIDE[group.key]">
+              <button
+                type="button"
+                class="tab-label tab-toggle"
+                :aria-expanded="!isGroupCollapsed(group.key)"
+                @click="toggleGroup(group.key)"
+              >
+                <span class="chev">{{ isGroupCollapsed(group.key) ? "▸" : "▾" }}</span>
+                {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
+                <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
+                <span v-else class="muted">{{ t("full") }}</span>
+              </button>
+              <ul v-if="!isGroupCollapsed(group.key)" class="current">
+                <template v-for="({ mod, index, tiers }, i) in group.mods" :key="i">
+                <li
+                  tabindex="0"
+                  class="glass-row"
+                  :class="{ hint: tiers, fractured: isFractured(mod), 'rule-click': rules && types[index], open: editing === index }"
+                  :title="
+                    tiersTooltip(tiers, mod.tier) +
+                    (isFractured(mod) ? `\n\n${t('Fractured')}` : '') +
+                    (rules && types[index] ? `\n\n${ruleTitle(index)}` : '')
+                  "
+                  @click="rules && types[index] && toggleEdit(index)"
+                >
+                  <span class="tier" :class="tierClass(mod.tier)">T{{ mod.tier }}</span>
+                  <span
+                    v-if="modRanks[index]"
+                    class="rank-pill"
+                    :class="rankClass(modRanks[index]!)"
+                    :title="rankInfo(modRanks[index]!).label"
+                  >{{ rankInfo(modRanks[index]!).short }}</span>
+                  <span class="mod-lines"
+                    ><span v-for="(line, j) in mod.lines" :key="line"
+                      ><GameTerms :text="line" /><span v-if="j === 0 && isFractured(mod)" class="fractured-badge">◈ {{ t("Fractured") }}</span></span
+                    ></span
+                  >
+                </li>
+                <li v-if="rules && editing === index" class="rule-edit">
+                  <select v-model="editScope" :title="scopeTitle">
+                    <option value="">{{ t("Every item") }}</option>
+                    <option :value="item.itemClass">{{ t("Only {type}", { type: item.itemClassLabel ?? item.itemClass }) }}</option>
+                  </select>
+                  <div class="rank-btns">
+                    <button
+                      v-for="rk in STAT_RANKS"
+                      :key="rk.id"
+                      type="button"
+                      class="rank-btn"
+                      :class="[rankClass(rk.id), { on: editedRank === rk.id }]"
+                      :title="`${rk.label} (${rk.score} pts) — ${rk.description}`"
+                      @click.stop="setModRank(rk.id)"
+                    >{{ rk.short }}</button>
+                  </div>
+                </li>
+                </template>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </template>
   </section>
   </div>
 </template>
@@ -651,11 +674,10 @@ onUnmounted(() => headObserver.disconnect());
 .item-head { margin: 0; }
 h2 { font-size: calc(var(--u) * 1.3); }
 h2.base { font-size: calc(var(--u) * 1.13); font-weight: 700; }
-.facts { display: flex; flex-direction: column; gap: 0.2em; padding-block: 0.35em; }
+.facts { display: flex; flex-direction: column; gap: 0.25em; padding-block: 0.35em; }
 .facts p, .facts .current { margin: 0; }
-.meta { color: var(--text); font-size: calc(var(--u) * 0.87); }
-.grades { display: flex; flex-wrap: wrap; gap: 0.6em; font-size: calc(var(--u) * 0.9); font-weight: 700; }
-.gear-score { font-size: calc(var(--u) * 0.93); }
+.meta { color: var(--text); font-size: calc(var(--u) * 0.88); line-height: 1.35; }
+.meta-score { white-space: nowrap; }
 .warn { color: var(--warn); }
 ul { list-style: none; padding: 0; margin: 0; }
 .hint { cursor: help; }
@@ -672,7 +694,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .my-gear .slot-pick .replaces { font-weight: 400; }
 
 .compare-body { display: flex; flex-direction: column; gap: 0.25em; min-width: 0; }
-.compare-body.split { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 0.45em; align-items: start; }
+.compare-body.split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.45em; align-items: start; }
 .compare-right { display: flex; flex-direction: column; gap: 0.3em; min-width: 0; }
 
 .compare { display: flex; flex-direction: column; gap: 0.42em; font-size: calc(var(--u) * 0.9); min-width: 0; }
@@ -682,8 +704,8 @@ ul { list-style: none; padding: 0; margin: 0; }
 .slot-tab:hover { background: var(--btn-hover); color: var(--text); }
 .slot-tab.on { background: var(--sel); color: var(--sel-ink); }
 .verdict-pill { padding: 0.14em 0.52em; border-radius: 99px; font-size: calc(var(--u) * 0.78); font-weight: 700; border: 1px solid var(--line); background: var(--field); color: var(--text2); }
-.verdict-pill.v-candidate, .verdict-pill.v-baseline { border-color: var(--good); background: color-mix(in srgb, var(--good) 16%, var(--field)); color: var(--good); }
-.verdict-pill.v-tradeoff { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--field)); color: var(--warn); }
+.verdict-pill.v-candidate, .verdict-pill.v-baseline { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--field)); color: var(--good); }
+.verdict-pill.v-tradeoff, .verdict-pill.v-mismatch { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); }
 .profile-pick { margin-left: auto; }
 .profile-select { padding: 0.12em 0.4em; font-size: calc(var(--u) * 0.78); border-radius: 5px; background: var(--field); color: var(--text2); border: 1px solid var(--line); }
 .profile-chip { margin-left: auto; padding: 0.12em 0.48em; font-size: calc(var(--u) * 0.76); border-radius: 5px; background: var(--field); color: var(--muted); border: 1px solid var(--line); }
@@ -692,13 +714,11 @@ ul { list-style: none; padding: 0; margin: 0; }
 .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.42em; }
 .compare-card { display: flex; flex-direction: column; gap: 0.24em; padding: 0.46em 0.54em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); min-width: 0; }
 .compare-card.candidate { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.compare-card.winner { border-color: var(--good); background: color-mix(in srgb, var(--good) 11%, var(--raised)); }
-.kicker-row { display: flex; align-items: center; gap: 0.3em; flex-wrap: wrap; }
+.compare-card.winner { border: 2px solid var(--good); background: color-mix(in srgb, var(--good) 18%, var(--raised)); }
+.kicker-row { display: flex; align-items: center; justify-content: space-between; gap: 0.3em; flex-wrap: wrap; }
 .compare-kicker { margin: 0; font-size: calc(var(--u) * 0.68); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
 .compare-card.winner .compare-kicker { color: var(--good); }
-.winner-tag { padding: 0.05em 0.42em; border-radius: 4px; font-size: calc(var(--u) * 0.66); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 55%, var(--line)); }
-.equip-btn { margin-left: auto; padding: 0.06em 0.45em; font-size: calc(var(--u) * 0.72); font-weight: 700; border-radius: 4px; background: var(--field); color: var(--text); border: 1px solid var(--line2); }
-.equip-btn:hover { background: var(--btn-hover); border-color: var(--accent); }
+.winner-tag { padding: 0.08em 0.48em; border-radius: 4px; font-size: calc(var(--u) * 0.68); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; background: var(--good); color: var(--sel-ink); }
 .compare-name { margin: 0; font-size: calc(var(--u) * 0.93); font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .compare-sub { margin: 0; font-size: calc(var(--u) * 0.76); color: var(--muted); }
 .metric-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6em, 1fr)); gap: 0.25em; margin-top: 0.18em; }
@@ -714,7 +734,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .upgrade-pill.down { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--field)); color: var(--bad); }
 .pill-pct { font-weight: 600; opacity: 0.9; }
 
-.mod-diff-pane { display: flex; flex-direction: column; gap: 0.22em; font-size: calc(var(--u) * 0.88); }
+.mod-diff-wrap { display: flex; flex-direction: column; gap: 0.2em; padding-top: 0.15em; }
 .mod-diff-toggle { align-self: flex-start; padding: 0.14em 0.48em; font-size: calc(var(--u) * 0.8); color: var(--text2); background: var(--field); border: 1px solid var(--line); border-radius: 5px; }
 .effect-group.added { color: var(--good); }
 .effect-group.removed { color: var(--bad); }
@@ -739,30 +759,20 @@ ul { list-style: none; padding: 0; margin: 0; }
 .tab-label { display: block; }
 .tab-toggle { cursor: pointer; text-align: left; border-bottom: 0; }
 .tab-toggle .chev { display: inline-block; width: 0.9em; }
-.current li { display: flex; align-items: center; gap: 0.5em; margin-top: 0.15em; padding: 0.08em 0.7em 0.08em 0.4em; line-height: 1.2; }
-.mod-lines { display: flex; flex-direction: column; }
+.current li { display: flex; align-items: center; gap: 0.4em; margin-top: 0.15em; padding: 0.1em 0.65em 0.1em 0.38em; line-height: 1.22; }
+.mod-lines { display: flex; flex-direction: column; min-width: 0; }
 .current .mod-lines { color: var(--current-mods); }
 .unique-mods .mod-lines { padding: 0.15em 0.3em; }
-.of { font-weight: 400; font-size: 0.86em; }
-.current .tier { min-width: 3.1em; height: 1.65em; }
-.pts { margin-left: auto; padding-left: 0.8em; flex: none; color: var(--text2); font-size: calc(var(--u) * 0.82); font-weight: 600; white-space: nowrap; }
-.pts::before { content: "◆ "; color: var(--muted); }
-.g-good, .current li.g-good .mod-lines { color: var(--good); }
-.g-fair, .current li.g-fair .mod-lines { color: var(--warn); }
-.g-low, .current li.g-low .mod-lines { color: var(--bad); }
-.current li:is(.g-good, .g-fair, .g-low) { box-shadow: inset 3px 0 0 currentColor; }
-.current li.g-good { color: var(--good); }
-.current li.g-fair { color: var(--warn); }
-.current li.g-low { color: var(--bad); }
-.current li:is(.g-good, .g-fair, .g-low) .mod-lines > span:first-child::before { font-size: 0.86em; }
-.current li.g-good .mod-lines > span:first-child::before { content: "★ "; }
-.current li.g-fair .mod-lines > span:first-child::before { content: "⚠ "; }
-.current li.g-low .mod-lines > span:first-child::before { content: "⛔ "; }
+.current .tier { min-width: 2.1em; height: 1.55em; font-size: calc(var(--u) * 0.82); }
+.rank-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 1.75em; padding: 0.04em 0.32em; border-radius: 4px; border: 1px solid var(--line); font-size: calc(var(--u) * 0.72); font-weight: 800; line-height: 1.2; letter-spacing: 0.02em; }
 .current li.rule-click { cursor: pointer; }
 .current li.rule-click:hover, .current li.rule-click.open { background: var(--lit); }
 .current li.rule-click:is(:hover, .open) .mod-lines > * { color: var(--current-mods-lit); }
 .current li:focus-visible { outline-offset: -2px; }
-.current li.rule-edit { flex-wrap: wrap; padding: 0.35em 0.6em; background: var(--pane); border-radius: 5px; font-size: calc(var(--u) * 0.9); }
+.current li.rule-edit { flex-wrap: wrap; gap: 0.35em; padding: 0.35em 0.6em; background: var(--pane); border-radius: 5px; font-size: calc(var(--u) * 0.88); }
+.rank-btns { display: inline-flex; gap: 0.22em; flex-wrap: wrap; }
+.rank-btn { min-width: 2.1em; padding: 0.12em 0.42em; font-size: calc(var(--u) * 0.78); font-weight: 700; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--muted); }
+.rank-btn:hover { border-color: var(--line2); color: var(--text); }
 .current li.fractured .mod-lines { color: var(--fractured); }
 .fractured-badge { margin-left: 0.4em; padding: 0 0.35em; font-size: 0.8em; font-weight: 700; color: var(--main-ink); border-radius: 0.4em; background: var(--fractured); white-space: nowrap; vertical-align: middle; }
 </style>
