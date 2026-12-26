@@ -7,7 +7,7 @@ import { t } from "../i18n";
 export const CDN = "https://web.poecdn.com/gen/image/";
 
 const EXCHANGE_ICONS = new Map<string, string>();
-for (const group of (tradeData as { exchange?: { entries?: [string, string, string?][] }[] }).exchange ?? []) {
+for (const group of (tradeData as unknown as { exchange?: { entries?: string[][] }[] }).exchange ?? []) {
   for (const entry of group.entries ?? []) {
     if (entry[0] && entry[2] && !EXCHANGE_ICONS.has(entry[0])) EXCHANGE_ICONS.set(entry[0], entry[2]);
   }

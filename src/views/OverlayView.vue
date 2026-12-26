@@ -491,7 +491,6 @@ onMounted(async () => {
       expeditionOpen.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
-      tradingView.value = false;
       error.value = null;
       show(false, payload.session);
     }),
