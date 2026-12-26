@@ -71,6 +71,17 @@ async function dismissAccountPrompt() {
 async function saveGear(slot: string, text: string | null) {
   settings.value = await saveSettings({ myGear: { [slot]: text || null } });
 }
+async function resetGear() {
+  const slots = Object.keys((await getSettings()).myGear ?? {});
+  if (!slots.length) return;
+  settings.value = await saveSettings({ myGear: Object.fromEntries(slots.map((s) => [s, null])) });
+}
+async function setActiveSet(activeSet: 1 | 2) {
+  settings.value = await saveSettings({ itemCheck: { activeSet } });
+}
+async function selectProfile(active: number) {
+  settings.value = await saveSettings({ mapCheck: { active } });
+}
 
 /**
  * Shows an item. A copy in game (fromGame) keeps the options or help open: the overlay shows the
@@ -191,11 +202,18 @@ onUnmounted(() => {
     <ItemView v-else-if="item" :item="item"
       :rules="profileRules(settings)"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :score-skip="settings?.itemCheck?.scoreSkip"
+      :show-score="!!settings?.itemCheck?.showScore"
+      :profiles="settings?.mapCheck?.profiles"
+      :active-profile-index="settings?.mapCheck?.active"
       :my-gear="settings?.myGear"
       :item-text="itemText"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
+      @reset-gear="resetGear"
+      @set-active-set="setActiveSet"
+      @select-profile="selectProfile"
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet" />
 
