@@ -1,49 +1,40 @@
-name: 🐞 Bug report
-description: Something doesn't work as expected
+name: Bug report
+description: Something doesn't work as expected in DabloonPoe
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this! The more details, the faster I can fix it.
+        Thanks for reporting this! The more details you share (especially raw item text for parsing bugs), the faster it can be fixed.
   - type: textarea
     id: what
     attributes:
       label: What happened?
       description: What did you do, what did you expect, and what happened instead?
-      placeholder: "I pressed Alt + V on a rare ring, but the overlay showed..."
+      placeholder: "I pressed Ctrl + D on a rare ring, but the overlay showed..."
     validations:
       required: true
   - type: textarea
     id: item
     attributes:
-      label: The item (if it's about an item)
-      description: In the game, hover the item and press **Ctrl + Alt + C** (advanced copy), then paste it here.
+      label: Raw item text (if it's about an item)
+      description: In PoE2, hover the item and press **Ctrl + C** (or **Ctrl + Alt + C** for advanced copy), then paste the exact text here.
       render: text
   - type: input
     id: version
     attributes:
-      label: LazyPoe2 version
-      description: Shown in ⚙ Options → About.
-      placeholder: "0.1.0"
-  - type: dropdown
-    id: language
-    attributes:
-      label: Game language
-      options:
-        - English
-        - Français
-        - Other
+      label: DabloonPoe version
+      description: Shown in **Options → General** (top card) or the title bar (e.g., `0.3.53` or `dev`).
+      placeholder: "0.3.53"
   - type: textarea
     id: log
     attributes:
       label: Diagnostic info (optional)
-      description: |
-        In LazyPoe2, click **⚙ Options → Copy diagnostic info**, then paste it here. It contains your settings and the end of the log, but no donor name or code. Have a quick look before posting.
+      description: If the crash dialog appeared, click **Copy diagnostic info** and paste it here (settings and the tail of the log, nothing personal — skim it before posting).
       render: text
   - type: textarea
     id: extra
     attributes:
       label: Anything else?
-      description: Screenshots are super helpful (you can paste them here).
+      description: Screenshots are helpful (you can paste them directly here).
