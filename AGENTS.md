@@ -8,9 +8,9 @@
 ## Git, CI & Release Workflow
 - Direct pushes to `main` are blocked (`HTTP 403`). Always work on a feature branch → open a PR → wait for `.github/workflows/ci.yml` to pass → merge PR into `main`.
 - When implementing changes (outside `DISCUSS ONLY`), run through commit → PR → CI wait → merge automatically without asking for confirmation at each step.
-- Merging to `main` automatically runs `.github/workflows/build.yml` (with Rust caching) to build and overwrite the single rolling **`dev` pre-release** (`DabloonPoe.exe` and `DabloonPoe-dev-setup.exe`), leaving the latest official release untouched.
+- Merging to `main` automatically runs `.github/workflows/build.yml` (with Rust caching, skipping docs-only `**.md` pushes) to build and overwrite the single rolling **`dev` pre-release** (`DabloonPoe.exe` and `DabloonPoe-dev-setup.exe`), leaving the latest official release untouched.
 - **Never push a `v*` tag** (official GitHub Release) unless explicitly asked.
-- **Testing note:** Remote VMs may lack `registry.npmjs.org` access; `.github/workflows/ci.yml` runs `npm ci`, `npm test`, `npm run build`, `cargo test`, and `cargo clippy` on `windows-latest`.
+- **Testing note:** Remote VMs may lack `registry.npmjs.org` access; `.github/workflows/ci.yml` runs `npm ci`, `npm test`, and `npm run build` on `ubuntu-latest` for every PR, and runs `cargo test` and `cargo clippy` on `windows-latest` when `src-tauri/**`, `src/item/fixtures/**`, `package.json`, `package-lock.json`, or `.github/workflows/ci.yml` change (or on `workflow_dispatch`).
 
 ## UI & Product Preferences
 - **Design philosophy:** Compact, clean, low visual bloat, readable at a glance (Sidekick-inspired density, Obsidian-style 2-column Settings). Avoid excessive bolding and unnecessary visual clutter.
