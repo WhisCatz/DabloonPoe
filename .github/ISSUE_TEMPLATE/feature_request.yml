@@ -1,26 +1,26 @@
-name: 💡 Feature idea
-description: Suggest something that would make LazyPoe2 better
+name: Feature idea
+description: Suggest a focused improvement for DabloonPoe
 title: "[Idea] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: idea
     attributes:
-      label: What would you like LazyPoe2 to do?
-      placeholder: "It would be great if the overlay could also..."
+      label: What would you like DabloonPoe to do?
+      placeholder: "It would be great if the overlay could..."
     validations:
       required: true
   - type: textarea
     id: why
     attributes:
-      label: Why would it help you?
-      description: The craft or the situation where you'd use it.
+      label: Why would it help?
+      description: The price-checking situation where this would save time or reduce clutter.
   - type: markdown
     attributes:
       value: |
-        LazyPoe2 never reads the game's memory, and one key press = one action in the game. It works from the clipboard, Client.txt, the screen when you ask for it, the official trade site and poe.ninja. Ideas outside these limits can't be done.
+        DabloonPoe stays intentionally lightweight and focused on English-only price checking for Path of Exile 2. It never reads game memory, never asks for `POESESSID`, and keeps one key press = one action. Ideas outside these boundaries won't be added.
   - type: textarea
     id: extra
     attributes:
       label: Anything else?
-      description: Mockups, screenshots, tools that do something similar...
+      description: Screenshots, mockups, or examples from similar tools.
