@@ -36,12 +36,6 @@ const features = computed<Feature[]>(() => {
       text: "The item's price on the trade site, with its search editable in the overlay.",
     },
     {
-      icon: "sliders-horizontal",
-      name: "Advanced Trading",
-      key: keys?.advancedTrading,
-      text: "Full trade site filters in the overlay. Open it via the sliders button in Price check or assign a shortcut.",
-    },
-    {
       icon: "globe",
       name: "Trade site",
       key: keys?.tradeSite,

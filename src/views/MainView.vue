@@ -76,9 +76,6 @@ async function resetGear() {
   if (!slots.length) return;
   settings.value = await saveSettings({ myGear: Object.fromEntries(slots.map((s) => [s, null])) });
 }
-async function setActiveSet(activeSet: 1 | 2) {
-  settings.value = await saveSettings({ itemCheck: { activeSet } });
-}
 async function selectProfile(active: number) {
   settings.value = await saveSettings({ mapCheck: { active } });
 }
@@ -212,10 +209,7 @@ onUnmounted(() => {
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
-      @set-active-set="setActiveSet"
-      @select-profile="selectProfile"
-      :weapon-sets="settings?.itemCheck?.weaponSets"
-      :active-set="settings?.itemCheck?.activeSet" />
+      @select-profile="selectProfile" />
 
     <details class="pane debug">
       <summary>{{ t("Test without the game: paste item text") }}</summary>

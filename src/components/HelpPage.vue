@@ -37,17 +37,6 @@ const sections = computed<Section[]>(() => {
       ].map((step) => t(step, { key: mod })),
     },
     {
-      icon: "sliders-horizontal",
-      title: "Advanced Trading",
-      key: k?.advancedTrading,
-      steps: [
-        "Open it with the sliders icon beside the trade site button in Price check, or assign a shortcut in Options → Shortcuts.",
-        "Fill the sections as on the trade site, or type in Find a filter or a modifier. The item's own value is beside a filter: click it to search at least that.",
-        "Modifiers go in groups: And, Not, If, Count or a weighted sum. Press Search to fetch 10 listings at a time.",
-        "Trade site opens the same search in your browser.",
-      ].map((step) => t(step)),
-    },
-    {
       icon: "coins",
       title: "Price check",
       key: k?.tradeSearch,

@@ -7,7 +7,7 @@ import { applyChanges, getSettings, saveSettings, type Changes, type ScoreLevel,
 import { modData, readItem } from "../mod-data";
 import { activeProfile, resolveProfileRules } from "../profiles";
 import { itemVerdict, scoreSkipped, type ItemRules } from "../item/item-rules";
-import { WEAPON_SLOTS, inactiveSlot } from "../item/gear-slots";
+import { WEAPON_SLOTS } from "../item/gear-slots";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
@@ -46,22 +46,18 @@ const slotOrder = (slot: string) => {
 
 const myGear = computed(() =>
   Object.entries(settings.value?.myGear ?? {})
+    .filter(([slot]) => slot !== "Weapon 2" && slot !== "Offhand 2")
     .map(([slot, text]) => {
       const item = readItem(text);
       const scored = item && settings.value?.itemCheck?.showScore && !scoreSkipped(item, settings.value.itemCheck.scoreSkip) ? itemVerdict(item, modData, rules.value, levels.value) : undefined;
-      const inactive = inactiveSlot(slot, settings.value?.itemCheck?.weaponSets, settings.value?.itemCheck?.activeSet);
-      return { slot, name: item?.name || item?.baseType || t("Unknown item"), base: item?.name ? item.baseType : "", rarity: item?.rarity ?? "", scored, inactive };
+      return { slot, name: item?.name || item?.baseType || t("Unknown item"), base: item?.name ? item.baseType : "", rarity: item?.rarity ?? "", scored };
     })
     .sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot) || a.slot.localeCompare(b.slot)),
 );
 
-const hasWeapons = computed(() => myGear.value.some((g) => WEAPON_SLOTS.includes(g.slot)));
-const weaponSets = computed(() => settings.value?.itemCheck?.weaponSets ?? "swap");
-const activeSet = computed(() => settings.value?.itemCheck?.activeSet ?? 1);
-
 const gearTotal = computed(() => {
-  const scored = myGear.value.filter((g) => g.scored && !g.inactive);
-  return { total: Math.round(scored.reduce((sum, g) => sum + (g.scored?.total ?? 0), 0)), count: scored.length, left: myGear.value.filter((g) => !g.scored && !g.inactive).length };
+  const scored = myGear.value.filter((g) => g.scored);
+  return { total: Math.round(scored.reduce((sum, g) => sum + (g.scored?.total ?? 0), 0)), count: scored.length, left: myGear.value.filter((g) => !g.scored).length };
 });
 
 async function removeGear(slot: string | null) {
@@ -99,19 +95,6 @@ onUnmounted(() => unlisten?.());
           />
         </div>
       </div>
-
-      <div v-if="settings.itemCheck?.compare !== false && hasWeapons" class="setting-row">
-        <div class="setting-info">
-          <span class="setting-name">{{ t("Weapon sets") }}</span>
-          <span class="setting-desc">{{ t("Choose whether one active weapon set or both count toward total score.") }}</span>
-        </div>
-        <div class="setting-control">
-          <select :value="weaponSets" :aria-label="t('Weapon sets')" @change="saveItemCheck({ weaponSets: ($event.target as HTMLSelectElement).value as 'swap' | 'both' })">
-            <option value="swap">{{ t("Active set only") }}</option>
-            <option value="both">{{ t("Both sets") }}</option>
-          </select>
-        </div>
-      </div>
     </div>
 
     <template v-if="settings.itemCheck?.compare !== false">
@@ -120,15 +103,12 @@ onUnmounted(() => unlisten?.());
         <div class="setting-row stack">
           <GearPaperDoll
             :my-gear="settings.myGear"
-            :active-set="activeSet"
-            :weapon-sets="weaponSets"
             :rules="rules"
             :score-levels="levels"
             :score-skip="settings.itemCheck?.scoreSkip"
             :show-score="!!settings.itemCheck?.showScore"
             @remove="(slot) => removeGear(slot)"
             @reset-all="removeGear(null)"
-            @set-active-set="(s) => saveItemCheck({ activeSet: s })"
           />
           <p v-if="gearTotal.count" class="gear-total">
             <strong>{{ t("Total gear score: {n}", { n: gearTotal.total }) }}</strong>

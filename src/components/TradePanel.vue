@@ -43,7 +43,6 @@ import {
   type ItemStates,
   type SearchRarity,
 } from "../item/trade";
-import { startFromPriceCheck, type ItemStart } from "../item/advanced-trade";
 import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
 import { estimateBallpark, formatUniqueNinjaEstimate, relaxPicks, tradeSearchCache } from "../item/ballpark";
@@ -62,9 +61,7 @@ const props = defineProps<{
   /** Verdicts the listings are coloured by (undefined: not coloured). */
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
 }>();
-const emit = defineEmits<{ back: [];
-  /** Advanced Trading, from this search as it is ticked now. */
-  advanced: [start: ItemStart]; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
+const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view.
@@ -617,6 +614,18 @@ watch([found, () => props.league], () => {
   }
 }, { immediate: true });
 
+/** Live Divine ↔ Chaos exchange rate from poe.ninja for the active league. */
+const divineToChaos = computed(() => {
+  const snap = prices.snapshot;
+  if (!snap || (props.league && snap.league !== props.league)) return null;
+  const div = snap.units.divine;
+  const chaos = snap.units.chaos;
+  if (!div || !chaos || div <= 0 || chaos <= 0) return null;
+  const ratio = div / chaos;
+  if (!Number.isFinite(ratio) || ratio <= 0) return null;
+  return ratio >= 100 ? String(Math.round(ratio)) : ratio >= 10 ? ratio.toFixed(1).replace(/\.0$/, "") : ratio.toFixed(2).replace(/\.?0+$/, "");
+});
+
 </script>
 
 <template>
@@ -631,6 +640,19 @@ watch([found, () => props.league], () => {
           :title="t('Gear score of your item, based on your build profile rules')"
         >
           <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
+        </span>
+        <span
+          v-if="divineToChaos"
+          class="rate-badge"
+          :title="t('1 Divine Orb = {n} Chaos Orbs (poe.ninja)', { n: divineToChaos })"
+        >
+          <span>1 ×</span>
+          <img v-if="currencyIcon('divine')" :src="currencyIcon('divine')" :alt="t('Divine Orb')" />
+          <span v-else>{{ t("div") }}</span>
+          <span class="rate-arrow" aria-hidden="true">↔</span>
+          <span>{{ divineToChaos }} ×</span>
+          <img v-if="currencyIcon('chaos')" :src="currencyIcon('chaos')" :alt="t('Chaos Orb')" />
+          <span v-else>{{ t("c") }}</span>
         </span>
       </div>
       <p class="meta">{{ t("Price check") }} · <template v-if="league">{{ league }} · </template>{{ saleLabel }}</p>
@@ -820,14 +842,6 @@ watch([found, () => props.league], () => {
           <button :title="t('Search on the trade site (opens your browser)')" @click="search">
             <AppIcon name="external-link" />
           </button>
-          <button
-            type="button"
-            :title="t('Advanced Trading (all trade site filters)')"
-            :aria-label="t('Advanced Trading')"
-            @click="emit('advanced', startFromPriceCheck(item, found, picks, currentQuery()))"
-          >
-            <AppIcon name="sliders-horizontal" />
-          </button>
         </footer>
       </div>
 
@@ -978,6 +992,9 @@ p { margin: 0; }
 .meta { margin-top: 0.14em; font-size: calc(var(--u) * 0.82); font-weight: 400; line-height: 1.2; }
 .score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.65em; border-radius: 99px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .score-pill strong { font-weight: 700; }
+.rate-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.5em; border-radius: 6px; background: var(--field); border: 1px solid var(--line); color: var(--text2); font-size: calc(var(--u) * 0.82); font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rate-badge img { width: 1.2em; height: 1.2em; object-fit: contain; }
+.rate-arrow { color: var(--muted); font-size: calc(var(--u) * 0.78); }
 .top-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.24em; padding: 0.24em 0.45em; }
 .top-bar button { padding: 0.18em 0.55em; font-size: calc(var(--u) * 0.84); font-weight: 500; }
 .top-bar button.sep { margin-left: auto; }

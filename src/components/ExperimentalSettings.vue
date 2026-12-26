@@ -50,7 +50,7 @@ onUnmounted(() => unlisten?.());
       <div class="setting-row" :class="{ off: !settings.screenRead }">
         <div class="setting-info">
           <span class="setting-name">{{ t("Highlight most expensive line") }}</span>
-          <span class="setting-desc">{{ t("Highlights the highest-value price label so it stands out at a glance.") }}</span>
+          <span class="setting-desc">{{ t("Expedition runes & rewards check and Currency tab stacks only — highlights the highest-value price label when 2 or more lines are priced.") }}</span>
         </div>
         <div class="setting-control">
           <input

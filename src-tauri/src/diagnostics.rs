@@ -66,7 +66,6 @@ pub fn summary(app: &AppHandle) -> String {
             shortcuts.keep_open.label,
             shortcuts.close_overlay.label
         ),
-        format!("Advanced Trading shortcut: {}", shortcut_code(&shortcuts.advanced_trading)),
         format!("Expedition cheatsheet shortcut: {}", shortcut_code(&shortcuts.expedition_cheatsheet)),
         format!(
             "Overlay: scale {:.2}, position {}",
@@ -95,7 +94,6 @@ pub fn summary(app: &AppHandle) -> String {
                 ("keep open", &alt.keep_open),
                 ("close", &alt.close_overlay),
                 ("show window", &alt.show_window),
-                ("advanced trading", &alt.advanced_trading),
                 ("expedition cheatsheet", &alt.expedition_cheatsheet),
             ]
             .iter()

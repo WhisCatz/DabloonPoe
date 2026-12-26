@@ -11,7 +11,7 @@ import type { ItemSection, MapProfile, ScoreLevel } from "../settings";
 import { affixSlots, isFractured, isSimpleCopy, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
 import { TOOLTIP_HIGHLIGHT } from "../tooltip";
-import { gearSlotsFor, inactiveSlot, slotTitle } from "../item/gear-slots";
+import { gearSlotsFor, slotTitle } from "../item/gear-slots";
 import { tiersTooltip as sharedTiersTooltip } from "../item/tiers-tooltip";
 import { isDefaultMarketProfile } from "../profiles";
 import {
@@ -46,9 +46,6 @@ const props = withDefaults(
     activeProfileIndex?: number;
     /** The user's own gear, saved by hand (slot → item text), to compare with. */
     myGear?: Record<string, string>;
-    /** Weapon sets: only the set in use is compared with ("swap"), or both. */
-    weaponSets?: "swap" | "both";
-    activeSet?: 1 | 2;
     /** This item's copied text, to save it as the user's gear. */
     itemText?: string;
     /** "This is my gear" and "Compare" buttons shown. */
@@ -65,7 +62,6 @@ const emit = defineEmits<{
   rules: [rules: ItemRules];
   saveGear: [slot: string, text: string | null];
   resetGear: [];
-  setActiveSet: [set: 1 | 2];
   selectProfile: [index: number];
   compareActive: [active: boolean];
   frame: [colours: { grade?: string; score?: string } | null];
@@ -171,19 +167,21 @@ watch(
     collapsedGroups.value = {};
     noGearSaved.value = false;
     if (!now || !gearSlots.value.length) return;
-    const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value && !inactiveSlot(s, props.weaponSets, props.activeSet));
+    const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value);
     if (saved) comparing.value = saved;
     else noGearSaved.value = true;
   },
   { immediate: true },
 );
 const comparableSlots = computed(() =>
-  gearSlots.value.filter((s) => s !== savedHere.value && props.myGear?.[s] && !inactiveSlot(s, props.weaponSets, props.activeSet)),
+  gearSlots.value.filter((s) => s !== savedHere.value && props.myGear?.[s]),
 );
-const totalSavedGear = computed(() => Object.values(props.myGear ?? {}).filter(Boolean).length);
+const totalSavedGear = computed(() =>
+  Object.entries(props.myGear ?? {}).filter(([slot, text]) => Boolean(text) && slot !== "Weapon 2" && slot !== "Offhand 2").length,
+);
 const slotLabel = (slot: string) => {
   const title = slotTitle(slot);
-  if (title.params || /^Ring \d$/.test(slot)) return t(title.key, title.params);
+  if (title.key !== slot || title.params || /^Ring \d$/.test(slot)) return t(title.key, title.params);
   return props.item.itemClassLabel ?? slot;
 };
 const anySaved = computed(() => gearSlots.value.some((s) => props.myGear?.[s]));
@@ -422,8 +420,6 @@ onUnmounted(() => headObserver.disconnect());
       compact
       :back-label="isComparing ? t('Comparison') : t('Item')"
       :my-gear="myGear"
-      :active-set="activeSet"
-      :weapon-sets="weaponSets"
       :rules="rules"
       :score-levels="scoreLevels"
       :score-skip="scoreSkip"
@@ -434,7 +430,6 @@ onUnmounted(() => headObserver.disconnect());
       @select="onPaperDollSelect"
       @remove="(slot) => emit('saveGear', slot, null)"
       @reset-all="emit('resetGear')"
-      @set-active-set="(s) => emit('setActiveSet', s)"
     />
 
     <template v-else>

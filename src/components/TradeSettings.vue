@@ -10,7 +10,7 @@ import TradeAccountSettings from "./TradeAccountSettings.vue";
 import PriceSettings from "./PriceSettings.vue";
 
 const settings = ref<Settings | null>(null);
-const closePercent = ref(90);
+const minPercent = ref(90);
 
 const trade = () => ({ ...DEFAULT_TRADE_OPTIONS, ...settings.value?.trade });
 
@@ -39,16 +39,19 @@ function setTierRange(from: number, to: number) {
   update({ tickTierMin: Math.min(from, to), tickTier: Math.max(from, to) });
 }
 
-function setClose(event: Event) {
-  closePercent.value = Number((event.target as HTMLInputElement).value);
-  update({ minPercent: closePercent.value });
+function setMinPercent(event: Event) {
+  minPercent.value = Number((event.target as HTMLInputElement).value);
+  update({ minPercent: minPercent.value });
 }
 
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
   settings.value = await getSettings();
-  if (trade().minPercent < 100) closePercent.value = trade().minPercent;
-  unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
+  minPercent.value = Math.max(50, Math.min(100, trade().minPercent));
+  unlisten = await listen<Settings>("settings-changed", ({ payload }) => {
+    settings.value = payload;
+    minPercent.value = Math.max(50, Math.min(100, trade().minPercent));
+  });
 });
 onUnmounted(() => unlisten?.());
 </script>
@@ -80,37 +83,26 @@ onUnmounted(() => unlisten?.());
       <div class="setting-row">
         <div class="setting-info">
           <span class="setting-name">{{ t("Modifier values") }}</span>
-          <span class="setting-desc">{{ t("Search exact values or a percentage below them (values under 10 stay exact).") }}</span>
-        </div>
-        <div class="setting-control">
-          <select
-            :value="trade().minPercent >= 100 ? 'exact' : 'close'"
-            :aria-label="t('Modifier values')"
-            @change="update({ minPercent: ($event.target as HTMLSelectElement).value === 'exact' ? 100 : closePercent })"
-          >
-            <option value="exact">{{ t("Exact value (100%)") }}</option>
-            <option value="close">{{ t("Close to it ({percent}%)", { percent: closePercent }) }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div v-if="trade().minPercent < 100" class="setting-row">
-        <div class="setting-info">
-          <span class="setting-name">{{ t("Minimum value share") }}</span>
-          <span class="setting-desc">{{ t("Example: +100 Life searches from +{value}.", { value: closePercent }) }}</span>
+          <span class="setting-desc">
+            {{
+              minPercent >= 100
+                ? t("Exact values (values under 10 always stay exact).")
+                : t("100% = exact · Example: +100 Life searches from +{value} (values under 10 stay exact).", { value: minPercent })
+            }}
+          </span>
         </div>
         <div class="setting-control slider-control">
-          <span class="slider-val">{{ closePercent }}%</span>
+          <span class="slider-val">{{ minPercent }}%</span>
           <input
             type="range"
             min="50"
-            max="99"
+            max="100"
             step="1"
-            :aria-label="t('Minimum value share')"
-            :value="trade().minPercent"
-            :style="{ '--fill': `${(closePercent - 50) / 0.49}%` }"
-            @change="setClose"
-            @input="closePercent = Number(($event.target as HTMLInputElement).value)"
+            :aria-label="t('Modifier values')"
+            :value="minPercent"
+            :style="{ '--fill': `${(minPercent - 50) / 0.5}%` }"
+            @change="setMinPercent"
+            @input="minPercent = Number(($event.target as HTMLInputElement).value)"
           />
         </div>
       </div>

@@ -110,8 +110,6 @@ export interface Settings {
     screenRead: Binding;
     /** Copies the hovered item and compares it with the saved gear; code "" = not set. */
     compare: Binding;
-    /** Copies the hovered item, if any, and opens Advanced Trading; code "" = not set. */
-    advancedTrading: Binding;
     /** Toggles the Expedition cheatsheet overlay; code "" = not set. */
     expeditionCheatsheet: Binding;
     keepOpen: Binding;
@@ -166,13 +164,9 @@ export interface Settings {
     scoreSkip?: string[];
     /** Item types whose price check listings are neither scored nor coloured. */
     tradeSkip?: string[];
-    /** Weapon sets in my gear: only the set in use counts ("swap", the default), or both. */
     /** Tablets added once to the lists of types left out (kept as read; set by the app). */
     tabletsLeftOut?: boolean;
     relicsLeftOut?: boolean;
-    weaponSets?: "swap" | "both";
-    /** The weapon set in use, in "swap" mode. */
-    activeSet?: 1 | 2;
   };
   /** The user's own gear, saved by hand from a copy in game (slot → item text), to compare with. */
   myGear: Record<string, string>;
@@ -219,7 +213,6 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   tradeSearch: { code: "KeyD", vk: 0x44, modifiers: ["Ctrl"], label: "Ctrl + D" },
   tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
-  advancedTrading: NO_BINDING,
   expeditionCheatsheet: { code: "KeyG", vk: 0x47, modifiers: ["Ctrl"], label: "Ctrl + G" },
   keepOpen: NO_BINDING,
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
