@@ -162,3 +162,9 @@ describe("item types left out of the gear score", () => {
   expect(DEFAULT_SKIP).toContain("Relics");
   expect(scoreSkipped(relic, undefined)).toBe(true);
 });
+
+it("lists waystones and leaves their score and price colours out by default", () => {
+  expect(scoreTypes(data)).toContain("Waystones");
+  expect(DEFAULT_SKIP).toContain("Waystones");
+  expect(scoreSkipped({ itemClass: "Waystones", rarity: "Rare" }, undefined)).toBe(true);
+});

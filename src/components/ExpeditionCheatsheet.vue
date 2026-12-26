@@ -122,7 +122,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .rating.rk-Sp { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); border-color: var(--accent); }
 .rating.rk-Ap { background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border-color: var(--good); }
 .rating.rk-A { background: color-mix(in srgb, var(--info) 18%, var(--field)); color: var(--info); border-color: var(--info); }
-.rating.rk-Bp, .rating.rk-B { background: color-mix(in srgb, var(--warn) 18%, var(--field)); color: var(--warn); border-color: var(--warn); }
+.rating.rk-Bp, .rating.rk-B { background: color-mix(in srgb, var(--abyssal) 18%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
 .rating.rk-C { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
 .rating.rk-D { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
 .unranked { color: var(--muted); font-size: calc(var(--u) * 0.85); }

@@ -150,10 +150,57 @@ function findParchmentBox(lines: ScreenLine[]): ParchmentBox | undefined {
   return { topY, bottomY, leftX, rightX };
 }
 
+/** Unique keywords among the 20 Island Rumours, used inside the parchment box when one word is badly mangled. */
+const PARCHMENT_KEYWORDS: [string, string][] = [
+  ["fishy", "Somethin' fishy"],
+  ["somethin", "Somethin' fishy"],
+  ["ruins", "Unknown ruins"],
+  ["unknown", "Unknown ruins"],
+  ["drink", "Nothin' to drink"],
+  ["nothin", "Nothin' to drink"],
+  ["cliffs", "Endless cliffs"],
+  ["endless", "Endless cliffs"],
+  ["sulphite", "Sulphite!"],
+  ["glitters", "All that glitters"],
+  ["paradise", "Almost paradise"],
+  ["fellow", "A good fellow"],
+  ["reflective", "Reflective waters"],
+  ["stardrinker", "Stardrinker"],
+  ["chieftain", "Crazed Chieftain"],
+  ["circle", "End of the circle"],
+  ["bleak", "Bleak and awful"],
+  ["awful", "Bleak and awful"],
+  ["roaming", "Wild roaming free"],
+  ["risky", "Warm but risky"],
+  ["least", "It's dry at least"],
+  ["stars", "Fallen stars"],
+];
+
+/** Merges horizontally split OCR fragments on the same row inside the parchment box. */
+function mergeParchmentRows(lines: ScreenLine[], inBox: (l: ScreenLine) => boolean): ScreenLine[] {
+  const inside = lines.filter(inBox).sort((a, b) => a.y - b.y || a.x - b.x);
+  const outside = lines.filter((l) => !inBox(l));
+  const merged: ScreenLine[] = [];
+  for (const l of inside) {
+    const prev = merged[merged.length - 1];
+    if (prev && Math.abs(prev.y - l.y) <= Math.max(prev.height, l.height) * 0.6) {
+      const left = Math.min(prev.x, l.x);
+      const right = Math.max(prev.x + prev.width, l.x + l.width);
+      prev.text = `${prev.text} ${l.text}`;
+      prev.x = left;
+      prev.width = right - left;
+      prev.height = Math.max(prev.height, l.height);
+    } else {
+      merged.push({ ...l });
+    }
+  }
+  return [...outside, ...merged];
+}
+
 /**
  * Matches OCR lines against Expedition rumor, unique map, boss, and saga names.
- * Inside a detected Uncharted Waters parchment box, uses space-stripped fuzzy matching
- * at a looser threshold to handle the thin cursive parchment font (e.g. "Endless clif fs...").
+ * Inside a detected Uncharted Waters parchment box, merges split same-row fragments and uses
+ * space-stripped fuzzy matching + unique-keyword fallback to handle the thin cursive font.
  */
 export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch[] {
   const box = findParchmentBox(lines);
@@ -162,6 +209,7 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     const cx = l.x + l.width / 2;
     return l.y >= box.topY && l.y < box.bottomY && cx >= box.leftX - 60 && cx <= box.rightX + 60;
   };
+  const prepared = box ? mergeParchmentRows(lines, inBox) : lines;
 
   const rumorTargets: { entry: ExpeditionEntry; shape: string; flat: string; words: number; priority: number }[] = [];
   const globalTargets: { entry: ExpeditionEntry; shape: string; flat: string; words: number; priority: number }[] = [];
@@ -180,8 +228,9 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     }
   }
 
+  const entryByRumor = new Map(EXPEDITION_ENTRIES.filter((e) => e.section !== "sagas").map((e) => [e.rumor, e]));
   const found: ExpeditionScreenMatch[] = [];
-  for (const line of [...lines].sort((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const line of [...prepared].sort((a, b) => a.y - b.y || a.x - b.x)) {
     // Skip Runeshape tome / reward-list stack or gem prefixes ("1x Vorana's Saga", "Skill: ...").
     if (/^\s*([\dlI]+\s*[x×]\s+|(skill|support)\s*[:;])/i.test(line.text)) continue;
     const shape = norm(line.text);
@@ -206,6 +255,19 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
       if (score < minScore) continue;
       const rank = score * target.flat.length + target.priority * 2;
       if (!best || rank > best.rank) best = { entry: target.entry, score, rank };
+    }
+
+    // Fallback inside the parchment box: if one word was heavily mangled, match any unique keyword.
+    if (!best && insideParchment) {
+      for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
+        if (flat.includes(kw) || words.some((w) => w.length >= 4 && similarity(w, kw) >= 0.78)) {
+          const entry = entryByRumor.get(rumorName);
+          if (entry) {
+            best = { entry, score: 0.75, rank: kw.length };
+            break;
+          }
+        }
+      }
     }
 
     if (!best) continue;

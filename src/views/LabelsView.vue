@@ -88,7 +88,7 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
 .rank.rk-Sp { background: color-mix(in srgb, var(--accent) 24%, var(--lead-solid)); color: var(--accent); border-color: var(--accent); }
 .rank.rk-S, .rank.rk-Ap { background: color-mix(in srgb, var(--good) 22%, var(--lead-solid)); color: var(--good); border-color: var(--good); }
 .rank.rk-A { background: color-mix(in srgb, var(--info) 20%, var(--lead-solid)); color: var(--info); border-color: var(--info); }
-.rank.rk-B, .rank.rk-Bp { background: color-mix(in srgb, var(--warn) 20%, var(--lead-solid)); color: var(--warn); border-color: var(--warn); }
+.rank.rk-B, .rank.rk-Bp { background: color-mix(in srgb, var(--abyssal) 20%, var(--lead-solid)); color: var(--abyssal); border-color: var(--abyssal); }
 .rank.rk-C { background: color-mix(in srgb, var(--muted) 18%, var(--lead-solid)); color: var(--text2); border-color: var(--muted); }
 .rank.rk-D { background: color-mix(in srgb, var(--bad) 20%, var(--lead-solid)); color: var(--bad); border-color: var(--bad); }
 /* The best one: its colour, a thick rim and a heavier text. */

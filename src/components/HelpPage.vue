@@ -26,7 +26,7 @@ const sections = computed<Section[]>(() => {
   const k = s?.shortcuts;
   const mod = keyLabel(k?.modCheck);
   const list: (Section | false)[] = [
-    { icon: "palette", title: "Theme", steps: [t("Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Window. The theme is saved for all windows; the colours you chose are preserved.")] },
+    { icon: "palette", title: "Theme", steps: [t("Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → Appearance. The theme is saved for all windows.")] },
     {
       icon: "search",
       title: "Mod check",
@@ -60,7 +60,7 @@ const sections = computed<Section[]>(() => {
         "Enchantments and instilled passive skills have their own rows, unticked at first: tick one to search for it.",
         "The item's sockets have their own rows too, unticked at first. The copy doesn't say if one holds a Socket-Bound augment: the total counts those, Augmentable Sockets doesn't.",
         "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days.",
-        "When a poe.ninja category doesn't answer, the others still show. Options → Prices names the missing ones, asked for again later: an item without a price isn't worth zero.",
+        "When a poe.ninja category doesn't answer, the others still show. Options → Price check names the missing ones, asked for again later: an item without a price isn't worth zero.",
       ].map((step) => t(step, { key: keyLabel(k?.tradeSearch) })),
     },
     {

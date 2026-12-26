@@ -129,18 +129,37 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
     Ok(lines)
 }
 
-/// Reads the image enlarged, then as it is, and keeps both reads' lines: Windows OCR sometimes
-/// leaves out a whole line at one scale that it reads at the other (a rune of the Runeshape
-/// tome). A line of the second read that overlaps one of the first is left out.
+/// Reads the image enlarged, then as it is, plus a high-contrast dark-ink pass for light
+/// parchment tooltips (Uncharted Waters Island Rumours), keeping non-overlapping lines from each.
 pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let mut lines = read(image, language, scale, origin)?;
     if scale > 1 {
         let more = read(image, language, 1, origin).unwrap_or_default();
         let extra: Vec<Line> = more.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
         lines.extend(extra);
-        lines.sort_by_key(|l| (l.y, l.x));
     }
+    let ink = binarize_dark_ink(image);
+    let parchment = read(&ink, language, scale, origin).unwrap_or_default();
+    let extra: Vec<Line> = parchment.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
+    lines.extend(extra);
+    lines.sort_by_key(|l| (l.y, l.x));
     Ok(lines)
+}
+
+/// Converts dark ink on bright textured parchment into crisp black-on-white so Windows OCR
+/// doesn't drop thin cursive lines sitting over parchment grain or horizontal seams.
+fn binarize_dark_ink(image: &Image) -> Image {
+    let mut pixels = vec![255u8; image.pixels.len()];
+    for (src, dst) in image.pixels.chunks_exact(4).zip(pixels.chunks_exact_mut(4)) {
+        // BGRA luminance (Rec. 601 approximation); dark cursive ink is < ~115, beige parchment > ~140.
+        let lum = (src[2] as u32 * 77 + src[1] as u32 * 150 + src[0] as u32 * 29) >> 8;
+        let v = if lum < 115 { 0 } else { 255 };
+        dst[0] = v;
+        dst[1] = v;
+        dst[2] = v;
+        dst[3] = 255;
+    }
+    Image { width: image.width, height: image.height, pixels }
 }
 
 /// The two lines share a good part of their height and some of their width.

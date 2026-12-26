@@ -415,7 +415,7 @@ onUnmounted(() => unlisten?.());
             {{ t("Item types left out") }}
             <span class="help">{{ t("{a} from the gear score, {b} from the price check", { a: skipList('scoreSkip').length, b: skipList('tradeSkip').length }) }}</span>
           </summary>
-          <p class="help">{{ t("Excluded types won't show a gear score or colour trade listings (uniques, flasks, charms, coins, tablets, and relics are excluded by default).") }}</p>
+          <p class="help">{{ t("Excluded types won't show a gear score or colour trade listings (uniques, flasks, charms, coins, tablets, relics, and waystones are excluded by default).") }}</p>
           <table>
             <thead>
               <tr><th></th><th>{{ t("Gear score") }}</th><th>{{ t("Price check") }}</th></tr>
@@ -670,7 +670,7 @@ button.active { background: var(--sel); color: var(--sel-ink); border-color: var
 .rank-btn.rk-Sp.on, .rank-btn.rk-Sp.inherited { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); border-color: var(--accent); }
 .rank-btn.rk-S.on, .rank-btn.rk-S.inherited { background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border-color: var(--good); }
 .rank-btn.rk-A.on, .rank-btn.rk-A.inherited { background: color-mix(in srgb, var(--info) 18%, var(--field)); color: var(--info); border-color: var(--info); }
-.rank-btn.rk-B.on, .rank-btn.rk-B.inherited { background: color-mix(in srgb, var(--warn) 18%, var(--field)); color: var(--warn); border-color: var(--warn); }
+.rank-btn.rk-B.on, .rank-btn.rk-B.inherited { background: color-mix(in srgb, var(--abyssal) 18%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
 .rank-btn.rk-C.on, .rank-btn.rk-C.inherited { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
 .rank-btn.rk-ignore.on, .rank-btn.rk-ignore.inherited { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
 </style>

@@ -251,8 +251,8 @@ export function gradeColourOf(grades: (Grade | undefined)[]): string | undefined
 /** Unique items, in the lists of item types left out of the gear score. */
 export const UNIQUE_TYPE = "Unique";
 
-/** Item types left out by default: uniques (hard to scale), charms and flasks (always looking bad). */
-export const DEFAULT_SKIP = [UNIQUE_TYPE, "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics"];
+/** Item types left out by default: uniques (hard to scale), charms, flasks, coins, tablets, relics, and waystones. */
+export const DEFAULT_SKIP = [UNIQUE_TYPE, "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics", "Waystones"];
 
 /** Whether this item's type is left out (undefined list: the default one). */
 export function scoreSkipped(item: { itemClass: string; rarity: string }, skip: string[] | undefined): boolean {
@@ -263,12 +263,12 @@ export function scoreSkipped(item: { itemClass: string; rarity: string }, skip: 
   return (skip ?? DEFAULT_SKIP).some((s) => (s === UNIQUE_TYPE ? item.rarity === "Unique" : s === cls || s === `${cls}s`));
 }
 
-/** Every item type that can have a gear score, for the options (equipment, jewels, flasks, charms). */
+/** Every item type that can have a gear score, for the options (equipment, jewels, flasks, charms, waystones). */
 export function scoreTypes(data: ModData): string[] {
   const domains = new Set(["item", "flask", "misc"]);
-  // Coins (Prospero's Coin) and Tablets aren't in the mod data's bases: added by hand.
+  // Coins (Prospero's Coin), Tablets, Relics and Waystones aren't in the equipment domains: added by hand.
   const types = Object.values(data.bases).filter((b) => domains.has(b.domain)).map((b) => classLabel(b.itemClass));
-  return [...new Set([...types, "Coins", "Tablets", "Relics"])].sort();
+  return [...new Set([...types, "Coins", "Tablets", "Relics", "Waystones"])].sort();
 }
 
 export function itemVerdict(
