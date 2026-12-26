@@ -1002,11 +1002,7 @@ p { margin: 0; }
 .row.premium { box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--pane)); }
 .premium-star { flex: none; color: var(--accent); font-size: calc(var(--u) * 0.86); line-height: 1; }
 .rank-pill { flex: none; min-width: 1.3em; text-align: center; padding: 0.01em 0.2em; border-radius: 3px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.60); font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
-.rank-pill.rk-Sp { background: color-mix(in srgb, var(--accent) 20%, var(--field)); color: var(--accent); border-color: var(--accent); }
-.rank-pill.rk-S { background: color-mix(in srgb, var(--good) 18%, var(--field)); color: var(--good); border-color: var(--good); }
-.rank-pill.rk-A { background: color-mix(in srgb, var(--info) 16%, var(--field)); color: var(--info); border-color: var(--info); }
-.rank-pill.rk-B { background: color-mix(in srgb, var(--abyssal) 16%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
-.rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
+.rank-pill { --rk-mix: 16%; }
 .rank-pill.covered { opacity: 0.55; border-style: dashed; }
 .row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 1px dotted var(--accent); }
 .row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 1px dotted var(--accent); }

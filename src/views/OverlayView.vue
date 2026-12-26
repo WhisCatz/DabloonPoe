@@ -235,7 +235,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     return;
   }
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !expeditionOpen.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -336,7 +336,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !advancedView.value)) return;
+  if (!shown.value || (!item.value && !advancedView.value && !expeditionOpen.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: advancedView.value });
@@ -415,7 +415,7 @@ onMounted(async () => {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => (item.value || advancedView.value) && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || advancedView.value || expeditionOpen.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("change", onListChange);
@@ -455,21 +455,23 @@ onMounted(async () => {
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
         if (
-          !(await showExpeditionLabels(payload.lines, payload.session)) &&
+          !(await showExpeditionLabels(payload.lines, payload.session, true)) &&
           !(await showPriceLabels(payload.lines, true, payload.session)) &&
-          !(await showTierLabels(payload.lines, payload.session))
+          !(await showTierLabels(payload.lines, payload.session)) &&
+          !(await showExpeditionLabels(payload.lines, payload.session, false))
         ) invoke("hide_labels").catch(() => {});
         return;
       }
       if (revision !== ocrRevision) return;
-      // Expedition rumors / unique maps / bosses / sagas (Uncharted Waters parchment, etc.):
-      // checked before single-item price labels so "Expedition Logbook" doesn't hide the rumors.
-      if (await showExpeditionLabels(payload.lines, payload.session)) return;
+      // Uncharted Waters parchment rumours first (so "Expedition Logbook" doesn't hide them).
+      if (await showExpeditionLabels(payload.lines, payload.session, true)) return;
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines, false, payload.session)) return;
       // The Well of Souls' options: the tier of each, beside its line on screen.
       if (await showTierLabels(payload.lines, payload.session)) return;
+      // Standalone non-parchment Expedition screens (fallback after prices & tiers).
+      if (await showExpeditionLabels(payload.lines, payload.session, false)) return;
       if (revision !== ocrRevision) return;
       expeditionOpen.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
@@ -587,8 +589,8 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
  * Expedition rumors / unique maps / bosses / sagas read on screen: rating chip + map/mod beside each line.
  * False when none matched.
  */
-async function showExpeditionLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
-  const matched = matchExpeditionLines(lines);
+async function showExpeditionLabels(lines: ScreenLine[], session?: number, parchmentOnly = false): Promise<boolean> {
+  const matched = matchExpeditionLines(lines, { parchmentOnly });
   if (!matched.length) return false;
   const rightX = expeditionRightX(lines, matched);
   const labels = matched.map((m) => ({

@@ -2,7 +2,7 @@
 // Price labels over the game, at the right of each line a screen read priced (the Runeshape
 // tome's runes…). The mouse goes through. labels.rs hides them at the next key,
 // click or scroll, after 10 s, or when the game is left; the screen is not read again meanwhile.
-import { onMounted, onUnmounted, ref } from "vue";
+import { nextTick, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, type Settings } from "../settings";
@@ -23,6 +23,7 @@ interface Label {
   rank?: string;
 }
 const labels = ref<Label[]>([]);
+const layer = ref<HTMLElement | null>(null);
 /** Hidden while the game isn't in front (the window stays on top of everything). */
 const away = ref(false);
 let enabled = false;
@@ -36,6 +37,18 @@ const bestColor = ref("var(--accent)");
 let unlisten: UnlistenFn | undefined;
 let unlistenSettings: UnlistenFn | undefined;
 const dpr = () => window.devicePixelRatio || 1;
+/** Keeps long non-cell labels (e.g. Expedition rumours near the right edge) inside the viewport. */
+function clampTags() {
+  const root = layer.value;
+  if (!root) return;
+  const maxRight = window.innerWidth - 8;
+  for (const el of root.querySelectorAll<HTMLElement>(".tag:not(.cell)")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.right > maxRight) {
+      el.style.left = `${Math.max(8, maxRight - rect.width)}px`;
+    }
+  }
+}
 function close() {
   labels.value = [];
   invoke("hide_labels").catch(() => {});
@@ -55,6 +68,7 @@ onMounted(async () => {
     if (!enabled) return;
     labels.value = payload.labels;
     away.value = false;
+    nextTick(clampTags);
   });
 });
 onUnmounted(() => {
@@ -64,7 +78,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="layer" :class="{ away }">
+  <div ref="layer" class="layer" :class="{ away }">
     <span
       v-for="(l, i) in labels"
       :key="i"
@@ -84,13 +98,7 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
 .layer { position: fixed; inset: 0; pointer-events: none; }
 .layer.away { visibility: hidden; }
 .tag { position: absolute; display: inline-flex; align-items: center; gap: 0.4em; transform: translateY(-50%); padding: 0.12em 0.6em; border-radius: 0.5em; background: var(--raised); border: 1px solid var(--line2); box-shadow: 0 0 0 2px var(--lead-solid); color: var(--text); font-weight: 600; font-size: calc(var(--u) * 1); white-space: nowrap; }
-.rank { display: inline-block; padding: 0.02em 0.38em; border-radius: 0.3em; font-weight: 800; font-size: 0.88em; border: 1px solid var(--line2); }
-.rank.rk-Sp { background: color-mix(in srgb, var(--accent) 24%, var(--lead-solid)); color: var(--accent); border-color: var(--accent); }
-.rank.rk-S, .rank.rk-Ap { background: color-mix(in srgb, var(--good) 22%, var(--lead-solid)); color: var(--good); border-color: var(--good); }
-.rank.rk-A { background: color-mix(in srgb, var(--info) 20%, var(--lead-solid)); color: var(--info); border-color: var(--info); }
-.rank.rk-B, .rank.rk-Bp { background: color-mix(in srgb, var(--abyssal) 20%, var(--lead-solid)); color: var(--abyssal); border-color: var(--abyssal); }
-.rank.rk-C { background: color-mix(in srgb, var(--muted) 18%, var(--lead-solid)); color: var(--text2); border-color: var(--muted); }
-.rank.rk-D { background: color-mix(in srgb, var(--bad) 20%, var(--lead-solid)); color: var(--bad); border-color: var(--bad); }
+.rank { --rk-bg: var(--lead-solid); --rk-mix: 20%; display: inline-block; padding: 0.02em 0.38em; border-radius: 0.3em; font-weight: 800; font-size: 0.88em; border: 1px solid var(--line2); }
 /* The best one: its colour, a thick rim and a heavier text. */
 .tag.best { color: var(--best); border: 2px solid var(--best); font-weight: 800; background: var(--lead-solid); }
 .tag.cell { box-sizing: border-box; justify-content: center; transform: translateY(-100%); padding: 0.05em 0; border-radius: 0.3em; text-align: center; box-shadow: none; }

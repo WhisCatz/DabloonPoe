@@ -151,3 +151,12 @@
 
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 }
+
+/* Shared tier / stat-rank badge tones across LabelsView, ExpeditionCheatsheet, TradePanel, and ItemCheckSettings. */
+:root { --rk-bg: var(--field); --rk-mix: 18%; }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited).rk-Sp { background: color-mix(in srgb, var(--accent) calc(var(--rk-mix) + 4%), var(--rk-bg)); color: var(--accent); border-color: var(--accent); }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited):is(.rk-S, .rk-Ap) { background: color-mix(in srgb, var(--good) calc(var(--rk-mix) + 2%), var(--rk-bg)); color: var(--good); border-color: var(--good); }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited).rk-A { background: color-mix(in srgb, var(--info) var(--rk-mix), var(--rk-bg)); color: var(--info); border-color: var(--info); }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited):is(.rk-B, .rk-Bp) { background: color-mix(in srgb, var(--abyssal) var(--rk-mix), var(--rk-bg)); color: var(--abyssal); border-color: var(--abyssal); }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited).rk-C { background: color-mix(in srgb, var(--muted) calc(var(--rk-mix) - 2%), var(--rk-bg)); color: var(--text2); border-color: var(--muted); }
+:is(.rank, .rating, .rank-pill, .rank-btn.on, .rank-btn.inherited):is(.rk-D, .rk-ignore) { background: color-mix(in srgb, var(--bad) var(--rk-mix), var(--rk-bg)); color: var(--bad); border-color: var(--bad); }

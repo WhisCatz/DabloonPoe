@@ -33,10 +33,10 @@ onMounted(() => nextTick(() => emit("layout")));
     <header class="head">
       <h2>{{ t("Expedition Cheatsheet") }}</h2>
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'sheet'" :class="{ active: tab === 'sheet' }" @click="tab = 'sheet'">
+        <button type="button" role="tab" class="sheet-tab" :aria-selected="tab === 'sheet'" :class="{ active: tab === 'sheet' }" @click="tab = 'sheet'">
           {{ t("Cheatsheet") }}
         </button>
-        <button type="button" role="tab" :aria-selected="tab === 'notes'" :class="{ active: tab === 'notes' }" @click="tab = 'notes'">
+        <button type="button" role="tab" class="sheet-tab" :aria-selected="tab === 'notes'" :class="{ active: tab === 'notes' }" @click="tab = 'notes'">
           {{ t("Notes") }}
         </button>
       </div>
@@ -105,7 +105,7 @@ onMounted(() => nextTick(() => emit("layout")));
 .search-row input { flex: 1; min-width: 0; padding: 0.32em 0.6em; font-size: calc(var(--u) * 0.88); }
 .search-row .clear { padding: 0.28em 0.55em; font-size: calc(var(--u) * 0.82); }
 
-.groups { display: flex; flex-direction: column; gap: 0.38em; max-height: 36em; overflow-y: auto; }
+.groups { display: flex; flex-direction: column; gap: 0.38em; max-height: min(36em, calc(100vh - 8em)); overflow-y: auto; }
 .group { padding: 0.45em 0.65em; }
 .group h3 { margin: 0 0 0.28em; font-size: calc(var(--u) * 0.8); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 
@@ -119,12 +119,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .col-rating { text-align: right; white-space: nowrap; }
 
 .rating { display: inline-block; min-width: 2.1em; text-align: center; padding: 0.04em 0.4em; border-radius: 4px; font-size: calc(var(--u) * 0.8); font-weight: 700; border: 1px solid var(--line2); }
-.rating.rk-Sp { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); border-color: var(--accent); }
-.rating.rk-Ap { background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border-color: var(--good); }
-.rating.rk-A { background: color-mix(in srgb, var(--info) 18%, var(--field)); color: var(--info); border-color: var(--info); }
-.rating.rk-Bp, .rating.rk-B { background: color-mix(in srgb, var(--abyssal) 18%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
-.rating.rk-C { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
-.rating.rk-D { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
 .unranked { color: var(--muted); font-size: calc(var(--u) * 0.85); }
 .note-tag { margin-left: 0.3em; font-size: calc(var(--u) * 0.76); color: var(--muted); }
 

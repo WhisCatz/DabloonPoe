@@ -42,7 +42,7 @@ const query = ref("");
 const bodies = ref<Record<string, HTMLElement | null>>({});
 const found = ref<Set<string> | null>(null);
 const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const LINES = "label, li, p, h3, tr, summary, .row, option";
+const LINES = "label, li, p, h2, h3, tr, summary, .row, option";
 const results = ref<Element[]>([]);
 const current = ref(0);
 

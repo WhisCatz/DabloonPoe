@@ -667,11 +667,5 @@ button.active { background: var(--sel); color: var(--sel-ink); border-color: var
 .rank-btn { min-width: 2.1em; padding: 0.14em 0.38em; font-size: calc(var(--u) * 0.82); font-weight: 600; border-radius: 4px; border: 1px solid var(--line); background: var(--btn-off); color: var(--muted); cursor: pointer; }
 .rank-btn:hover { border-color: var(--line2); color: var(--text); }
 .rank-btn.inherited { border-style: dashed; opacity: 0.8; }
-.rank-btn.rk-Sp.on, .rank-btn.rk-Sp.inherited { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); border-color: var(--accent); }
-.rank-btn.rk-S.on, .rank-btn.rk-S.inherited { background: color-mix(in srgb, var(--good) 20%, var(--field)); color: var(--good); border-color: var(--good); }
-.rank-btn.rk-A.on, .rank-btn.rk-A.inherited { background: color-mix(in srgb, var(--info) 18%, var(--field)); color: var(--info); border-color: var(--info); }
-.rank-btn.rk-B.on, .rank-btn.rk-B.inherited { background: color-mix(in srgb, var(--abyssal) 18%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
-.rank-btn.rk-C.on, .rank-btn.rk-C.inherited { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
-.rank-btn.rk-ignore.on, .rank-btn.rk-ignore.inherited { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
 </style>
 

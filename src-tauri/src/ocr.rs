@@ -129,8 +129,8 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
     Ok(lines)
 }
 
-/// Reads the image enlarged, then as it is, plus a high-contrast dark-ink pass for light
-/// parchment tooltips (Uncharted Waters Island Rumours), keeping non-overlapping lines from each.
+/// Reads the image enlarged, then as it is, plus a high-contrast dark-ink pass when light
+/// parchment (Uncharted Waters Island Rumours) is detected, keeping non-overlapping lines.
 pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let mut lines = read(image, language, scale, origin)?;
     if scale > 1 {
@@ -138,12 +138,61 @@ pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) 
         let extra: Vec<Line> = more.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
         lines.extend(extra);
     }
-    let ink = binarize_dark_ink(image);
-    let parchment = read(&ink, language, scale, origin).unwrap_or_default();
-    let extra: Vec<Line> = parchment.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
-    lines.extend(extra);
+    if should_read_parchment(image, &lines) {
+        let ink = binarize_dark_ink(image);
+        let parchment = read(&ink, language, scale, origin).unwrap_or_default();
+        let extra: Vec<Line> = parchment.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
+        lines.extend(extra);
+    }
     lines.sort_by_key(|l| (l.y, l.x));
     Ok(lines)
+}
+
+/// True when Pass 1/2 already read an Uncharted Waters / Island Rumours anchor or the frame
+/// contains a warm beige parchment patch large enough to hold an Expedition tooltip.
+fn should_read_parchment(image: &Image, lines: &[Line]) -> bool {
+    has_parchment_anchor(lines) || has_bright_parchment(image)
+}
+
+fn has_parchment_anchor(lines: &[Line]) -> bool {
+    lines.iter().any(|l| {
+        let lower = l.text.to_ascii_lowercase();
+        lower.contains("island")
+            || lower.contains("rumour")
+            || lower.contains("rumor")
+            || lower.contains("uncharted")
+            || lower.contains("logbook")
+    })
+}
+
+/// Samples every 4th pixel in x and y looking for a warm beige parchment patch (~120x120 px+).
+fn has_bright_parchment(image: &Image) -> bool {
+    if image.width < 64 || image.height < 64 {
+        return false;
+    }
+    let (w, h) = (image.width as usize, image.height as usize);
+    if image.pixels.len() < w * h * 4 {
+        return false;
+    }
+    let mut hits = 0usize;
+    let step = 4usize;
+    for y in (0..h).step_by(step) {
+        let row = y * w * 4;
+        for x in (0..w).step_by(step) {
+            let i = row + x * 4;
+            let (b, g, r) = (image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]);
+            if r >= 145 && g >= 125 && b >= 95 && r >= g && g >= b {
+                let spread = r - b;
+                if (12..=85).contains(&spread) {
+                    hits += 1;
+                    if hits >= 900 {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Converts dark ink on bright textured parchment into crisp black-on-white so Windows OCR
@@ -214,6 +263,22 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn gates_parchment_pass_on_anchor_or_beige_pixels() {
+        let dark = Image { width: 200, height: 200, pixels: vec![20, 20, 20, 255].repeat(200 * 200) };
+        let no_anchor = vec![Line { text: "Runeshape Tome".into(), x: 0, y: 0, width: 100, height: 20 }];
+        assert!(!should_read_parchment(&dark, &no_anchor));
+
+        let with_anchor = vec![Line { text: "ISLAND RUMOURS".into(), x: 0, y: 0, width: 100, height: 20 }];
+        assert!(should_read_parchment(&dark, &with_anchor));
+
+        // BGRA warm beige parchment patch (R=195, G=178, B=148).
+        let parchment = Image { width: 200, height: 200, pixels: vec![148, 178, 195, 255].repeat(200 * 200) };
+        assert!(should_read_parchment(&parchment, &no_anchor));
+    }
+
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
     #[test]
     #[ignore]
