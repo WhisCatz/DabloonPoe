@@ -73,9 +73,27 @@ const frameAt = (spot: "title" | "border") => {
 };
 /** Opened with the compare shortcut: the comparison is shown at once. */
 const compareNow = ref(false);
+/** True while the inline 2-column gear comparison is open in ItemView. */
+const compareActive = ref(false);
 /** "This is my gear": the copied item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
   settings.value = await saveSettings({ myGear: { [slot]: text || null } });
+}
+async function resetGear() {
+  const slots = Object.keys((await getSettings()).myGear ?? {});
+  if (!slots.length) return;
+  settings.value = await saveSettings({ myGear: Object.fromEntries(slots.map((s) => [s, null])) });
+}
+async function setActiveSet(activeSet: 1 | 2) {
+  settings.value = await saveSettings({ itemCheck: { activeSet } });
+}
+async function selectProfile(active: number) {
+  settings.value = await saveSettings({ mapCheck: { active } });
+}
+async function onCompareActive(active: boolean) {
+  if (compareActive.value === active) return;
+  compareActive.value = active;
+  if (shown.value) await refit();
 }
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
@@ -135,11 +153,15 @@ watch(league, (name) => {
 
 /** Compact Sidekick-style 2-column price check is active. */
 const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !advancedView.value && !screenRead.value && !expeditionOpen.value);
+/** 2-column gear comparison is active in ItemView. */
+const isComparePanel = computed(() => !!item.value && compareActive.value && !tradeMode.value && !market.value && !advancedView.value && !screenRead.value && !expeditionOpen.value);
 const TRADE_WIDTH = 780;
+const COMPARE_WIDTH = 820;
 const EXPEDITION_WIDTH = 580;
 
 /** Unscaled width of the content. */
-const contentWidth = () => (expeditionOpen.value ? EXPEDITION_WIDTH : isTradePanel.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value);
+const contentWidth = () =>
+  expeditionOpen.value ? EXPEDITION_WIDTH : isTradePanel.value ? TRADE_WIDTH : isComparePanel.value ? COMPARE_WIDTH : COLUMN_WIDTH * columns.value;
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
@@ -235,7 +257,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     return;
   }
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !expeditionOpen.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !expeditionOpen.value && !isComparePanel.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -819,12 +841,20 @@ async function searchTrade() {
       :hidden="settings?.overlay.hiddenSections"
       :rules="profileRules(settings)"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :score-skip="settings?.itemCheck?.scoreSkip"
+      :show-score="!!settings?.itemCheck?.showScore"
+      :profiles="settings?.mapCheck?.profiles"
+      :active-profile-index="settings?.mapCheck?.active"
       :my-gear="settings?.myGear"
       :item-text="itemText"
       :compare-now="compareNow"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
+      @reset-gear="resetGear"
+      @set-active-set="setActiveSet"
+      @select-profile="selectProfile"
+      @compare-active="onCompareActive"
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet"
       @frame="(c) => frame.set(ITEM_FRAME, c)"

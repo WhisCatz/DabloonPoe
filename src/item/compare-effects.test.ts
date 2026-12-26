@@ -179,3 +179,58 @@ describe("elemental DPS: the total, then each element", () => {
     expect(compareEffects(a, plain, modData).map(r => r.line)).toEqual(["Adds 10 to 20 Chaos Damage"]);
   });
 });
+
+describe("percentage deltas and comparison verdicts", () => {
+  const zero = { armour: 0, evasion: 0, energyShield: 0, eleRes: 0, life: 0, ehp: 0, pdps: 0, edps: 0, cdps: 0, dps: 0 };
+
+  it("computes relative percent deltas and omits them for zero baselines and percentage-point stats", async () => {
+    const { percentDelta, formatPercentDelta, upgradeDiffs } = await import("./compare-effects");
+    expect(percentDelta(843, 513)).toBe(64.3);
+    expect(percentDelta(764, 0)).toBeNull();
+    expect(percentDelta(0, 513)).toBe(-100);
+    expect(formatPercentDelta(64.3)).toBe("+64%");
+    expect(formatPercentDelta(-2.4)).toBe("-2.4%");
+    expect(formatPercentDelta(0)).toBe("");
+    expect(formatPercentDelta(null)).toBe("");
+
+    const diffs = upgradeDiffs(
+      { ...zero, armour: 843, evasion: 764, eleRes: 80, ehp: 634 },
+      { ...zero, armour: 513, evasion: 0, eleRes: 39, ehp: 352 },
+    );
+    expect(diffs.find((d) => d.id === "armour")?.pct).toBe(64.3);
+    expect(diffs.find((d) => d.id === "evasion")?.pct).toBeNull();
+    expect(diffs.find((d) => d.id === "eleRes")?.pct).toBeNull();
+    expect(diffs.find((d) => d.id === "ehp")?.pct).toBe(80.1);
+  });
+
+  it("picks upgrade, current better, trade-off, unique, and neutral verdicts cleanly", async () => {
+    const { compareVerdict } = await import("./compare-effects");
+    // Clear rare upgrade (both Gear Score and eHP up)
+    expect(compareVerdict(
+      { ...zero, ehp: 600, eleRes: 60 },
+      { ...zero, ehp: 400, eleRes: 40 },
+      { candidateScore: 420, baselineScore: 350, profileName: "Market Value" },
+    )).toMatchObject({ winner: "candidate", label: "Likely Upgrade" });
+
+    // Trade-off: higher eHP/Ele Res but lower Gear Score (Chimeric Veil vs Entropy Pelt case)
+    expect(compareVerdict(
+      { ...zero, ehp: 654, eleRes: 53 },
+      { ...zero, ehp: 352, eleRes: 39 },
+      { candidateScore: 363, baselineScore: 372, profileName: "Market Value" },
+    )).toMatchObject({ winner: "tradeoff", label: "Trade-off" });
+
+    // Unique item with higher base stats gets soft label + unique disclaimer
+    const uniqueV = compareVerdict(
+      { ...zero, ehp: 634, eleRes: 80 },
+      { ...zero, ehp: 352, eleRes: 39 },
+      { isUnique: true },
+    );
+    expect(uniqueV.winner).toBe("candidate");
+    expect(uniqueV.label).toBe("Higher Base Stats");
+    expect(uniqueV.tooltip).toContain("Unique modifiers");
+
+    // Sparse utility jewellery with no numeric diffs stays neutral
+    expect(compareVerdict(zero, zero)).toMatchObject({ winner: "neutral", label: "Compare Mods" });
+  });
+});
+

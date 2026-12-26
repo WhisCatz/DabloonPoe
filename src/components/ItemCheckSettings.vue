@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppIcon from "./AppIcon.vue";
+import GearPaperDoll from "./GearPaperDoll.vue";
 // Item check: on/off, how rules apply (global, global with exceptions by item type, or by item
 // type only), and every equipment modifier with its tier thresholds for the active build profile
 // (the same rules as clicking a tier in the overlay).
@@ -26,7 +26,7 @@ import {
 } from "../item/stat-ranking";
 import TierMarks from "./TierMarks.vue";
 import { readable } from "../readable-color";
-import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
+import { WEAPON_SLOTS, inactiveSlot } from "../item/gear-slots";
 import { remembered } from "../options-place";
 import { t } from "../i18n";
 
@@ -241,11 +241,6 @@ const gearTotal = computed(() => {
   const scored = myGear.value.filter((g) => g.scored && !g.inactive);
   return { total: Math.round(scored.reduce((sum, g) => sum + (g.scored?.total ?? 0), 0)), count: scored.length, left: myGear.value.filter((g) => !g.scored && !g.inactive).length };
 });
-/** "Ring 1" translated; an item type as it is. */
-const slotName = (slot: string) => {
-  const title = slotTitle(slot);
-  return title.params || /^Ring \d$/.test(slot) ? t(title.key, title.params) : slot;
-};
 async function removeGear(slot: string | null) {
   if (!settings.value) return;
   const slots = slot ? [slot] : Object.keys((await getSettings()).myGear ?? {});
@@ -338,25 +333,24 @@ onUnmounted(() => unlisten?.());
       </span>
     </label>
     <div v-if="settings.itemCheck?.compare !== false" class="my-gear">
-      <span class="label">{{ t("My saved gear:") }}</span>
-      <p v-if="!myGear.length" class="help">{{ t("None yet: copy your own item in game, then click \"This is my gear\" on it.") }}</p>
-      <ul v-else>
-        <li v-for="g in myGear" :key="g.slot" :class="{ inactive: g.inactive }" :title="g.inactive ? t('Weapon set not in use: left out of the total') : ''">
-          <span class="slot">{{ slotName(g.slot) }}</span>
-          <span class="item" :class="g.rarity.toLowerCase()">{{ g.name }}<span v-if="g.base" class="base"> · {{ g.base }}</span></span>
-          <span v-if="g.scored" class="gear-pts" :style="g.scored.verdict && { color: readable(g.scored.verdict.color) }" :title="g.scored.verdict ? t(g.scored.verdict.label) : ''">{{ g.scored.total }}</span>
-          <button type="button" :title="t('Forget this item (save another one from the overlay)')" @click="removeGear(g.slot)"><AppIcon name="x" /></button>
-        </li>
-      </ul>
+      <GearPaperDoll
+        :my-gear="settings.myGear"
+        :active-set="activeSet"
+        :weapon-sets="weaponSets"
+        :rules="rules"
+        :score-levels="levels"
+        :score-skip="settings.itemCheck?.scoreSkip"
+        :show-score="!!settings.itemCheck?.showScore"
+        @remove="(slot) => removeGear(slot)"
+        @reset-all="removeGear(null)"
+        @set-active-set="(s) => saveScore({ activeSet: s })"
+      />
       <div v-if="hasWeapons" class="weapon-sets">
         <span class="label">{{ t("Weapon sets:") }}</span>
         <label>
           <input type="radio" name="weapon-sets" :checked="weaponSets === 'swap'" @change="saveScore({ weaponSets: 'swap' })" />
           {{ t("Only the set in use counts") }}
         </label>
-        <button v-if="weaponSets === 'swap'" type="button" class="swap" :title="t('Swap weapon sets, as in game: the other set counts in the total and is compared with')" @click="saveScore({ activeSet: activeSet === 1 ? 2 : 1 })">
-          ⇄ {{ t("Set {n} in use: swap", { n: activeSet }) }}
-        </button>
         <label>
           <input type="radio" name="weapon-sets" :checked="weaponSets === 'both'" @change="saveScore({ weaponSets: 'both' })" />
           {{ t("Both sets count") }}
@@ -368,7 +362,6 @@ onUnmounted(() => unlisten?.());
           {{ gearTotal.count === 1 ? t("1 item") : t("{n} items, average {avg}", { n: gearTotal.count, avg: Math.round(gearTotal.total / gearTotal.count) }) }}<template v-if="gearTotal.left"> · {{ t("{n} not scored (types left out)", { n: gearTotal.left }) }}</template>
         </span>
       </p>
-      <button v-if="myGear.length > 1" type="button" class="clear" @click="removeGear(null)">{{ t("Remove all") }}</button>
     </div>
     <template v-if="settings.itemCheck?.enabled !== false">
       <div class="block score-options">

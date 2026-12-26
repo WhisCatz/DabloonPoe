@@ -167,10 +167,32 @@ export interface UpgradeDiff {
   baseline: number;
   diff: number;
   unit?: string;
+  /** Relative percentage change vs baseline, omitted for percentage-point stats (e.g. Ele Res) or zero baselines. */
+  pct?: number | null;
+}
+
+export interface CompareVerdict {
+  winner: "candidate" | "baseline" | "tradeoff" | "neutral";
+  label: string;
+  tooltip: string;
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const avg = (r?: [number, number]) => (r ? (r[0] + r[1]) / 2 : 0);
+
+/** Percentage change from baseline to candidate (null when baseline is 0 or negative). */
+export function percentDelta(candidate: number, baseline: number): number | null {
+  if (baseline <= 0) return null;
+  return r1(((candidate - baseline) / baseline) * 100);
+}
+
+/** Compact signed percent label (whole % for >=10%, 1 decimal below 10%, empty when null or 0). */
+export function formatPercentDelta(pct: number | null | undefined): string {
+  if (pct == null || pct === 0) return "";
+  const abs = Math.abs(pct);
+  const shown = abs >= 10 ? Math.round(abs).toString() : r1(abs).toString();
+  return `${pct > 0 ? "+" : "-"}${shown}%`;
+}
 
 function lifeFromLines(lines: string[]): number {
   let life = 0;
@@ -275,7 +297,71 @@ export function upgradeDiffs(candidate: ItemMetrics, baseline: ItemMetrics): Upg
     const a = candidate[s.id];
     const b = baseline[s.id];
     if (a <= 0 && b <= 0) continue;
-    out.push({ id: s.id, label: s.label, candidate: a, baseline: b, diff: r1(a - b), unit: s.unit });
+    out.push({
+      id: s.id,
+      label: s.label,
+      candidate: a,
+      baseline: b,
+      diff: r1(a - b),
+      unit: s.unit,
+      pct: s.unit === "%" ? null : percentDelta(a, b),
+    });
   }
   return out;
+}
+
+/**
+ * Heuristic comparison verdict between candidate and baseline equipped item.
+ * Combines the active build profile's Gear Score (when available) with item-local DPS / eHP / Ele Res,
+ * surfacing "Trade-off" whenever metrics disagree instead of forcing a misleading winner.
+ */
+export function compareVerdict(
+  candidate: ItemMetrics,
+  baseline: ItemMetrics,
+  opts?: { candidateScore?: number; baselineScore?: number; isUnique?: boolean; profileName?: string },
+): CompareVerdict {
+  const profileLabel = opts?.profileName ? `Profile: ${opts.profileName}` : "Active build profile";
+  const disclaimer = opts?.isUnique
+    ? "Unique modifiers aren't scored — check Mod differences for build-defining effects. Item-local estimate only (not a PoB simulation)."
+    : `${profileLabel}. Based on Gear Score and item-local DPS/eHP/Ele Res (not a full PoB simulation). Switch profiles for build-specific weighting.`;
+
+  const hasScore = opts?.candidateScore != null && opts?.baselineScore != null;
+  const scoreDiff = hasScore ? r1(opts!.candidateScore! - opts!.baselineScore!) : null;
+
+  // Primary item-local metric direction: DPS for weapons, eHP + Ele Res for armour/jewellery.
+  let metricDir: "up" | "down" | "mixed" | "none" = "none";
+  if (candidate.dps > 0 || baseline.dps > 0) {
+    const d = r1(candidate.dps - baseline.dps);
+    metricDir = d > 0 ? "up" : d < 0 ? "down" : "none";
+  } else if (candidate.ehp > 0 || baseline.ehp > 0 || candidate.eleRes > 0 || baseline.eleRes > 0) {
+    const ehpD = r1(candidate.ehp - baseline.ehp);
+    const resD = r1(candidate.eleRes - baseline.eleRes);
+    const anyUp = ehpD > 0 || resD > 0;
+    const anyDown = ehpD < 0 || resD < 0;
+    if (anyUp && anyDown) metricDir = "mixed";
+    else if (anyUp) metricDir = "up";
+    else if (anyDown) metricDir = "down";
+  }
+
+  if (scoreDiff != null) {
+    if (scoreDiff > 0) {
+      if (metricDir === "down") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher Gear Score, lower base stats. ${disclaimer}` };
+      return { winner: "candidate", label: "Likely Upgrade", tooltip: disclaimer };
+    }
+    if (scoreDiff < 0) {
+      if (metricDir === "up") return { winner: "tradeoff", label: "Trade-off", tooltip: `Higher base stats, lower Gear Score. ${disclaimer}` };
+      return { winner: "baseline", label: "Current Better", tooltip: disclaimer };
+    }
+  }
+
+  if (metricDir === "up") {
+    return { winner: "candidate", label: opts?.isUnique ? "Higher Base Stats" : "Likely Upgrade", tooltip: disclaimer };
+  }
+  if (metricDir === "down") {
+    return { winner: "baseline", label: opts?.isUnique ? "Current Higher Stats" : "Current Better", tooltip: disclaimer };
+  }
+  if (metricDir === "mixed") {
+    return { winner: "tradeoff", label: "Trade-off", tooltip: `Mixed stat gains and losses. ${disclaimer}` };
+  }
+  return { winner: "neutral", label: "Compare Mods", tooltip: `Similar base numbers — review Mod differences. ${disclaimer}` };
 }
