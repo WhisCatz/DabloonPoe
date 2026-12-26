@@ -92,6 +92,7 @@ async function selectProfile(active: number) {
 }
 async function onCompareActive(active: boolean) {
   if (compareActive.value === active) return;
+  markAutoResize();
   compareActive.value = active;
   if (shown.value) await refit();
 }
@@ -274,9 +275,15 @@ let saveTimer: number | undefined;
  * The window was resized. By the user (from its edges, pinned or not): the text follows the
  * width, and the size is saved once they stop. Not pinned, the height then fits the content again.
  */
+let lastResizeWidth = 0;
 function onResize() {
-  // Only the user resizes a shown overlay: a hidden one (at startup…) is never saved.
-  if (!shown.value || (!detached.value && performance.now() < autoResizeUntil)) return;
+  // Only the user resizes a shown overlay: programmatic refits/height adjustments never change scale.
+  if (!shown.value || performance.now() < autoResizeUntil) {
+    lastResizeWidth = window.innerWidth;
+    return;
+  }
+  if (lastResizeWidth > 0 && Math.abs(window.innerWidth - lastResizeWidth) < 2) return;
+  lastResizeWidth = window.innerWidth;
   zoom.value = window.innerWidth / contentWidth();
   window.clearTimeout(saveTimer);
   const ticket = lifetime.ticket();

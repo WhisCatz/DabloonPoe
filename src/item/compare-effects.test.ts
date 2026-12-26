@@ -231,6 +231,15 @@ describe("percentage deltas and comparison verdicts", () => {
 
     // Sparse utility jewellery with no numeric diffs stays neutral
     expect(compareVerdict(zero, zero)).toMatchObject({ winner: "neutral", label: "Compare Mods" });
+
+    // Different weapon classes warn instead of forcing a misleading upgrade winner
+    const mismatch = compareVerdict(
+      { ...zero, dps: 438.8 },
+      { ...zero, dps: 114.6 },
+      { candidateClass: "Crossbows", baselineClass: "Bows" },
+    );
+    expect(mismatch.winner).toBe("mismatch");
+    expect(mismatch.label).toContain("Crossbows vs Bows");
   });
 });
 

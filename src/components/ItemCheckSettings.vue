@@ -8,7 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type MapProfile, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { activeProfile, isDefaultMarketProfile, resolveProfileRules, withProfile } from "../profiles";
-import { DEFAULT_SKIP, DEFAULT_T1_POINTS, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import { DEFAULT_SKIP, DEFAULT_T1_POINTS, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, ruleClasses, ruleFamilies, withRule, type ItemRules } from "../item/item-rules";
 import {
   ASCENDANCY_PICKS,
   META_PRESET_DATA,
@@ -24,7 +24,6 @@ import {
   ruleFromRank,
   type StatRank,
 } from "../item/stat-ranking";
-import TierMarks from "./TierMarks.vue";
 import { readable } from "../readable-color";
 import { WEAPON_SLOTS, inactiveSlot } from "../item/gear-slots";
 import { remembered } from "../options-place";
@@ -37,9 +36,7 @@ const onlyRuled = remembered("items.onlyRuled", false);
 const scope = remembered("items.scope", "");
 /** "Item types left out", unfolded. */
 const skipOpen = remembered("items.skipOpen", false);
-/** Simple 5-tier priority builder (default) vs. Advanced raw tier marks & points. */
-const editorMode = remembered("items.editorMode", "simple");
-/** Active stat category filter in Simple mode ("all" or a STAT_CATEGORIES id). */
+/** Active stat category filter ("all" or a STAT_CATEGORIES id). */
 const category = remembered("items.category", "all");
 /** Selected starter preset / ascendancy in the preset bar. */
 const selectedPreset = ref("market");
@@ -58,12 +55,6 @@ const classes = computed(() => ruleClasses(modData));
 const families = computed(() => ruleFamilies(modData));
 const shown = (text: string) => text;
 
-const MODES: { id: RuleMode; label: string; help: string }[] = [
-  { id: "global", label: "Global", help: "One rule per modifier, for every item." },
-  { id: "exceptions", label: "Global, with exceptions by item type", help: "One rule per modifier, and other tiers for some item types (life on helmets…)." },
-  { id: "perType", label: "By item type", help: "Separate rules for each item type: helmets, gloves, bows…" },
-];
-
 // The scope follows the mode: none in global mode, an item type in "by item type" mode.
 watch(
   () => (settings.value ? rules.value.mode : undefined),
@@ -79,7 +70,7 @@ const rows = computed(() => {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   return families.value
     .filter((f) => !scope.value || f.classes.includes(scope.value))
-    .filter((f) => editorMode.value !== "simple" || category.value === "all" || categoryOfStat(f.type) === category.value)
+    .filter((f) => category.value === "all" || categoryOfStat(f.type) === category.value)
     .map((f) => {
       const own = rules.value.rules.find((r) => r.type === f.type && r.itemClass === scope.value);
       // In exceptions mode, a type without its own rule follows the global one.
@@ -102,7 +93,6 @@ async function saveRules(next: ItemRules) {
 async function saveEnabled(enabled: boolean) {
   await save({ itemCheck: { enabled } });
 }
-const setMode = (mode: RuleMode) => saveRules({ ...rules.value, mode });
 /** Gear score options. */
 async function saveScore(change: Partial<Settings["itemCheck"]>) {
   await save({ itemCheck: change });
@@ -124,14 +114,14 @@ const DEFAULT_LEVELS: ScoreLevel[] = [
 ];
 const resetLevels = () => saveScore({ levels: DEFAULT_LEVELS });
 /** "Clear all": asked to confirm first, in the page (no system dialog). */
-const confirmClear = ref<"all" | "points" | null>(null);
+const confirmClear = ref(false);
 async function clearAll() {
-  confirmClear.value = null;
+  confirmClear.value = false;
   await saveRules({ mode: rules.value.mode, preset: "none", rules: [] });
 }
 /** Reset active profile back to inheriting the bundled Market Value (League Meta) preset. */
 async function resetToMarket() {
-  confirmClear.value = null;
+  confirmClear.value = false;
   await saveRules({ mode: "exceptions", preset: "market", rules: [] });
 }
 /** Apply selected archetype or ascendancy preset (replace or merge keeping higher tiers). */
@@ -194,15 +184,6 @@ async function runImport(mode: "replace" | "merge") {
     importStatus.value = { ok: false, text: e instanceof Error ? e.message : String(e) };
   }
 }
-/** Typed points removed (back to C-tier 25 for T1…), tier marks kept; verdicts back to 300 / 420. */
-async function resetPoints() {
-  confirmClear.value = null;
-  const kept = rules.value.rules
-    .map(({ score: _s, scores: _t, ...rest }) => rest)
-    .filter((r) => r.good || r.fair || r.low);
-  await saveRules({ ...rules.value, preset: "custom", rules: kept });
-  await resetLevels();
-}
 const levels = computed(() => {
   const saved = settings.value?.itemCheck?.levels;
   if (!saved?.length) return DEFAULT_LEVELS;
@@ -251,21 +232,11 @@ const SPOTS: { id: FrameSpot; label: string }[] = [
   { id: "title", label: "Title bar" },
   { id: "border", label: "Border" },
 ];
-/** A spot the other colour already uses is greyed out ("none" never is). */
-const takenBy = (which: "gradeFrame" | "scoreFrame", spot: FrameSpot) =>
-  spot !== "none" && settings.value?.itemCheck?.[which === "gradeFrame" ? "scoreFrame" : "gradeFrame"] === spot;
 /** A number box: empty = off (null). */
 const numberOrNull = (v: string) => {
   const n = Number(v.trim().replace(",", "."));
   return v.trim() && Number.isFinite(n) ? n : null;
 };
-const setRule = (type: string, ranges: RuleRanges) => saveRules({ ...withRule(rules.value, type, scope.value, ranges), preset: "custom" });
-/** "★ T1 · ⛔ T8–T9" */
-const rulesLabel = (rule: RuleRanges) =>
-  [
-    ...(["good", "fair", "low"] as const).flatMap((g) => (rule[g] ? [`${{ good: "★", fair: "⚠", low: "⛔" }[g]} ${rangeLabel(rule[g]!)}`] : [])),
-    ...(rule.score != null ? [t("{n} pts", { n: rule.score })] : []),
-  ].join(" · ");
 const pick = async (index: number) => {
   deleteArmed.value = false;
   await save({ mapCheck: { active: index } });
@@ -425,22 +396,15 @@ onUnmounted(() => unlisten?.());
       </div>
 
       <div class="frames">
-        <span class="label">{{ t("Overlay colours:") }}</span>
-        <div v-for="f in ([{ key: 'gradeFrame', label: 'Most frequent tier mark (★ ⚠ ⛔)' }, { key: 'scoreFrame', label: 'Gear score verdict' }] as const)" :key="f.key" class="frame-row">
-          <span class="frame-name">{{ t(f.label) }}</span>
-          <label
-            v-for="spot in SPOTS"
-            :key="spot.id"
-            class="spot"
-            :class="{ taken: takenBy(f.key, spot.id) }"
-            :title="takenBy(f.key, spot.id) ? t('Already used by the other colour') : ''"
-          >
+        <span class="label">{{ t("Overlay colour:") }}</span>
+        <div class="frame-row">
+          <span class="frame-name">{{ t("Gear score verdict") }}</span>
+          <label v-for="spot in SPOTS" :key="spot.id" class="spot">
             <input
               type="radio"
-              :name="f.key"
-              :disabled="takenBy(f.key, spot.id)"
-              :checked="(settings.itemCheck?.[f.key] ?? 'none') === spot.id"
-              @change="saveScore({ [f.key]: spot.id })"
+              name="scoreFrame"
+              :checked="(settings.itemCheck?.scoreFrame ?? 'none') === spot.id"
+              @change="saveScore({ scoreFrame: spot.id })"
             />
             {{ t(spot.label) }}
           </label>
@@ -503,27 +467,13 @@ onUnmounted(() => unlisten?.());
       </div>
 
       <div class="row builder-bar">
-        <span class="label">{{ t("Editor") }}</span>
-        <div class="seg">
-          <button type="button" class="small" :class="{ active: editorMode === 'simple' }" @click="editorMode = 'simple'">{{ t("Simple (S+ / S / A / B / C)") }}</button>
-          <button type="button" class="small" :class="{ active: editorMode === 'advanced' }" @click="editorMode = 'advanced'">{{ t("Advanced (tiers & pts)") }}</button>
-        </div>
+        <span class="label">{{ t("Stat rankings (S+ / S / A / B / C)") }}</span>
         <span class="help inline">{{ t("Unranked mods default to C ({n} pts).", { n: DEFAULT_T1_POINTS }) }}</span>
       </div>
 
-      <div v-if="editorMode === 'simple'" class="cat-pills">
+      <div class="cat-pills">
         <button type="button" class="small" :class="{ active: category === 'all' }" @click="category = 'all'">{{ t("All") }}</button>
         <button v-for="c in STAT_CATEGORIES" :key="c.id" type="button" class="small" :class="{ active: category === c.id }" @click="category = c.id">{{ t(c.label) }}</button>
-      </div>
-
-      <div v-if="editorMode === 'advanced'" class="modes">
-        <label v-for="m in MODES" :key="m.id" class="check">
-          <input type="radio" name="rule-mode" :checked="rules.mode === m.id" @change="setMode(m.id)" />
-          <span>
-            <span class="name">{{ t(m.label) }}</span>
-            <span class="help">{{ t(m.help) }}</span>
-          </span>
-        </label>
       </div>
 
       <div class="row">
@@ -547,20 +497,12 @@ onUnmounted(() => unlisten?.());
           <button v-if="!usingDefaultMarket" type="button" class="small" :title="t('Restore the bundled League Meta Market Value rankings')" @click="resetToMarket">
             {{ t("Reset to Market Value") }}
           </button>
-          <button v-if="editorMode === 'advanced'" type="button" class="small" :title="t('Points back to C-tier (25 for T1) and verdicts back to 300 / 420. Tier marks (★ ⚠ ⛔) are kept.')" @click="confirmClear = 'points'">
-            {{ t("Default points") }}
-          </button>
-          <button type="button" class="small danger" :disabled="!rules.rules.length" @click="confirmClear = 'all'">{{ t("Clear all") }}</button>
+          <button type="button" class="small danger" :disabled="!rules.rules.length" @click="confirmClear = true">{{ t("Clear all") }}</button>
         </template>
-        <div v-else-if="confirmClear === 'points'" class="confirm">
-          <p>⚠ {{ t("This removes the points you typed on every modifier of the profile \"{name}\" and sets the verdicts back to 300 / 420. Your tier marks (★ ⚠ ⛔) are kept. It can't be undone.", { name: profile.name }) }}</p>
-          <button type="button" class="small danger" @click="resetPoints">{{ t("Yes, back to the default points") }}</button>
-          <button type="button" class="small" @click="confirmClear = null">{{ t("Cancel") }}</button>
-        </div>
         <div v-else class="confirm">
-          <p>⚠ {{ t("This removes every rule of the profile \"{name}\": all stat ranks, tier marks and custom points, on every item type. It can't be undone.", { name: profile.name }) }}</p>
+          <p>⚠ {{ t("This removes every stat ranking of the profile \"{name}\" on every item type. It can't be undone.", { name: profile.name }) }}</p>
           <button type="button" class="small danger" @click="clearAll">{{ t("Yes, remove everything") }}</button>
-          <button type="button" class="small" @click="confirmClear = null">{{ t("Cancel") }}</button>
+          <button type="button" class="small" @click="confirmClear = false">{{ t("Cancel") }}</button>
         </div>
       </div>
       <div class="list" data-keep-scroll="items">
@@ -568,8 +510,8 @@ onUnmounted(() => unlisten?.());
           <span class="text" :title="`${t('{n} tiers at most', { n: r.tiers })}\n${r.classes.join(', ')}`"
             >{{ r.label }} <span class="kind">{{ t(r.kind === "prefix" ? "prefix" : "suffix") }}<template v-if="!scope"> · {{ classesShort(r.classes) }}</template></span></span
           >
-          <span v-if="r.inherited" class="inherited" :title="t('The global rule applies here, until you set one for this item type.')">{{ t("global: {rule}", { rule: editorMode === 'simple' && r.rank ? r.rank : rulesLabel(r.inherited) }) }}</span>
-          <div v-if="editorMode === 'simple'" class="rank-btns">
+          <span v-if="r.inherited && r.rank" class="inherited" :title="t('The global rule applies here, until you set one for this item type.')">{{ t("global: {rule}", { rule: r.rank }) }}</span>
+          <div class="rank-btns">
             <button
               v-for="rk in STAT_RANKS"
               :key="rk.id"
@@ -582,7 +524,6 @@ onUnmounted(() => unlisten?.());
               {{ rk.short }}
             </button>
           </div>
-          <TierMarks v-else :ranges="r.own" :tiers="r.tiers" @change="(ranges) => setRule(r.type, ranges)" />
         </div>
         <p v-if="!rows.length" class="help">{{ t("No modifier matches.") }}</p>
       </div>
