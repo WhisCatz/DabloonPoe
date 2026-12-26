@@ -43,7 +43,7 @@ jobs:
         id: meta
         shell: pwsh
         run: |
-          $confPath = "src-tauri/tauri.conf.json"
+          $confPath = (Resolve-Path "src-tauri/tauri.conf.json").Path
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
           $baseVersion = ($conf.version -split '-')[0]
           if ("${{ github.ref }}" -eq "refs/heads/main") {
@@ -51,7 +51,8 @@ jobs:
             $shortSha = "${{ github.sha }}".Substring(0, 7)
             $buildVersion = "$baseVersion-dev.${{ github.run_number }}"
             $conf.version = $buildVersion
-            $conf | ConvertTo-Json -Depth 20 | Set-Content -Path $confPath -Encoding UTF8
+            $json = $conf | ConvertTo-Json -Depth 20
+            [IO.File]::WriteAllText($confPath, $json, (New-Object Text.UTF8Encoding $false))
           } else {
             $channel = "stable"
             $shortSha = ""
@@ -61,13 +62,35 @@ jobs:
           "short_sha=$shortSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "build_version=$buildVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Build Windows app & signed installer
+      - name: Verify updater signing key
+        shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          $probe = Join-Path $env:TEMP "dabloon-sign-probe.txt"
+          [IO.File]::WriteAllText($probe, "probe", (New-Object Text.UTF8Encoding $false))
+          $out = & npx tauri signer sign $probe 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            $msg = ($out | Select-Object -Last 10) -join " | "
+            Write-Host "::error::Updater signing key check failed: $msg"
+            exit 1
+          }
+          Remove-Item -Force -ErrorAction SilentlyContinue $probe, "$probe.sig"
+
+      - name: Build Windows app & signed installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           DABLOON_CHANNEL: ${{ steps.meta.outputs.channel }}
           DABLOON_GIT_SHA: ${{ steps.meta.outputs.short_sha }}
-        run: npm run tauri build
+        run: |
+          $logFile = Join-Path $env:TEMP "tauri-build.log"
+          & npm run tauri build *>&1 | Tee-Object -FilePath $logFile
+          if ($LASTEXITCODE -ne 0) {
+            $tail = (Get-Content $logFile -Tail 20) -join " | "
+            Write-Host "::error::tauri build failed: $tail"
+            exit $LASTEXITCODE
+          }
 
       - name: Stage portable .exe
         shell: pwsh
@@ -100,19 +123,19 @@ jobs:
           $buildVersion = "${{ steps.meta.outputs.build_version }}"
           $commits = (git log -n 5 --pretty=format:"- %s (%h)") -join "`n"
           $notes = "Rolling dev build from ``main`` (``$shortSha``).`n`n$commits"
-          $sig = (Get-Content $sigFile -Raw).Trim()
+          $sig = [string](Get-Content $sigFile -Raw)
           $manifest = @{
             version = $buildVersion
             notes = $commits
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
-                signature = $sig
+                signature = $sig.Trim()
                 url = "https://github.com/WhisCatz/DabloonPoe/releases/download/dev/DabloonPoe-dev-setup.exe"
               }
             }
-          }
-          $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path "dist-exe/dev-latest.json" -Encoding UTF8
+          } | ConvertTo-Json -Depth 10
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path "dist-exe") "dev-latest.json"), $manifest, (New-Object Text.UTF8Encoding $false))
 
           git tag -f dev "${{ github.sha }}"
           git push origin refs/tags/dev --force
@@ -147,18 +170,18 @@ jobs:
             --title "DabloonPoe $tag" `
             --generate-notes
 
-          $releaseNotes = (gh release view $tag --json body -q ".body")
-          $sig = (Get-Content $sigFile -Raw).Trim()
+          $releaseNotes = [string](gh release view $tag --json body -q ".body")
+          $sig = [string](Get-Content $sigFile -Raw)
           $manifest = @{
             version = $buildVersion
-            notes = $releaseNotes
+            notes = $releaseNotes.Trim()
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
-                signature = $sig
+                signature = $sig.Trim()
                 url = "https://github.com/WhisCatz/DabloonPoe/releases/download/$tag/$($setup.Name)"
               }
             }
-          }
-          $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path "dist-exe/latest.json" -Encoding UTF8
+          } | ConvertTo-Json -Depth 10
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path "dist-exe") "latest.json"), $manifest, (New-Object Text.UTF8Encoding $false))
           gh release upload $tag "dist-exe/latest.json" --clobber
