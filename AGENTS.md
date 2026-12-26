@@ -3,7 +3,7 @@
 ## Project Overview
 - **DabloonPoe** (`WhisCatz/DabloonPoe`) is a standalone, debloated Path of Exile 2 price-checking desktop app built with **Tauri (Rust) + Vue 3 + TypeScript + Vite**.
 - **Active repository:** `WhisCatz/DabloonPoe` is the only active repository.
-- **Scope guardrail:** Keep the app focused on price checking. Do **not** re-introduce removed features (crafting overlay, notepad/floating notes, map check, bulk exchange, wealth tab, chat commands, `POESESSID`, auto-updater, remote mod-data pulls, donate/Discord links, or non-English locales).
+- **Scope guardrail:** Keep the app focused on price checking. Do **not** re-introduce removed features (crafting overlay, notepad/floating notes, map check, bulk exchange, wealth tab, chat commands, `POESESSID`, remote mod-data pulls, donate/Discord links, or non-English locales). Signed in-app updates via `tauri-plugin-updater` (`latest.json` for official releases, `dev-latest.json` for dev builds; no dev opt-in UI on stable) are intentionally supported.
 
 ## Git, CI & Release Workflow
 - Direct pushes to `main` are blocked (`HTTP 403`). Always work on a feature branch → open a PR → wait for `.github/workflows/ci.yml` to pass → merge PR into `main`.

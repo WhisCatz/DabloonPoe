@@ -8,6 +8,7 @@ import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
 import TitleBar from "../components/TitleBar.vue";
 import CrashDialog from "../components/CrashDialog.vue";
+import UpdateDialog from "../components/UpdateDialog.vue";
 import WhatsNew from "../components/WhatsNew.vue";
 import HelpGuide from "../components/HelpGuide.vue";
 import HelpPage from "../components/HelpPage.vue";
@@ -206,6 +207,7 @@ onUnmounted(() => {
     <p class="hint data">{{ t("Mod data: RePoE PoE2 {version} ({date})", { version: modDataVersion.version, date: modDataVersion.date }) }}</p>
     </template>
   </main>
+  <UpdateDialog />
   <WhatsNew />
   <CrashDialog />
   </div>

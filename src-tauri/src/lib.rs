@@ -16,6 +16,7 @@ mod saved;
 mod settings;
 mod trade;
 mod tray;
+mod updater;
 mod win;
 
 use serde::Serialize;
@@ -307,10 +308,12 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(tray::on_window_event)
         .manage(overlay::OverlayState::default())
         .manage(settings::SettingsState::default())
         .manage(hotkeys::Registered::default())
+        .manage(updater::PendingUpdate::default())
         .invoke_handler(tauri::generate_handler![
             overlay::show_overlay,
             overlay::hide_overlay,
@@ -355,6 +358,9 @@ pub fn run() {
             debug::debug_line,
             debug::debug_report,
             debug::open_debug_report,
+            updater::app_build_info,
+            updater::check_for_update,
+            updater::install_update,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
