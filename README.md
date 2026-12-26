@@ -21,3 +21,5 @@ A lightweight, compact Path of Exile 2 price-checking overlay for Windows.
 ## License
 
 [GPL-3.0](LICENSE) — originally based on [LazyPoe2](https://github.com/andyanthoine/LazyPoe2).
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

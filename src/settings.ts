@@ -178,10 +178,6 @@ export interface Settings {
   myGear: Record<string, string>;
   /** Experimental: the screen read shortcut (OCR); off, its key is left to the game. */
   screenRead: boolean;
-  /** Experimental: the screen read again by itself when the page under the price labels changes. */
-  screenReadFollow: boolean;
-  /** Seconds between two reads of that list while its labels are shown. */
-  screenReadInterval: number;
   /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
   screenReadBest: boolean;
   screenReadBestColor: string;
