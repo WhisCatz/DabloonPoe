@@ -6,9 +6,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadSpanish, statKey } from "./build-spanish-data.mjs";
-import { fillNames, localNames } from "./game-names.mjs";
-import { isBeforePatch, keepMissing, patchedBases, patchedMods, patchedWeight, patchNames, PATCH_VERSION } from "./game-patch.mjs";
+import { isBeforePatch, keepMissing, patchedBases, patchedMods, patchedWeight, PATCH_VERSION } from "./game-patch.mjs";
 import { rememberRanges, sameValues } from "./mod-history.mjs";
 import { loadTradeSite } from "./trade-site.mjs";
 
@@ -286,54 +284,6 @@ const wantedIcon = (name) => ["Blacksmith's Whetstone", "Armourer's Scrap", "Arc
 const previous = await readFile(OUTPUT, "utf8").then(JSON.parse).catch(() => null);
 const { icons, exchange, tradeBases, trade, tradeRelics } = await loadTradeSite({ previous, wantedIcon });
 
-// ---- French: base names, currency names and stat texts, from Exiled Exchange 2's data
-// (MIT licence, https://github.com/Kvan7/Exiled-Exchange-2), itself built from the game and the trade site.
-const EE2 = "https://raw.githubusercontent.com/Kvan7/Exiled-Exchange-2/master/renderer/public/data/fr/";
-
-async function ndjson(name) {
-  const response = await fetch(EE2 + name);
-  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
-  return (await response.text()).split("\n").filter(Boolean).map((l) => JSON.parse(l));
-}
-
-async function loadFrench() {
-  const [items, stats] = await Promise.all([ndjson("items.ndjson"), ndjson("stats.ndjson")]);
-  const wantedName = (n) => n in bases || n in omens || n in icons || essences.some((e) => e.name === n) || /\bOrb\b|Essence|Omen/.test(n);
-  const frBases = {};
-  const names = {};
-  for (const it of items) {
-    if (it.namespace !== "ITEM" || !it.refName || !it.name) continue;
-    if (it.refName in bases) frBases[it.name] = it.refName;
-    if (wantedName(it.refName)) names[it.refName] = it.name;
-  }
-  // Stat texts used by the mods above (each line of a hybrid mod on its own).
-  const used = new Set();
-  const addText = (t) => t.split("\n").forEach((l) => used.add(statKey(l)));
-  [...usedMods, ...usedDesecrated, ...usedCorruptions].forEach((m) => addText(m.text));
-  essences.forEach((e) => e.targets.forEach((t) => addText(t.text)));
-  const toEnglish = {};
-  const toFrench = {};
-  // Some entries group several stats sharing a text ("resolve"): flatten them.
-  for (const st of stats.flatMap((x) => x.stats ?? [x])) {
-    if (!st.ref) continue;
-    const en = statKey(st.ref);
-    if (!used.has(en) && !used.has(en.replace(/\bincreased\b/, "reduced").replace(/\bmore\b/, "less"))) continue;
-    // RePoE writes "#% reduced X" where the trade data has "#% increased X" and a negated text.
-    const opposite = en.replace(/\bincreased\b/, "reduced").replace(/\bmore\b/, "less");
-    for (const m of st.matchers ?? []) {
-      if (!m.string) continue;
-      const target = m.negate && opposite !== en ? opposite : en;
-      if (m.negate && opposite === en) continue;
-      toEnglish[statKey(m.string)] = target;
-      if (!(target in toFrench)) toFrench[target] = m.string;
-    }
-  }
-  if (Object.keys(frBases).length < 500 || Object.keys(toFrench).length < 300)
-    throw new Error(`French data looks incomplete (${Object.keys(frBases).length} bases, ${Object.keys(toFrench).length} stats)`);
-  return { bases: frBases, names, toEnglish, toFrench };
-}
-const fr = await loadFrench();
-
 // --- Mod weights ----------------------------------------------------------------------------
 // RePoE's spawn weights are only 0/1 (can roll or not). poe2db shows the real weights, page by
 // page (one per item class and defence type): the higher, the more often the mod rolls.
@@ -341,7 +291,7 @@ const fr = await loadFrench();
 // If poe2db can't be read, the weights of the previous build are kept.
 
 const POE2DB = "https://poe2db.tw/us/";
-const POE2DB_HEADERS = { "User-Agent": "LazyPoe2 data build (once a day; github.com/andyanthoine/LazyPoe2)" };
+const POE2DB_HEADERS = { "User-Agent": "DabloonPoe data build (github.com/WhisCatz/DabloonPoe)" };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** JSON arrays of mods embedded in a poe2db page ("normal", "desecrated"…), and its "opt" object. */
@@ -478,20 +428,6 @@ try {
   console.warn(`Mod weights not updated (${e.message}); ${weights ? "keeping the previous ones" : "none available"}.`);
 }
 
-const es = await loadSpanish({ bases });
-
-// --- Names the translations above don't have yet ---------------------------------------------
-for (const [target, folder, before] of [[fr, "French", previous?.fr], [es, "Spanish", previous?.es]]) {
-  let names = null;
-  try {
-    names = localNames(baseItems, JSON.parse(await load(`${folder}/base_items.min.json`)));
-  } catch (e) {
-    console.warn(`${folder} names not read (${e.message}): keeping the previous ones.`);
-  }
-  if (names) for (const [en, local] of patchNames(folder, version)) if (!names.has(en)) names.set(en, local);
-  fillNames(target, { names, previous: before, bases, wanted: (n) => n in exchange || n in omens || n in bases || essences.some((e) => e.name === n) });
-}
-
 const data = {
   // Bump when the shape of this file changes: installed apps only take files of their own schema.
   schema: 2,
@@ -506,8 +442,6 @@ const data = {
   essences,
   omens,
   icons,
-  fr,
-  es,
   weights,
   trade,
   tradeRelics,
