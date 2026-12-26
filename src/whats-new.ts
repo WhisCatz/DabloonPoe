@@ -23,6 +23,36 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.4.0",
+  "kind": "features",
+  "title": {
+    "en": "Redesigned Settings, 2-Column Gear Compare, Expedition Cheatsheet & Signed Updates",
+    "fr": "Redesigned Settings, 2-Column Gear Compare, Expedition Cheatsheet & Signed Updates"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Obsidian-inspired 2-column Settings overhaul with focused Core Features tabs, clearer league auto-follow labeling, and a single 50%–100% Modifier values slider.",
+          "fr": "Obsidian-inspired 2-column Settings overhaul with focused Core Features tabs, clearer league auto-follow labeling, and a single 50%–100% Modifier values slider."
+        },
+        {
+          "en": "2-column side-by-side gear comparison with verdicts, percent deltas, collapsible modifiers, a visual paper doll (simplified to Main Hand / Off Hand), and S+/S/A/B/C stat rank chips.",
+          "fr": "2-column side-by-side gear comparison with verdicts, percent deltas, collapsible modifiers, a visual paper doll (simplified to Main Hand / Off Hand), and S+/S/A/B/C stat rank chips."
+        },
+        {
+          "en": "Expedition Cheatsheet overlay (Ctrl+G) and parchment dark-ink OCR matching for Island Rumours, Unique Maps, Bosses, and Sagas, plus clearer Highlight most expensive line scope for Expedition runes, rewards, and Currency tab stacks.",
+          "fr": "Expedition Cheatsheet overlay (Ctrl+G) and parchment dark-ink OCR matching for Island Rumours, Unique Maps, Bosses, and Sagas, plus clearer Highlight most expensive line scope for Expedition runes, rewards, and Currency tab stacks."
+        },
+        {
+          "en": "Signed in-app updates via the Windows installer, a live Divine ↔ Chaos ratio badge in the Price check header (with official CDN icons), and removal of the unused in-app Advanced Trading overlay in favor of the direct trade site link.",
+          "fr": "Signed in-app updates via the Windows installer, a live Divine ↔ Chaos ratio badge in the Price check header (with official CDN icons), and removal of the unused in-app Advanced Trading overlay in favor of the direct trade site link."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.3.53",
   "kind": "features",
   "title": {
