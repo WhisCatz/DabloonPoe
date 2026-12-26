@@ -11,8 +11,6 @@ import { getCurrentWindow, PhysicalPosition } from "@tauri-apps/api/window";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
-import AdvancedTrading from "../components/AdvancedTrading.vue";
-import type { ItemStart } from "../item/advanced-trade";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
@@ -84,9 +82,6 @@ async function resetGear() {
   if (!slots.length) return;
   settings.value = await saveSettings({ myGear: Object.fromEntries(slots.map((s) => [s, null])) });
 }
-async function setActiveSet(activeSet: 1 | 2) {
-  settings.value = await saveSettings({ itemCheck: { activeSet } });
-}
 async function selectProfile(active: number) {
   settings.value = await saveSettings({ mapCheck: { active } });
 }
@@ -122,12 +117,6 @@ const zoom = ref(1);
 const dragging = ref(false);
 /** The price check is shown instead of the mods (Alt + F, or the magnifier). */
 const tradeMode = ref(false);
-/** Advanced Trading shown, with an item or without one (its shortcut, or the price check's button). */
-const tradingView = ref(false);
-/** The price check's search, when Advanced Trading was opened from it. */
-const tradingStart = ref<ItemStart | null>(null);
-/** Advanced Trading over everything else: wider, when the screen has the room for it. */
-const advancedView = computed(() => tradingView.value);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
@@ -153,9 +142,9 @@ watch(league, (name) => {
 });
 
 /** Compact Sidekick-style 2-column price check is active. */
-const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !advancedView.value && !screenRead.value && !expeditionOpen.value);
+const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !screenRead.value && !expeditionOpen.value);
 /** 2-column gear comparison is active in ItemView. */
-const isComparePanel = computed(() => !!item.value && compareActive.value && !tradeMode.value && !market.value && !advancedView.value && !screenRead.value && !expeditionOpen.value);
+const isComparePanel = computed(() => !!item.value && compareActive.value && !tradeMode.value && !market.value && !screenRead.value && !expeditionOpen.value);
 const TRADE_WIDTH = 780;
 const COMPARE_WIDTH = 820;
 const EXPEDITION_WIDTH = 580;
@@ -225,7 +214,7 @@ async function fitWindow(contentWidth: number, contentHeight: number, how: How, 
   markAutoResize();
   const asked = opening ? {} : how;
   opening = false;
-  await invoke("show_overlay", { contentWidth, contentHeight, ocrSession, how: { ...asked, stays: advancedView.value } });
+  await invoke("show_overlay", { contentWidth, contentHeight, ocrSession, how: { ...asked, stays: false } });
   const pos = await getCurrentWindow().outerPosition();
   placedAt = { x: pos.x, y: pos.y };
 }
@@ -242,13 +231,12 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   if (pinned.value) {
     opening = false;
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
-    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, ocrSession, how: { ...how, stays: advancedView.value } });
+    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, ocrSession, how: { ...how, stays: false } });
     return;
   }
   detached.value = false;
   zoom.value = savedScale();
-  if (advancedView.value) columns.value = advancedColumns();
-  else if (!keepColumns) columns.value = 1;
+  if (!keepColumns) columns.value = 1;
   await nextTick();
   const maxHeight = await invoke<number>("overlay_max_height");
   if (!lifetime.current(ticket)) return;
@@ -263,7 +251,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     return;
   }
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !expeditionOpen.value && !isComparePanel.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !expeditionOpen.value && !isComparePanel.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -271,9 +259,6 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   }
   await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight), how, ticket, ocrSession);
 }
-
-/** Advanced Crafting and Advanced Trading: two columns side by side, when the screen has the room for it. */
-const advancedColumns = () => (settings.value?.overlay.twoColumns !== false && COLUMN_WIDTH * 2 * zoom.value <= window.screen.availWidth * 0.75 ? 2 : 1);
 
 let saveTimer: number | undefined;
 /**
@@ -370,15 +355,15 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !advancedView.value && !expeditionOpen.value)) return;
+  if (!shown.value || (!item.value && !expeditionOpen.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
-  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: advancedView.value });
+  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: false });
 }
 
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
 async function onTooltipSpace(event: Event) {
-  if (!shown.value || detached.value || (!item.value && !advancedView.value)) return;
+  if (!shown.value || detached.value || !item.value) return;
   const ticket = lifetime.ticket();
   const wanted = (event as CustomEvent<{ height: number }>).detail.height;
   const maxHeight = await invoke<number>("overlay_max_height");
@@ -434,10 +419,6 @@ const forMe = (target?: string | null) => !target || target === myLabel;
 const tradePanel = ref<InstanceType<typeof TradePanel> | null>(null);
 /** Magnifier: opens the price check; once in it, searches the ticked rows on the trade site. */
 async function onMagnifier() {
-  if (advancedView.value) {
-    tradeMode.value = true;
-    return leaveAdvanced();
-  }
   if (tradeMode.value && tradePanel.value) return tradePanel.value.search();
   await toggleTrade();
 }
@@ -449,7 +430,7 @@ onMounted(async () => {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => (item.value || advancedView.value || expeditionOpen.value) && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || expeditionOpen.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("change", onListChange);
@@ -510,7 +491,6 @@ onMounted(async () => {
       expeditionOpen.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
-      tradingView.value = false;
       error.value = null;
       show(false, payload.session);
     }),
@@ -528,25 +508,11 @@ onMounted(async () => {
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
         tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
         compareNow.value = payload.trade === "compare";
-        tradingStart.value = null;
-        tradingView.value = payload.trade === "advanced";
-        if (advancedView.value) error.value = null;
         if (payload.trade === "site" && item.value && tradeable.value) searchTrade();
       } else if (item.value && shown.value) {
-        if (payload.trade === "advanced" && !tradingView.value) await openTrading(null);
         return;
-      } else if (advancedView.value && shown.value && !payload.trade) {
-        return;
-      } else if (payload.trade === "advanced") {
-        // No item under the cursor: an empty search, not an error.
-        item.value = null;
-        tradeMode.value = false;
-        error.value = null;
-        tradingStart.value = null;
-        tradingView.value = true;
       } else {
         item.value = null;
-        tradingView.value = false;
         error.value = payload.error;
       }
       show();
@@ -708,25 +674,11 @@ function toggleExpedition() {
   }
   expeditionOpen.value = true;
   screenRead.value = null;
-  tradingView.value = false;
   tradeMode.value = false;
   error.value = null;
   show();
 }
 
-/** Advanced Trading, from the price check's search as it is, or from the item. */
-async function openTrading(start: ItemStart | null) {
-  tradingStart.value = start;
-  tradingView.value = true;
-  await refit();
-}
-/** Back from Advanced Trading: what was shown before, or nothing when there was no item. */
-async function leaveAdvanced() {
-  if (!advancedView.value) return;
-  tradingView.value = false;
-  if (!item.value) return hide();
-  await refit();
-}
 /** Their width differs from the other views'; pinned, the window stays the user's. */
 async function refit() {
   await nextTick();
@@ -770,9 +722,9 @@ async function searchTrade() {
       <button
         v-if="item && tradeable && !expeditionOpen"
         class="icon trade"
-        :class="{ active: tradeMode && !advancedView }"
-        :title="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
-        :aria-label="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check')"
+        :class="{ active: tradeMode }"
+        :title="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
+        :aria-label="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check')"
         @click="onMagnifier"
       >
         <AppIcon name="search" style="width:18px;height:18px" />
@@ -814,18 +766,6 @@ async function searchTrade() {
       @back="closeScreenRead"
       @layout="onLayout"
     />
-    <AdvancedTrading
-      v-else-if="tradingView"
-      :item="item"
-      :start="tradingStart"
-      :options="settings?.trade"
-      :league="league"
-      :back="!item ? t('Close') : tradeMode ? t('Back to the price check') : t('Back to the item')"
-      :rules="item && settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
-      :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
-      @back="leaveAdvanced"
-      @layout="onLayout"
-    />
     <MarketView
       v-else-if="item && market"
       :item="item"
@@ -846,7 +786,6 @@ async function searchTrade() {
       @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @back="toggleTrade"
-      @advanced="openTrading"
       @layout="onLayout"
     />
     <ItemView v-else-if="item" :item="item" :columns="columns"
@@ -864,11 +803,8 @@ async function searchTrade() {
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
-      @set-active-set="setActiveSet"
       @select-profile="selectProfile"
       @compare-active="onCompareActive"
-      :weapon-sets="settings?.itemCheck?.weaponSets"
-      :active-set="settings?.itemCheck?.activeSet"
       @frame="(c) => frame.set(ITEM_FRAME, c)"
       @open-option="openOptions"
       @layout="onLayout"

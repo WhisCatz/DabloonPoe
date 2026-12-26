@@ -31,7 +31,6 @@ const ROWS: ShortcutRow[] = [
   { id: "modCheckSticky", name: "Mod check (stays open)", help: "Show item modifiers and keep the overlay open.", hold: false, optional: true },
   { id: "tradeSearch", name: "Price check", help: "Price check the hovered item in the overlay.", hold: false, optional: true },
   { id: "tradeSite", name: "Search on trade site", help: "Open the hovered item's search in your browser.", hold: false, optional: true },
-  { id: "advancedTrading", name: "Advanced Trading", help: "Open full trade filters in the overlay.", hold: false, optional: true },
   { id: "compare", name: "Compare with my gear", help: "Compare the hovered item against your saved gear.", hold: false, optional: true },
   { id: "screenRead", name: "Screen read", help: "Read Rumours, Runeshape runes, or Well of Souls tiers.", hold: false, optional: true },
   { id: "expeditionCheatsheet", name: "Expedition cheatsheet", help: "Toggle the Expedition cheatsheet overlay.", hold: false, optional: true },

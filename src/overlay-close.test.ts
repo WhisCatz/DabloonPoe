@@ -51,7 +51,7 @@ describe("overlay close button", () => {
     // Every hide() of the page is a button's: the watcher decides the rest (overlay_watch.rs).
     expect(overlayView).toContain("const onBlur = () => keyboard.settle();");
     const callers = [...overlayView.matchAll(/^(?:async )?(?:function|const) (\w+)[^\n]*(?:\n(?!\}|(?:async )?(?:function|const) ).*)*?\bhide\(\)/gm)].map((m) => m[1]);
-    expect(new Set(callers)).toEqual(new Set(["openOptions", "closeScreenRead", "toggleExpedition", "leaveAdvanced"]));
+    expect(new Set(callers)).toEqual(new Set(["openOptions", "closeScreenRead", "toggleExpedition"]));
   });
 
   it("a change of content never opens it again nor starts another watch", () => {
@@ -60,11 +60,6 @@ describe("overlay close button", () => {
     const refitted = overlayRust.indexOf("return Ok(()); // On screen and watched already.");
     expect(refitted).toBeGreaterThan(0);
     expect(refitted).toBeLessThan(overlayRust.indexOf("generation.fetch_add(1, Ordering::SeqCst) + 1"));
-  });
-
-  it("Advanced Trading and Crafting stay wherever the mouse goes, whatever opened them", () => {
-    expect(overlayView.match(/stays: advancedView\.value/g)).toHaveLength(3);
-    expect(overlayRust).toContain("stays: anchor.sticky || state.stays.load(Ordering::SeqCst)");
   });
 
   it("says why it closed in the normal log", () => {

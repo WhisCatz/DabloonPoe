@@ -1,9 +1,17 @@
 // Shared by the price check and the market view: how a trade listing's price reads.
 import { modData } from "../mod-data";
+import tradeData from "../data/trade-data.json";
 import { t } from "../i18n";
 
 /** Currency icons from the official CDN (as listed by the trade site's static data). */
 export const CDN = "https://web.poecdn.com/gen/image/";
+
+const EXCHANGE_ICONS = new Map<string, string>();
+for (const group of (tradeData as unknown as { exchange?: { entries?: string[][] }[] }).exchange ?? []) {
+  for (const entry of group.entries ?? []) {
+    if (entry[0] && entry[2] && !EXCHANGE_ICONS.has(entry[0])) EXCHANGE_ICONS.set(entry[0], entry[2]);
+  }
+}
 
 const CURRENCIES: Record<string, string> = {
   divine: "Divine", exalted: "Exalted", chaos: "Chaos", annul: "Annul", regal: "Regal", alch: "Alch", aug: "Aug",
@@ -21,7 +29,7 @@ const FULL_NAMES: Record<string, string> = {
 };
 /** Currency icon from the official CDN. */
 export const currencyIcon = (id: string): string | undefined => {
-  const icon = modData.icons?.[FULL_NAMES[id] ?? ""];
+  const icon = EXCHANGE_ICONS.get(id) ?? modData.icons?.[FULL_NAMES[id] ?? ""];
   return icon ? CDN + icon : undefined;
 };
 /** "3 min", "5 h", "2 d": how long ago the item was listed. */

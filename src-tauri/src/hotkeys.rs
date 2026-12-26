@@ -31,8 +31,6 @@ pub enum Action {
     ModCheckSticky,
     CloseOverlay,
     ShowWindow,
-    /// Mod check that opens Advanced Trading in the overlay, with or without an item.
-    AdvancedTrading,
     /// Mod check that shows the price check in the overlay.
     TradeSearch,
     /// Mod check that opens the item's search on the trade site, in the browser.
@@ -79,7 +77,6 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.trade_search, Action::TradeSearch));
             active.push((shortcuts.trade_site, Action::TradeSite));
             active.push((shortcuts.compare, Action::Compare));
-            active.push((shortcuts.advanced_trading, Action::AdvancedTrading));
             active.push((shortcuts.expedition_cheatsheet, Action::ExpeditionCheatsheet));
             if current.screen_read {
                 active.push((shortcuts.screen_read, Action::ScreenRead));
@@ -103,7 +100,6 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::TradeSearch => crate::on_mod_check(app, true, crate::Trade::Panel),
         Action::TradeSite => crate::on_mod_check(app, false, crate::Trade::Site),
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
-        Action::AdvancedTrading => crate::on_mod_check(app, true, crate::Trade::Advanced),
         Action::ExpeditionCheatsheet => crate::on_expedition_cheatsheet(app),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::CloseOverlay => overlay::hide(app, "its close shortcut"),

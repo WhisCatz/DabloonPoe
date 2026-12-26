@@ -5,15 +5,13 @@ import ConfirmStrip from "./ConfirmStrip.vue";
 import { modData, readItem } from "../mod-data";
 import { itemVerdict, scoreSkipped, type ItemRules } from "../item/item-rules";
 import { readable } from "../readable-color";
-import { slotTitle, WEAPON_SLOTS } from "../item/gear-slots";
+import { slotTitle } from "../item/gear-slots";
 import type { ScoreLevel } from "../settings";
 import { t } from "../i18n";
 
 const props = withDefaults(
   defineProps<{
     myGear?: Record<string, string>;
-    activeSet?: 1 | 2;
-    weaponSets?: "swap" | "both";
     rules?: ItemRules;
     scoreLevels?: ScoreLevel[];
     scoreSkip?: string[];
@@ -27,19 +25,17 @@ const props = withDefaults(
     /** Optional Back button label when shown as a dedicated overlay view. */
     backLabel?: string;
   }>(),
-  { activeSet: 1, weaponSets: "swap", compact: false },
+  { compact: false },
 );
 
 const emit = defineEmits<{
   select: [slot: string];
   remove: [slot: string];
   resetAll: [];
-  setActiveSet: [set: 1 | 2];
   back: [];
 }>();
 
 const confirmReset = ref(false);
-const viewedSet = computed<1 | 2>(() => props.activeSet ?? 1);
 
 interface SlotMeta {
   slot: string;
@@ -51,11 +47,10 @@ interface SlotMeta {
 const showRing3 = computed(() => Boolean(props.myGear?.["Ring 3"] || props.compatibleSlots?.includes("Ring 3")));
 
 const gridSlots = computed<SlotMeta[]>(() => {
-  const s = viewedSet.value;
   const list: SlotMeta[] = [
-    { slot: `Weapon ${s}`, area: "mh", shortLabel: `Main ${s === 1 ? "I" : "II"}`, icon: "weapon" },
+    { slot: "Weapon 1", area: "mh", shortLabel: "Main Hand", icon: "weapon" },
     { slot: "Helmets", area: "helm", shortLabel: "Helm", icon: "helmet" },
-    { slot: `Offhand ${s}`, area: "oh", shortLabel: `Off ${s === 1 ? "I" : "II"}`, icon: "offhand" },
+    { slot: "Offhand 1", area: "oh", shortLabel: "Off Hand", icon: "offhand" },
     { slot: "Body Armours", area: "body", shortLabel: "Body", icon: "body" },
     { slot: "Amulets", area: "amul", shortLabel: "Amulet", icon: "amulet" },
     { slot: "Ring 1", area: "r1", shortLabel: "Ring 1", icon: "ring" },
@@ -94,7 +89,7 @@ const slotEntries = computed(() =>
     const compatible = Boolean(props.compatibleSlots?.includes(meta.slot));
     const active = props.activeSlot === meta.slot;
     const titleInfo = slotTitle(meta.slot);
-    const fullTitle = titleInfo.params || /^Ring \d$/.test(meta.slot) ? t(titleInfo.key, titleInfo.params) : meta.slot;
+    const fullTitle = titleInfo.key !== meta.slot || titleInfo.params || /^Ring \d$/.test(meta.slot) ? t(titleInfo.key, titleInfo.params) : meta.slot;
     const tooltip = entry
       ? [
           `${fullTitle}: ${entry.name}${entry.base ? ` (${entry.base})` : ""}`,
@@ -109,21 +104,16 @@ const slotEntries = computed(() =>
   }),
 );
 
-const totalEquipped = computed(() => Object.values(props.myGear ?? {}).filter(Boolean).length);
-const hasOtherSetWeapons = computed(() => {
-  const other = viewedSet.value === 1 ? 2 : 1;
-  return Boolean(props.myGear?.[`Weapon ${other}`] || props.myGear?.[`Offhand ${other}`]);
-});
-const hasAnyWeapons = computed(() => WEAPON_SLOTS.some((s) => Boolean(props.myGear?.[s])));
+const totalEquipped = computed(() =>
+  Object.entries(props.myGear ?? {}).filter(([slot, text]) => Boolean(text) && slot !== "Weapon 2" && slot !== "Offhand 2").length,
+);
 
 const gearTotal = computed(() => {
   if (!props.showScore || !props.rules || !props.scoreLevels) return { total: 0, count: 0 };
   let total = 0;
   let count = 0;
   for (const [slot, text] of Object.entries(props.myGear ?? {})) {
-    if (!text) continue;
-    const setMatch = /^(?:Weapon|Offhand) ([12])$/.exec(slot);
-    if (setMatch && props.weaponSets === "swap" && Number(setMatch[1]) !== viewedSet.value) continue;
+    if (!text || slot === "Weapon 2" || slot === "Offhand 2") continue;
     const entry = readSlot(slot);
     if (entry?.scored) {
       total += entry.scored.total;
@@ -150,27 +140,11 @@ function onConfirmReset() {
         <button v-if="backLabel" type="button" class="back-btn" @click="emit('back')">← {{ backLabel }}</button>
         <span class="pd-title">{{ t("My Gear") }}</span>
         <span class="pd-count">{{ totalEquipped }}</span>
-        <span v-if="gearTotal.count" class="pd-score" :title="t('Total gear score across active equipped slots')">
+        <span v-if="gearTotal.count" class="pd-score" :title="t('Total gear score across equipped slots')">
           {{ t("Score {n}", { n: gearTotal.total }) }}
         </span>
       </div>
       <div class="pd-controls">
-        <div class="set-toggle" role="group" :aria-label="t('Weapon sets')">
-          <button
-            type="button"
-            class="set-btn"
-            :class="{ on: viewedSet === 1 }"
-            :title="t('Weapon Set I')"
-            @click="emit('setActiveSet', 1)"
-          >I</button>
-          <button
-            type="button"
-            class="set-btn"
-            :class="{ on: viewedSet === 2, hintDot: viewedSet === 1 && hasOtherSetWeapons }"
-            :title="t('Weapon Set II')"
-            @click="emit('setActiveSet', 2)"
-          >II</button>
-        </div>
         <button
           v-if="totalEquipped > 0"
           type="button"
@@ -275,9 +249,6 @@ function onConfirmReset() {
     <p v-if="!totalEquipped" class="pd-hint">
       {{ t("Copy an equipped item in game, then click \"This is my gear\" to fill its slot.") }}
     </p>
-    <p v-else-if="hasAnyWeapons && weaponSets === 'swap'" class="pd-hint">
-      {{ t("Set {n} active — switch I / II to view or compare your alternate weapons.", { n: viewedSet }) }}
-    </p>
   </div>
 </template>
 
@@ -292,11 +263,6 @@ function onConfirmReset() {
 .pd-count { font-size: calc(var(--u) * 0.76); padding: 0.05em 0.42em; border-radius: 99px; background: var(--field); border: 1px solid var(--line); color: var(--text2); font-variant-numeric: tabular-nums; }
 .pd-score { font-size: calc(var(--u) * 0.8); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .pd-controls { display: flex; align-items: center; gap: 0.4em; }
-.set-toggle { display: inline-flex; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); background: var(--field); }
-.set-btn { position: relative; border: 0; border-radius: 0; padding: 0.14em 0.55em; font-size: calc(var(--u) * 0.78); font-weight: 700; background: transparent; color: var(--muted); }
-.set-btn:hover { background: var(--btn-hover); color: var(--text); }
-.set-btn.on { background: var(--sel); color: var(--sel-ink); }
-.set-btn.hintDot::after { content: ""; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 .reset-btn { padding: 0.14em 0.52em; font-size: calc(var(--u) * 0.78); color: var(--bad); background: var(--field); border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); border-radius: 5px; }
 .reset-btn:hover { background: color-mix(in srgb, var(--bad) 16%, var(--field)); }
 

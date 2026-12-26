@@ -28,7 +28,7 @@ onUnmounted(() => unlisten?.());
   <div v-if="settings" class="settings-capsule league-bar">
     <div class="setting-row">
       <div class="setting-info">
-        <span class="setting-name">{{ settings.prices.league ? t("League") : t("Current league") }}</span>
+        <span class="setting-name">{{ t("League") }}</span>
         <span class="setting-desc">
           {{ t("Used for all price checks and currency rates.") }}
           <template v-if="leagueError"> · {{ leagueError }}</template>
@@ -37,7 +37,7 @@ onUnmounted(() => unlisten?.());
       <div class="setting-control">
         <select :value="settings.prices.league" :aria-label="t('League')" @change="setLeague(($event.target as HTMLSelectElement).value)">
           <option value="">
-            {{ currentLeague(prices.leagues) || t("Auto (softcore)") }}
+            {{ currentLeague(prices.leagues) ? t("Auto ({league})", { league: currentLeague(prices.leagues) }) : t("Auto (softcore)") }}
           </option>
           <option v-for="l in prices.leagues" :key="l.name" :value="l.name">{{ l.displayName }}</option>
           <option

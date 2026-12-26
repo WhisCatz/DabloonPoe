@@ -79,8 +79,6 @@ pub struct Shortcuts {
     pub screen_read: Binding,
     /// Copies the hovered item and compares it with the user's saved gear. Not set by default.
     pub compare: Binding,
-    /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
-    pub advanced_trading: Binding,
     /// Toggles the Expedition cheatsheet overlay.
     pub expedition_cheatsheet: Binding,
 }
@@ -97,7 +95,6 @@ impl Default for Shortcuts {
             trade_site: default_trade_site(),
             screen_read: default_screen_read(),
             compare: Binding::none(),
-            advanced_trading: Binding::none(),
             expedition_cheatsheet: default_expedition_cheatsheet(),
         }
     }
@@ -105,12 +102,12 @@ impl Default for Shortcuts {
 
 impl Shortcuts {
     /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
-    fn pressed(&mut self) -> [(&'static str, &mut Binding); 10] {
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 9] {
         // Every field named: a new shortcut doesn't compile until it is listed here.
-        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, advanced_trading, expedition_cheatsheet } = self;
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, expedition_cheatsheet } = self;
         [
             ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
-            ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare), ("advanced trading", advanced_trading),
+            ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare),
             ("expedition cheatsheet", expedition_cheatsheet),
         ]
     }
@@ -127,7 +124,6 @@ impl Shortcuts {
             trade_site: Binding::none(),
             screen_read: Binding::none(),
             compare: Binding::none(),
-            advanced_trading: Binding::none(),
             expedition_cheatsheet: Binding::none(),
         }
     }
@@ -434,11 +430,6 @@ pub struct ItemCheck {
     pub score_skip: Vec<String>,
     /// Item types whose price check listings are neither scored nor coloured.
     pub trade_skip: Vec<String>,
-    /// Weapon sets in my gear: "swap" (only the set in use counts, swapped in the options) or
-    /// "both" (both sets count).
-    pub weapon_sets: String,
-    /// The weapon set in use (1 or 2), in "swap" mode.
-    pub active_set: u8,
     /// Tablets added once to both lists of types left out (settings saved before they were listed).
     /// Missing from a saved file: false (not the struct's default), so they're added at the next load.
     #[serde(default)]
@@ -533,8 +524,6 @@ impl Default for ItemCheck {
             score_frame: "none".into(),
             score_skip: default_skip(),
             trade_skip: default_skip(),
-            weapon_sets: "swap".into(),
-            active_set: 1,
             tablets_left_out: true,
             relics_left_out: true,
             waystones_left_out: true,
@@ -801,18 +790,18 @@ fn legacy_settings_path(app: &AppHandle) -> Option<PathBuf> {
 
 /// Reads and parses a settings file. A read that fails (file briefly locked, by an antivirus or
 /// the installer) is tried again a few times.
-/// The weapon set slots ("Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2") an item type can take.
+/// The weapon slots ("Weapon 1", "Offhand 1") an item type can take.
 /// Same lists as src/item/gear-slots.ts.
 fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
     const TWO_HANDED: [&str; 8] = ["Two Hand Swords", "Two Hand Axes", "Two Hand Maces", "Quarterstaves", "Staves", "Bows", "Crossbows", "Talismans"];
     const ONE_HANDED: [&str; 10] = ["One Hand Swords", "One Hand Axes", "One Hand Maces", "Spears", "Claws", "Daggers", "Flails", "Wands", "Sceptres", "Traps"];
     const OFF_HAND: [&str; 4] = ["Shields", "Bucklers", "Foci", "Quivers"];
     if TWO_HANDED.contains(&class) {
-        Some(&["Weapon 1", "Weapon 2"])
+        Some(&["Weapon 1"])
     } else if ONE_HANDED.contains(&class) {
-        Some(&["Weapon 1", "Offhand 1", "Weapon 2", "Offhand 2"])
+        Some(&["Weapon 1", "Offhand 1"])
     } else if OFF_HAND.contains(&class) {
-        Some(&["Offhand 1", "Offhand 2"])
+        Some(&["Offhand 1"])
     } else {
         None
     }
@@ -929,17 +918,25 @@ impl Settings {
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
-/// weapon set slots, each to the first free one it can take.
-fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
+/// main/offhand slots, and legacy Weapon Set II entries ("Weapon 2", "Offhand 2") are removed.
+fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) -> bool {
+    let mut changed = false;
+    for legacy in ["Weapon 2", "Offhand 2"] {
+        if gear.remove(legacy).is_some() {
+            changed = true;
+        }
+    }
     let mut old: Vec<String> = gear.keys().filter(|k| weapon_slots(k.trim_end_matches(" #2")).is_some()).cloned().collect();
     old.sort();
     for key in old {
         let Some(text) = gear.remove(&key) else { continue };
+        changed = true;
         let slots = weapon_slots(key.trim_end_matches(" #2")).unwrap_or(&[]);
         if let Some(free) = slots.iter().find(|s| !gear.contains_key(**s)) {
             gear.insert((*free).to_string(), text);
         }
     }
+    changed
 }
 
 fn read_settings(path: &Path) -> Result<Settings, String> {
@@ -959,10 +956,10 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 settings.item_check.migrate();
-                migrate_gear(&mut settings.my_gear);
+                let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1139,13 +1136,16 @@ mod tests {
     #[test]
     fn weapons_move_to_weapon_sets() {
         let mut gear: std::collections::HashMap<String, String> =
-            [("Daggers", "a"), ("Daggers #2", "b"), ("Gloves", "g"), ("Bows", "c")].map(|(k, v)| (k.to_string(), v.to_string())).into();
-        migrate_gear(&mut gear);
+            [("Daggers", "a"), ("Daggers #2", "b"), ("Gloves", "g"), ("Bows", "c"), ("Weapon 2", "old2"), ("Offhand 2", "oldoh2")]
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .into();
+        assert!(migrate_gear(&mut gear));
         assert_eq!(gear.get("Weapon 1").map(String::as_str), Some("c"));
         assert_eq!(gear.get("Offhand 1").map(String::as_str), Some("a"));
-        assert_eq!(gear.get("Weapon 2").map(String::as_str), Some("b"));
         assert_eq!(gear.get("Gloves").map(String::as_str), Some("g"));
-        assert_eq!(gear.len(), 4);
+        assert!(!gear.contains_key("Weapon 2") && !gear.contains_key("Offhand 2"));
+        assert_eq!(gear.len(), 3);
+        assert!(!migrate_gear(&mut gear));
     }
 
     /// A settings file written by 0.1.0 (fewer fields) keeps every value after an update.
@@ -1410,24 +1410,6 @@ mod theme_tests {
 mod shortcut_tests {
     use super::*;
 
-    #[test]
-    fn advanced_views_start_without_a_key_and_old_settings_load_unchanged() {
-        let path = std::env::temp_dir().join(format!("lazypoe2-trade-{}.json", std::process::id()));
-        // A file saved before this shortcut existed.
-        let mut old = serde_json::to_value(Settings { language: "fr".into(), ..Default::default() }).unwrap();
-        for set in ["shortcuts", "altShortcuts"] {
-            assert!(old[set].as_object_mut().unwrap().remove("advancedTrading").is_some());
-        }
-        fs::write(&path, old.to_string()).unwrap();
-        let mut loaded = read_settings(&path).unwrap();
-        assert!(!loaded.shortcuts.advanced_trading.is_set() && !loaded.alt_shortcuts.advanced_trading.is_set());
-        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check_sticky.label.as_str()), ("fr", "Ctrl + E"));
-        apply_changes(&mut loaded, serde_json::json!({"shortcuts": {"advancedTrading": bind("KeyJ", 0x4A, &["Alt"], "Alt + J")}})).unwrap();
-        write_settings(&path, &loaded).unwrap();
-        let again = read_settings(&path).unwrap();
-        assert_eq!((again.shortcuts.advanced_trading.label.as_str(), again.shortcuts.mod_check_sticky.label.as_str()), ("Alt + J", "Ctrl + E"));
-        std::fs::remove_file(path).unwrap();
-    }
     fn bind(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Binding {
         Binding::key(code, vk, modifiers, label)
     }
@@ -1466,7 +1448,7 @@ mod shortcut_tests {
             trade_site: bind("Digit1", 0x31, &["Alt"], "Alt + 1"),
             // Numpad with Num Lock off, an unknown key, one typed through an input method: kept.
             compare: bind("Numpad1", 0x23, &[], "Num 1"),
-            advanced_trading: bind("LaunchApp1", 0xB6, &["Alt"], "Alt + LaunchApp1"),
+            expedition_cheatsheet: bind("LaunchApp1", 0xB6, &["Alt"], "Alt + LaunchApp1"),
             keep_open: bind("AltRight", 0x12, &[], "Alt"),
             ..Shortcuts::none()
         };
@@ -1486,7 +1468,7 @@ mod shortcut_tests {
             trade_search: bind("KeyA", 0x51, &["Alt"], "Alt + A"),
             trade_site: bind("Semicolon", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"),
             compare: bind("KeyM", 0xBC, &["Alt"], "Alt + M"),
-            advanced_trading: bind("BracketLeft", 0xDD, &["Alt"], "Alt + BracketLeft"),
+            expedition_cheatsheet: bind("BracketLeft", 0xDD, &["Alt"], "Alt + BracketLeft"),
             screen_read: bind("Slash", 0xDF, &["Alt"], "Alt + !"),
             // Held alone.
             keep_open: bind("KeyW", 0x5A, &[], "W"),
@@ -1503,7 +1485,7 @@ mod shortcut_tests {
         assert_eq!(main.trade_search, bind("KeyQ", 0x51, &["Alt"], "Alt + Q"));
         assert_eq!(main.trade_site, bind("KeyM", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"));
         assert_eq!(main.compare, bind("Comma", 0xBC, &["Alt"], "Alt + ,"));
-        assert_eq!(main.advanced_trading, bind("BracketRight", 0xDD, &["Alt"], "Alt + ^"));
+        assert_eq!(main.expedition_cheatsheet, bind("BracketRight", 0xDD, &["Alt"], "Alt + ^"));
         assert_eq!(main.screen_read, bind("Oem8", 0xDF, &["Alt"], "Alt + !"));
         assert_eq!(main.keep_open, bind("KeyZ", 0x5A, &[], "Z"));
         assert_eq!(alt.mod_check, bind("KeyZ", 0x5A, &["Alt"], "Alt + Z"));

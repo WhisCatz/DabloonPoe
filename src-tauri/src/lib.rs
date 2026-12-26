@@ -77,8 +77,6 @@ pub enum Trade {
     Site,
     /// Not a trade: the item compared with the user's saved gear.
     Compare,
-    /// Advanced Trading in the overlay: every filter of the trade site; no search is sent by itself.
-    Advanced,
 }
 
 pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
@@ -86,7 +84,6 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
         Trade::Panel => " (price check)",
         Trade::Site => " (trade site)",
         Trade::Compare => " (compare)",
-        Trade::Advanced => " (advanced trading)",
         Trade::No if sticky => " (stays open)",
         Trade::No => "",
     };
@@ -128,7 +125,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     let current = settings::current(app);
     let shortcut_keys: Vec<u16> = [current.shortcuts, current.alt_shortcuts]
         .iter()
-        .flat_map(|s| [&s.mod_check, &s.mod_check_sticky, &s.trade_search, &s.trade_site, &s.compare, &s.advanced_trading])
+        .flat_map(|s| [&s.mod_check, &s.mod_check_sticky, &s.trade_search, &s.trade_site, &s.compare])
         .filter(|b| b.is_set() && !b.is_mouse())
         .filter_map(|b| u16::try_from(b.vk).ok())
         .collect();
@@ -147,7 +144,6 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
             Trade::Panel => Some("panel"),
             Trade::Site => Some("site"),
             Trade::Compare => Some("compare"),
-            Trade::Advanced => Some("advanced"),
         };
         let event = match copied {
             Ok(text) => {
@@ -159,7 +155,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
             Err(error) => {
                 debug::line(format!("[copy] failed: {error}"));
                 log::line(format!("Mod check: {error}"));
-                ItemCopyEvent::Failed { error, trade: shown.filter(|_| matches!(trade, Trade::Advanced)), window: overlay::current_label(&app) }
+                ItemCopyEvent::Failed { error, trade: None, window: overlay::current_label(&app) }
             }
         };
         let _ = app.emit("item-copy", event);
