@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { getSettings, type Settings } from "../settings";
+import { getSettings, saveSettings, type Settings } from "../settings";
 import { REPO_URL as REPO } from "../links";
 import { t } from "../i18n";
 import { debugReport, debugState, openDebugReport, setRecording, watchDebugState } from "../debug";
+import { checkForUpdate, formatVersionLabel, loadBuildInfo, updateState } from "../updater";
 
 function showWhatsNew() {
   window.dispatchEvent(new Event("show-whats-new"));
@@ -16,6 +17,17 @@ function showWhatsNew() {
 const version = ref("");
 const settings = ref<Settings | null>(null);
 const message = ref("");
+
+const versionLabel = computed(() => formatVersionLabel(updateState.buildInfo, version.value));
+
+async function manualCheckForUpdates() {
+  await checkForUpdate({ silent: false, openDialog: true });
+}
+
+async function toggleAutoUpdates() {
+  if (!settings.value) return;
+  settings.value = await saveSettings({ autoCheckUpdates: !(settings.value.autoCheckUpdates !== false) });
+}
 
 async function copyDiagnostic() {
   try {
@@ -86,6 +98,7 @@ async function openLog() {
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
   version.value = await getVersion();
+  await loadBuildInfo();
   settings.value = await getSettings();
   watchDebugState();
   unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
@@ -99,12 +112,41 @@ onUnmounted(() => {
 <template>
   <section v-if="settings" class="about">
     <h2>{{ t("About") }}</h2>
-    <p class="line">
-      <strong>DabloonPoe {{ version }}</strong>
-      <span class="muted">{{ t(" · free and open source (GPL-3.0) · it reads the clipboard, the screen when you ask for it, and the data of the trade site and poe.ninja") }}</span>
-    </p>
 
-    <div class="row">
+    <div class="block updates">
+      <div class="update-row">
+        <div class="update-meta">
+          <strong>DabloonPoe {{ versionLabel }}</strong>
+          <span class="muted">
+            {{ t("Free and open source (GPL-3.0) · reads the clipboard, the screen when you ask for it, and trade / poe.ninja data.") }}
+          </span>
+        </div>
+        <button :disabled="updateState.checking || updateState.installing" @click="manualCheckForUpdates">
+          {{ updateState.checking ? t("Checking…") : t("Check for updates") }}
+        </button>
+      </div>
+
+      <p v-if="updateState.error" class="update-status bad">{{ updateState.error }}</p>
+      <div v-else-if="updateState.available" class="update-status good">
+        <span>{{ updateState.statusMessage }}</span>
+        <button class="accent" @click="updateState.dialogOpen = true">{{ t("View update") }}</button>
+      </div>
+      <p v-else-if="updateState.statusMessage" class="update-status muted">{{ updateState.statusMessage }}</p>
+
+      <label class="check auto-updates">
+        <input
+          type="checkbox"
+          :checked="settings.autoCheckUpdates !== false"
+          @change="toggleAutoUpdates"
+        />
+        <span>
+          <span class="name">{{ t("Automatic updates") }}</span>
+          <span class="help">{{ t("Turn this off to prevent the app from checking for updates on launch.") }}</span>
+        </span>
+      </label>
+    </div>
+
+    <div class="row links-row">
       <button @click="showWhatsNew">{{ t("What's new") }}</button>
       <button @click="openUrl(REPO)">{{ t("GitHub page") }}</button>
       <button @click="openUrl(`${REPO}/issues`)">{{ t("Send feedback") }}</button>
@@ -142,8 +184,17 @@ onUnmounted(() => {
 .line { margin: 0 0 0.5em; }
 .handle { color: var(--accent); user-select: all; margin: 0 0.3em; }
 .row .check { margin: 0; align-items: center; }
-.block { margin-top: 0.7em; padding: 0.6em 0.8em; border-radius: 9px; background: var(--raised); }
+.links-row { margin-top: 0.7em; }
+.block { margin-top: 0.7em; padding: 0.65em 0.85em; border-radius: 9px; background: var(--raised); }
 .block p { margin: 0 0 0.3em; }
+.updates { margin-top: 0.35em; }
+.update-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.8em; }
+.update-meta { display: flex; flex-direction: column; gap: 0.15em; }
+.update-meta .muted { font-size: calc(var(--u) * 0.88); }
+.update-status { display: flex; align-items: center; gap: 0.5em; margin: 0.45em 0 0; font-size: calc(var(--u) * 0.88); }
+.update-status.good { color: var(--good); }
+.update-status.bad { color: var(--bad); }
+.auto-updates { margin: 0.65em 0 0; padding-top: 0.55em; border-top: 1px solid var(--line2); }
 .record.on { box-shadow: inset 0 0 0 2px var(--bad-line); }
 .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--rec); margin-right: 0.3em; }
 </style>

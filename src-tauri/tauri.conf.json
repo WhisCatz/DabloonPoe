@@ -83,6 +83,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": [
       "nsis"
     ],
@@ -98,6 +99,17 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFDMDQwQjlGNDYxNzk0NTAKUldSUWxCZEdud3NFcktTSEkzS0ZRS2QvVHFMNnhKNGxsdGcyV0kydngwYnB3RHJRbm1pSWJpbTUK",
+      "endpoints": [
+        "https://github.com/WhisCatz/DabloonPoe/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

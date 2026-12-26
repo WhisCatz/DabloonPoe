@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
 
       - uses: actions/setup-node@v4
         with:
@@ -37,7 +39,34 @@ jobs:
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build Windows app & installer
+      - name: Prepare build channel & version metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $confPath = "src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $baseVersion = ($conf.version -split '-')[0]
+          if ("${{ github.ref }}" -eq "refs/heads/main") {
+            $channel = "dev"
+            $shortSha = "${{ github.sha }}".Substring(0, 7)
+            $buildVersion = "$baseVersion-dev.${{ github.run_number }}"
+            $conf.version = $buildVersion
+            $conf | ConvertTo-Json -Depth 20 | Set-Content -Path $confPath -Encoding UTF8
+          } else {
+            $channel = "stable"
+            $shortSha = ""
+            $buildVersion = $conf.version
+          }
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "short_sha=$shortSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "build_version=$buildVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build Windows app & signed installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          DABLOON_CHANNEL: ${{ steps.meta.outputs.channel }}
+          DABLOON_GIT_SHA: ${{ steps.meta.outputs.short_sha }}
         run: npm run tauri build
 
       - name: Stage portable .exe
@@ -53,6 +82,7 @@ jobs:
           path: |
             dist-exe/DabloonPoe.exe
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.sig
           retention-days: 30
 
       - name: Publish rolling Dev Pre-Release
@@ -61,10 +91,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1).FullName
-          Copy-Item $setup "dist-exe/DabloonPoe-dev-setup.exe"
-          $shortSha = "${{ github.sha }}".Substring(0, 7)
-          $notes = "Rolling dev build from ``main`` (``$shortSha``). Overwritten automatically on each merge — official releases stay marked as Latest."
+          $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
+          $sigFile = "$($setup.FullName).sig"
+          Copy-Item $setup.FullName "dist-exe/DabloonPoe-dev-setup.exe"
+          Copy-Item $sigFile "dist-exe/DabloonPoe-dev-setup.exe.sig"
+
+          $shortSha = "${{ steps.meta.outputs.short_sha }}"
+          $buildVersion = "${{ steps.meta.outputs.build_version }}"
+          $commits = (git log -n 5 --pretty=format:"- %s (%h)") -join "`n"
+          $notes = "Rolling dev build from ``main`` (``$shortSha``).`n`n$commits"
+          $sig = (Get-Content $sigFile -Raw).Trim()
+          $manifest = @{
+            version = $buildVersion
+            notes = $commits
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig
+                url = "https://github.com/WhisCatz/DabloonPoe/releases/download/dev/DabloonPoe-dev-setup.exe"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path "dist-exe/dev-latest.json" -Encoding UTF8
+
           git tag -f dev "${{ github.sha }}"
           git push origin refs/tags/dev --force
           $prevEap = $ErrorActionPreference
@@ -73,10 +122,10 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = $prevEap
           if ($exists) {
-            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" --clobber
+            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/DabloonPoe-dev-setup.exe.sig" "dist-exe/dev-latest.json" --clobber
             gh release edit dev --prerelease --latest=false --title "DabloonPoe Dev Build ($shortSha)" --notes "$notes"
           } else {
-            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" `
+            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/DabloonPoe-dev-setup.exe.sig" "dist-exe/dev-latest.json" `
               --prerelease `
               --latest=false `
               --title "DabloonPoe Dev Build ($shortSha)" `
@@ -90,7 +139,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1).FullName
-          gh release create $tag "dist-exe/DabloonPoe.exe" $setup `
+          $buildVersion = "${{ steps.meta.outputs.build_version }}"
+          $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
+          $sigFile = "$($setup.FullName).sig"
+
+          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName $sigFile `
             --title "DabloonPoe $tag" `
-            --notes 'Windows portable executable (`DabloonPoe.exe`) and installer (`x64-setup.exe`).'
+            --generate-notes
+
+          $releaseNotes = (gh release view $tag --json body -q ".body")
+          $sig = (Get-Content $sigFile -Raw).Trim()
+          $manifest = @{
+            version = $buildVersion
+            notes = $releaseNotes
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig
+                url = "https://github.com/WhisCatz/DabloonPoe/releases/download/$tag/$($setup.Name)"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content -Path "dist-exe/latest.json" -Encoding UTF8
+          gh release upload $tag "dist-exe/latest.json" --clobber

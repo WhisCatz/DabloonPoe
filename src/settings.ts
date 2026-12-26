@@ -200,6 +200,8 @@ export interface Settings {
   quitWithGame: boolean;
   /** The version whose "What's new" was seen ("" in settings from before it existed). */
   lastSeenVersion: string;
+  /** Automatically check for updates when DabloonPoe launches. */
+  autoCheckUpdates: boolean;
 }
 
 /** The trade site's listing types ("status"): Instant Buyout, Instant Buyout and In Person, In Person… */

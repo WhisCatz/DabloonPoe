@@ -680,6 +680,8 @@ pub struct Settings {
     /// The version whose "What's new" the user has seen. Empty in settings from before it existed
     /// (so an update shows it); a new install starts at its own version (nothing to show).
     pub last_seen_version: String,
+    /// Automatically check GitHub Releases for updates when DabloonPoe launches.
+    pub auto_check_updates: bool,
 }
 
 impl Default for Settings {
@@ -717,6 +719,7 @@ impl Default for Settings {
             options_hidden: Vec::new(),
             quit_with_game: false,
             last_seen_version: String::new(),
+            auto_check_updates: true,
         }
     }
 }

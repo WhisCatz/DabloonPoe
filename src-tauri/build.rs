@@ -44,6 +44,9 @@ const COMMANDS: &[&str] = &[
     "debug_line",
     "debug_report",
     "open_debug_report",
+    "app_build_info",
+    "check_for_update",
+    "install_update",
 ];
 
 fn main() {
