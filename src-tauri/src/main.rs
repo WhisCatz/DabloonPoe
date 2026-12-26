@@ -3,5 +3,5 @@
 #![windows_subsystem = "windows"]
 
 fn main() {
-    lazy_poe2_lib::run()
+    dabloon_poe_lib::run()
 }

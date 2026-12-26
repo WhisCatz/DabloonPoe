@@ -1,4 +1,4 @@
-//! "Quit LazyPoe2 when Path of Exile 2 closes" (Options, off by default). Fed by the existing
+//! "Quit DabloonPoe when Path of Exile 2 closes" (Options, off by default). Fed by the existing
 //! shortcut-sync loop's game check (no poller of its own); quits through the tray's Quit path.
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -10,14 +10,14 @@ pub const GRACE: Duration = Duration::from_secs(10);
 /// What is known of the game this session.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Watch {
-    /// The game has been seen running since LazyPoe2 started.
+    /// The game has been seen running since DabloonPoe started.
     seen: bool,
     /// When it was last noticed missing after being seen (None while it runs).
     gone_since: Option<Instant>,
 }
 
 impl Watch {
-    /// One observation; true when LazyPoe2 should quit now. Never before the game was seen running,
+    /// One observation; true when DabloonPoe should quit now. Never before the game was seen running,
     /// never while the option is off, and only once it has stayed gone for the whole grace delay.
     pub fn observe(&mut self, enabled: bool, game_running: bool, now: Instant) -> bool {
         if game_running {

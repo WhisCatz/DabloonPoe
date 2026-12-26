@@ -1,4 +1,4 @@
-//! Log file (lazypoe2.log in the app's log folder): startup, errors and notable events,
+//! Log file (dabloonpoe.log in the app's log folder): startup, errors and notable events,
 //! so a bug report can include what happened. Nothing personal is written to it.
 
 use std::fs::{self, OpenOptions};
@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
-/// Past this size, the log is renamed to lazypoe2.old.log and a new one starts.
+/// Past this size, the log is renamed to dabloonpoe.old.log and a new one starts.
 const MAX_SIZE: u64 = 512 * 1024;
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -17,7 +17,7 @@ static WRITE: Mutex<()> = Mutex::new(());
 
 fn rotate_if_needed(path: &Path, incoming_bytes: u64, max_size: u64) {
     if fs::metadata(path).is_ok_and(|m| m.len() > 0 && m.len().saturating_add(incoming_bytes) > max_size) {
-        let old = path.with_file_name("lazypoe2.old.log");
+        let old = path.with_file_name("dabloonpoe.old.log");
         let _ = fs::rename(path, &old);
     }
 }
@@ -35,7 +35,7 @@ pub fn init(app: &AppHandle) {
     }
     let Ok(dir) = app.path().app_log_dir() else { return };
     let _ = fs::create_dir_all(&dir);
-    let path = dir.join("lazypoe2.log");
+    let path = dir.join("dabloonpoe.log");
     {
         let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
         rotate_if_needed(&path, 0, MAX_SIZE);
@@ -83,11 +83,11 @@ mod tests {
 
     #[test]
     fn runtime_log_rotates_and_stays_bounded() {
-        let dir = std::env::temp_dir().join(format!("lazypoe2-log-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dabloonpoe-log-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("lazypoe2.log");
-        let old = dir.join("lazypoe2.old.log");
+        let path = dir.join("dabloonpoe.log");
+        let old = dir.join("dabloonpoe.old.log");
         let max_size = 64;
 
         append_line(&path, "2026-01-01 00:00:01 first line", max_size);
@@ -95,7 +95,7 @@ mod tests {
         assert!(!old.exists());
         assert!(fs::metadata(&path).unwrap().len() <= max_size);
 
-        // Next line would exceed max_size -> rotates current log to lazypoe2.old.log.
+        // Next line would exceed max_size -> rotates current log to dabloonpoe.old.log.
         append_line(&path, "2026-01-01 00:00:03 third line triggers rotation", max_size);
         assert!(old.exists());
         assert!(fs::read_to_string(&old).unwrap().contains("first line"));
@@ -104,7 +104,7 @@ mod tests {
         assert!(!active.contains("first line"));
         assert!(fs::metadata(&path).unwrap().len() <= max_size);
 
-        // Subsequent rotation replaces lazypoe2.old.log and keeps active log bounded.
+        // Subsequent rotation replaces dabloonpoe.old.log and keeps active log bounded.
         append_line(&path, "2026-01-01 00:00:04 fourth line rotates again", max_size);
         assert!(fs::read_to_string(&old).unwrap().contains("third line"));
         assert!(fs::read_to_string(&path).unwrap().contains("fourth line"));

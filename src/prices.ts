@@ -44,7 +44,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
   Delirium: "Liquid Emotions", Breach: "Catalysts", Verisium: "Verisium", Forgemarks: "Forgemarks",
 };
 const MAX_AGE = 60 * 60 * 1000;
-const STORAGE_KEY = "lazypoe2-prices";
+const STORAGE_KEY = "dabloonpoe-prices";
 
 interface Overview {
   /** The rates, repeated in every category: how many of each for one of the primary currency. */
@@ -168,7 +168,7 @@ export async function resolveLeague(league: string): Promise<string> {
 
 /** After a failed refresh, how long before asking again: longer each time it fails, an hour at most. */
 const RETRY_DELAYS = [2, 5, 15, 30, 60].map((minutes) => minutes * 60 * 1000);
-const RETRY_KEY = "lazypoe2-prices-retry";
+const RETRY_KEY = "dabloonpoe-prices-retry";
 /** The failed refresh waiting for its next try, shared by the app's windows and kept between launches. */
 interface Retry {
   league: string;

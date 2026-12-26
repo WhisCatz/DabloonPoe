@@ -26,6 +26,6 @@
   - No `blur(`, `infinite` animations, or external `url(https?:)` in CSS.
   - Keep `src/slate.css` wrapped in a single `:root[data-theme="slate"] { ... }` block.
   - In `src/slate.css`, `--pane-solid` is semi-transparent (`#0709099e`); use `var(--field)` or `var(--lead-solid)` when 100% solid opacity is required across all themes.
-- **Cargo package name:** Keep `name = "lazy-poe2"` in `src-tauri/Cargo.toml` because `.github/workflows/build.yml` stages `src-tauri/target/release/lazy-poe2.exe` → `dist-exe/DabloonPoe.exe`.
+- **Cargo package name:** Keep `name = "dabloon-poe"` in `src-tauri/Cargo.toml` in sync with `.github/workflows/build.yml`, which stages `src-tauri/target/release/dabloon-poe.exe` → `dist-exe/DabloonPoe.exe`.
 - **PoE2 item parsing bugs:** Ask for the raw `Ctrl+C` item text from PoE2 before guessing header formats (e.g., `{ Corruption Enhancement }`, `{ Corrupted Implicit }`, `{ Enchant Modifier }`), and add a unit test for every parsing fix.
 - **Settings migrations:** When changing defaults (shortcuts, `alwaysTick`, default theme), add a one-time migration flag so existing users receive the new default without overwriting future manual choices.

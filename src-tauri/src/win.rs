@@ -107,7 +107,7 @@ pub fn root_owner(hwnd: isize) -> isize {
     unsafe { GetAncestor(HWND(hwnd as _), GA_ROOTOWNER) }.0 as isize
 }
 
-/// True for a window of LazyPoe2, or of the WebView2 it started (its drop-down lists).
+/// True for a window of DabloonPoe, or of the WebView2 it started (its drop-down lists).
 pub fn is_of_this_app(hwnd: isize) -> bool {
     use std::collections::HashMap;
     use std::sync::{LazyLock, Mutex};
@@ -193,7 +193,7 @@ mod tests {
         for name in ["PathOfExile.exe", "PathOfExileSteam.exe", "PathOfExile_x64Steam.exe"] {
             assert!(super::is_game_program(name));
         }
-        for name in ["explorer.exe", "chrome.exe", "lazy-poe2.exe", ""] {
+        for name in ["explorer.exe", "chrome.exe", "dabloon-poe.exe", ""] {
             assert!(!super::is_game_program(name));
         }
     }

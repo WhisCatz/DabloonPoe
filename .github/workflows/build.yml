@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-exe | Out-Null
-          Copy-Item "src-tauri/target/release/lazy-poe2.exe" "dist-exe/DabloonPoe.exe"
+          Copy-Item "src-tauri/target/release/dabloon-poe.exe" "dist-exe/DabloonPoe.exe"
 
       - name: Upload DabloonPoe Windows artifacts
         uses: actions/upload-artifact@v4
