@@ -47,11 +47,17 @@ const features = computed<Feature[]>(() => {
       key: keys?.tradeSite,
       text: "Opens the item's search on the trade site, in your browser.",
     },
+    {
+      icon: "eye",
+      name: "Expedition cheatsheet",
+      key: keys?.expeditionCheatsheet,
+      text: "Searchable Island Rumours, Unique Maps, Bosses, Sagas, and quick notes in the overlay.",
+    },
     !!s?.screenRead && {
       icon: "eye",
       name: "Screen read",
       key: keys?.screenRead,
-      text: "On the Runeshape tome and reward lists, each reward's price. At the Well of Souls, the tier and stat rank of each option.",
+      text: "On the Runeshape tome, each reward's price. On Uncharted Waters, each Island Rumour's map and rating. At the Well of Souls, the tier and stat rank of each option.",
     },
   ];
   return list.filter((f): f is Feature => !!f);

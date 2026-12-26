@@ -1005,7 +1005,7 @@ p { margin: 0; }
 .rank-pill.rk-Sp { background: color-mix(in srgb, var(--accent) 20%, var(--field)); color: var(--accent); border-color: var(--accent); }
 .rank-pill.rk-S { background: color-mix(in srgb, var(--good) 18%, var(--field)); color: var(--good); border-color: var(--good); }
 .rank-pill.rk-A { background: color-mix(in srgb, var(--info) 16%, var(--field)); color: var(--info); border-color: var(--info); }
-.rank-pill.rk-B { background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); border-color: var(--warn); }
+.rank-pill.rk-B { background: color-mix(in srgb, var(--abyssal) 16%, var(--field)); color: var(--abyssal); border-color: var(--abyssal); }
 .rank-pill.rk-C { background: color-mix(in srgb, var(--muted) 14%, var(--field)); color: var(--muted); border-color: var(--line2); }
 .rank-pill.covered { opacity: 0.55; border-style: dashed; }
 .row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 1px dotted var(--accent); }

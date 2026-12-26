@@ -446,12 +446,15 @@ pub struct ItemCheck {
     /// Relics added once; missing saved fields must trigger migration.
     #[serde(default)]
     pub relics_left_out: bool,
+    /// Waystones (all tiers) added once; missing saved fields must trigger migration.
+    #[serde(default)]
+    pub waystones_left_out: bool,
 }
 
 /// Item types left out of the gear score and of the price check's colours by default: uniques
-/// (hard to scale), charms, flasks, coins, tablets and relics (they would always look bad).
+/// (hard to scale), charms, flasks, coins, tablets, relics and waystones.
 fn default_skip() -> Vec<String> {
-    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics"].map(String::from).to_vec()
+    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics", "Waystones"].map(String::from).to_vec()
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -497,6 +500,12 @@ impl ItemCheck {
             }
             self.relics_left_out = true;
         }
+        if !self.waystones_left_out {
+            for list in [&mut self.score_skip, &mut self.trade_skip] {
+                if !list.iter().any(|s| s == "Waystones") { list.push("Waystones".into()); }
+            }
+            self.waystones_left_out = true;
+        }
     }
 }
 
@@ -528,6 +537,7 @@ impl Default for ItemCheck {
             active_set: 1,
             tablets_left_out: true,
             relics_left_out: true,
+            waystones_left_out: true,
         }
     }
 }
@@ -1084,12 +1094,15 @@ mod tests {
     #[test]
     fn relics_left_out_once() {
         let fresh = ItemCheck::default();
-        for list in [&fresh.score_skip, &fresh.trade_skip] { assert!(list.iter().any(|s| s == "Relics")); }
+        for list in [&fresh.score_skip, &fresh.trade_skip] {
+            assert!(list.iter().any(|s| s == "Relics"));
+            assert!(list.iter().any(|s| s == "Waystones"));
+        }
         let mut old: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Custom"],"tradeSkip":[],"tabletsLeftOut":true}"#).unwrap();
         old.migrate();
-        assert_eq!(old.score_skip, ["Custom", "Relics"]);
-        assert_eq!(old.trade_skip, ["Relics"]);
-        old.score_skip.retain(|s| s != "Relics");
+        assert_eq!(old.score_skip, ["Custom", "Relics", "Waystones"]);
+        assert_eq!(old.trade_skip, ["Relics", "Waystones"]);
+        old.score_skip.retain(|s| s != "Relics" && s != "Waystones");
         old.trade_skip.clear();
         let mut saved: ItemCheck = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
         saved.migrate();
@@ -1101,8 +1114,8 @@ mod tests {
     fn tablets_left_out_once() {
         let mut check: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Charms"],"tradeSkip":[]}"#).unwrap();
         check.migrate();
-        assert_eq!(check.score_skip, ["Charms", "Tablets", "Relics"]);
-        assert_eq!(check.trade_skip, ["Tablets", "Relics"]);
+        assert_eq!(check.score_skip, ["Charms", "Tablets", "Relics", "Waystones"]);
+        assert_eq!(check.trade_skip, ["Tablets", "Relics", "Waystones"]);
         // Ticked back by the user afterwards: not added again.
         check.trade_skip.clear();
         check.migrate();

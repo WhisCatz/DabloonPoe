@@ -110,7 +110,7 @@
 /* Dark slate and thin gold lines; the only colours left are the fan of the headers and what a colour says.
    These are its plain colours (small windows, menus, texts); the stone itself is slate.css. */
 :root[data-theme="slate"] {
-  --text: #f4f4f3; --text2: #dcdddd; --muted: #c5c7c9; --accent: #e9dcb4; --good: #a6d8a4; --warn: #f0c67c; --bad: #ffa59a; --info: #c9d1d8; --link: #e2e4e6; --heart: #ff9c8f;
+  --text: #f4f4f3; --text2: #dcdddd; --muted: #c5c7c9; --accent: #e9dcb4; --good: #a6d8a4; --warn: #f0c67c; --bad: #ffa59a; --info: #8ec5e8; --link: #e2e4e6; --heart: #ff9c8f;
   --lead-solid: #0a0b0c; --pane-solid: #17191a; --page: #141617; --raised: #232527;
   --edge: #c2b487; --line: #3c3f42; --line2: #83878c;
   --field: #0c0d0e; --btn: #3a3c3f; --btn-hover: #505357; --btn-off: #202224;

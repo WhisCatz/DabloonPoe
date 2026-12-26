@@ -104,4 +104,19 @@ describe("matchExpeditionLines (Screen Read OCR)", () => {
       ["Crazed Chieftain", "The Jade Isles"],
     ]);
   });
+
+  it("merges split same-row parchment fragments and recovers heavily mangled rumours via unique keywords", () => {
+    const parchment = [
+      line("ISLAND RUMOURS", 240, 380, 240, 24),
+      line("Somethin'", 300, 400, 90, 24),
+      line("fishy...", 302, 500, 80, 24),
+      line("Uukmwn ruins...", 360, 410, 180, 24),
+      line("Expedition Logbook", 440, 360, 260, 24),
+    ];
+    const matches = matchExpeditionLines(parchment);
+    expect(matches.map((m) => [m.entry.rumor, m.entry.mapType])).toEqual([
+      ["Somethin' fishy", "Barren Atoll"],
+      ["Unknown ruins", "Exhumed Ruins"],
+    ]);
+  });
 });
