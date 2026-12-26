@@ -18,25 +18,34 @@ const line = (text: string, y: number, x = 400, width = 220, height = 24): Scree
 });
 
 describe("Expedition cheatsheet data & filtering", () => {
-  it("contains all 20 Island Rumours + 5 Sagas and 6 condensed notes", () => {
+  it("contains all 20 Island Rumours + 4 Sagas and 6 condensed notes", () => {
     expect(EXPEDITION_ENTRIES.filter((e) => e.section !== "sagas").length).toBe(20);
-    expect(EXPEDITION_ENTRIES.length).toBe(25);
+    expect(EXPEDITION_ENTRIES.filter((e) => e.section === "sagas").length).toBe(4);
+    expect(EXPEDITION_ENTRIES.length).toBe(24);
     expect(EXPEDITION_NOTES.length).toBe(6);
+    expect(EXPEDITION_ENTRIES.find((e) => e.rumor === "Aldur's")).toBeUndefined();
+    expect(EXPEDITION_ENTRIES.filter((e) => e.section === "sagas").map((e) => [e.rumor, e.rating])).toEqual([
+      ["Olroth", "S"],
+      ["Uhtred", "S"],
+      ["Medved", "A"],
+      ["Vorana", "A"],
+    ]);
   });
 
   it("filters live by rumor, map type, mod, or rating", () => {
     expect(filterExpeditionEntries("oil").map((e) => e.rumor)).toEqual(["Nothin' to drink"]);
-    expect(filterExpeditionEntries("s+").map((e) => e.rumor)).toEqual(["Fallen stars", "Aldur's"]);
+    expect(filterExpeditionEntries("s+").map((e) => e.rumor)).toEqual(["Fallen stars"]);
     expect(filterExpeditionEntries("olroth").map((e) => e.rumor)).toEqual(["Origin of the fall", "Olroth"]);
     expect(filterExpeditionEntries("manoki").map((e) => e.rumor)).toEqual(["Crazed Chieftain"]);
+    expect(filterExpeditionEntries("endless").map((e) => e.rumor)).toEqual(["Endless cliffs"]);
   });
 
   it("formats compact label text with optional rating notes", () => {
     const fallen = EXPEDITION_ENTRIES.find((e) => e.rumor === "Fallen stars")!;
-    const aldurs = EXPEDITION_ENTRIES.find((e) => e.rumor === "Aldur's")!;
+    const uhtred = EXPEDITION_ENTRIES.find((e) => e.section === "sagas" && e.rumor === "Uhtred")!;
     const manoki = EXPEDITION_ENTRIES.find((e) => e.rumor === "Crazed Chieftain")!;
     expect(expeditionLabelText(fallen)).toBe("Moor of Fallen Skies · Runestones");
-    expect(expeditionLabelText(aldurs)).toBe("Buffs expeditions (gamble)");
+    expect(expeditionLabelText(uhtred)).toBe("Secluded Temple · Boss Node");
     expect(expeditionLabelText(manoki)).toBe("The Jade Isles · Manoki");
     expect(manoki.rating).toBeUndefined();
   });
@@ -143,5 +152,24 @@ describe("matchExpeditionLines (Screen Read OCR)", () => {
     ];
     expect(matchExpeditionLines(nonParchment, { parchmentOnly: true })).toEqual([]);
     expect(matchExpeditionLines(nonParchment, { parchmentOnly: false }).length).toBeGreaterThan(0);
+  });
+
+  it("deduplicates overlapping multi-pass parchment candidates and recovers cursive Unknown ruins & Somethin' fishy", () => {
+    const parchment = [
+      line("UNCHARTED WATERS", 160, 320, 360, 28),
+      line("ISLAND RUMOURS", 240, 380, 240, 24),
+      // Pass 1 garbled read + Pass 3 clean read on the same row:
+      line("Uukmwn vms...", 300, 410, 180, 24),
+      line("Unlcnown rurns...", 301, 412, 178, 24),
+      // Overlapping clean + noisy read for Somethin' fishy:
+      line("Somethiu' tishy...", 360, 410, 180, 24),
+      line("Somethin' fishy...", 361, 410, 180, 24),
+      line("Expedition Logbook", 460, 360, 260, 24),
+    ];
+    const matches = matchExpeditionLines(parchment, { parchmentOnly: true });
+    expect(matches.map((m) => [m.entry.rumor, m.entry.mapType])).toEqual([
+      ["Unknown ruins", "Exhumed Ruins"],
+      ["Somethin' fishy", "Barren Atoll"],
+    ]);
   });
 });

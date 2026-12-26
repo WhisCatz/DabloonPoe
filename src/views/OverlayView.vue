@@ -190,7 +190,7 @@ onUnmounted(() => window.removeEventListener("resize", measureActions));
 const panelStyle = computed(() => ({
   ...(actionsRoom.value ? { "--actions-room": `${actionsRoom.value}px` } : {}),
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
-  height: detached.value || isTradePanel.value ? "100vh" : undefined,
+  height: detached.value || isTradePanel.value || expeditionOpen.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
   ...(frameAt("title") ? { "--head-tint": frameAt("title") } : {}),
   ...(frameAt("border") ? { "--frame": frameAt("border") } : {}),
@@ -255,6 +255,11 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   if (isTradePanel.value) {
     const tradeHeight = Math.min(maxHeight, Math.max(460, Math.round(maxHeight * 0.62)));
     await fitWindow(contentWidth() * zoom.value, tradeHeight, how, ticket, ocrSession);
+    return;
+  }
+  if (expeditionOpen.value) {
+    const expeditionHeight = Math.min(maxHeight, Math.max(540, Math.round(maxHeight * 0.64)));
+    await fitWindow(contentWidth() * zoom.value, expeditionHeight, how, ticket, ocrSession);
     return;
   }
   let height = measure();
@@ -753,7 +758,7 @@ async function searchTrade() {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging, trade: isTradePanel }"
+    :class="{ pinned, detached, dragging, trade: isTradePanel || expeditionOpen }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"

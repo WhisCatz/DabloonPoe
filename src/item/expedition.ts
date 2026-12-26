@@ -1,10 +1,10 @@
-// Expedition cheatsheet data (all 20 PoE2 1.0 Island Rumours + 5 Sagas), condensed notes,
+// Expedition cheatsheet data (all 20 PoE2 1.0 Island Rumours + 4 Sagas), condensed notes,
 // live search filter, and Screen Read (OCR) line matcher with Uncharted Waters parchment detection.
 
 import { similarity, type ScreenLine } from "./screen-read";
 
 export type ExpeditionSection = "rumors" | "uniqueMaps" | "bosses" | "sagas";
-export type ExpeditionRating = "S+" | "A+" | "A" | "B+" | "B" | "C" | "D";
+export type ExpeditionRating = "S+" | "S" | "A+" | "A" | "B+" | "B" | "C" | "D";
 
 export interface ExpeditionEntry {
   section: ExpeditionSection;
@@ -64,19 +64,18 @@ export const EXPEDITION_ENTRIES: readonly ExpeditionEntry[] = [
   { section: "bosses", rumor: "End of the circle", mapType: "Sprawling Jungle", mods: "Medved", rating: "B" },
   { section: "bosses", rumor: "Crazed Chieftain", mapType: "The Jade Isles", mods: "Manoki" },
 
-  // Sagas (5)
-  { section: "sagas", rumor: "Aldur's", mapType: "", mods: "Buffs expeditions", rating: "S+", ratingNote: "gamble" },
-  { section: "sagas", rumor: "Olroth", mapType: "Obscure Island", mods: "Boss Node", rating: "A" },
-  { section: "sagas", rumor: "Uhtred", mapType: "Secluded Temple", mods: "Boss Node", rating: "B+" },
-  { section: "sagas", rumor: "Medved", mapType: "Sprawling Jungle", mods: "Boss Node", rating: "B+" },
-  { section: "sagas", rumor: "Vorana", mapType: "Mournful Cliffside", mods: "Boss Node", rating: "B+" },
+  // Sagas (4)
+  { section: "sagas", rumor: "Olroth", mapType: "Obscure Island", mods: "Boss Node", rating: "S" },
+  { section: "sagas", rumor: "Uhtred", mapType: "Secluded Temple", mods: "Boss Node", rating: "S" },
+  { section: "sagas", rumor: "Medved", mapType: "Sprawling Jungle", mods: "Boss Node", rating: "A" },
+  { section: "sagas", rumor: "Vorana", mapType: "Mournful Cliffside", mods: "Boss Node", rating: "A" },
 ];
 
 export const EXPEDITION_NOTES: readonly ExpeditionNote[] = [
   { topic: "Tablets", text: "Prioritise Rarity, Rare Monsters, or Effectiveness. Skip overpriced +2 tabs — ~150% gear rarity pulls similar raw divines." },
   { topic: "Jado", text: "Unexpected Missions, Eastern Knowledge, Partial Translations, and Keen Appraisal (or Trove Seekers on Barren Atoll for gamble chests)." },
   { topic: "Cultivate the Sea", text: "Forest (more rares) for remnants; Water (more currency) for chest spam; Jewelry when chasing unique-chest drops." },
-  { topic: "Waystones", text: "Always run T16s (easy self-sustain). Roll Monster Rarity + Effectiveness for remnants/Aldur's, or Item Rarity for budget chest runs." },
+  { topic: "Waystones", text: "Always run T16s (easy self-sustain). Roll Monster Rarity + Effectiveness for remnants, or Item Rarity for budget chest runs." },
   { topic: "Scouting", text: "Toggle Sagas on/off to rotate spawned rumors on the island without changing the seed." },
   { topic: "Ruins", text: "Always enter ruins — Anvil recipes can still drop on random expeditions." },
 ];
@@ -179,20 +178,34 @@ const PARCHMENT_KEYWORDS: [string, string][] = [
   ["last", "The last to fall"],
 ];
 
-/** Merges horizontally split OCR fragments on the same row inside the parchment box. */
+/** Cursive OCR normalizer used inside the Uncharted Waters parchment box. */
+const cursiveFlat = (s: string) =>
+  s
+    .replace(/vv/g, "w")
+    .replace(/rn/g, "m")
+    .replace(/lc/g, "k")
+    .replace(/cl/g, "d")
+    .replace(/ii/g, "u");
+
+/** Merges horizontally split (non-overlapping) OCR fragments on the same row inside the parchment box,
+ *  while preserving overlapping multi-pass candidates as separate entries so the best read wins. */
 function mergeParchmentRows(lines: ScreenLine[], inBox: (l: ScreenLine) => boolean): ScreenLine[] {
   const inside = lines.filter(inBox).sort((a, b) => a.y - b.y || a.x - b.x);
   const outside = lines.filter((l) => !inBox(l));
   const merged: ScreenLine[] = [];
   for (const l of inside) {
-    const prev = merged[merged.length - 1];
-    if (prev && Math.abs(prev.y - l.y) <= Math.max(prev.height, l.height) * 0.6) {
-      const left = Math.min(prev.x, l.x);
-      const right = Math.max(prev.x + prev.width, l.x + l.width);
-      prev.text = `${prev.text} ${l.text}`;
-      prev.x = left;
-      prev.width = right - left;
-      prev.height = Math.max(prev.height, l.height);
+    const sameRowDisjoint = merged.find(
+      (prev) =>
+        Math.abs(prev.y - l.y) <= Math.max(prev.height, l.height) * 0.6 &&
+        l.x >= prev.x + prev.width - 10,
+    );
+    if (sameRowDisjoint) {
+      const left = Math.min(sameRowDisjoint.x, l.x);
+      const right = Math.max(sameRowDisjoint.x + sameRowDisjoint.width, l.x + l.width);
+      sameRowDisjoint.text = `${sameRowDisjoint.text} ${l.text}`;
+      sameRowDisjoint.x = left;
+      sameRowDisjoint.width = right - left;
+      sameRowDisjoint.height = Math.max(sameRowDisjoint.height, l.height);
     } else {
       merged.push({ ...l });
     }
@@ -203,7 +216,8 @@ function mergeParchmentRows(lines: ScreenLine[], inBox: (l: ScreenLine) => boole
 /**
  * Matches OCR lines against Expedition rumor, unique map, boss, and saga names.
  * Inside a detected Uncharted Waters parchment box, merges split same-row fragments and uses
- * space-stripped fuzzy matching + unique-keyword fallback to handle the thin cursive font.
+ * space-stripped fuzzy matching + cursive normalization + unique-keyword fallback to handle
+ * the thin cursive font. Deduplicates multi-pass candidates on the same row by best score.
  * When `parchmentOnly` is true, only matches lines inside a detected parchment box so
  * non-Expedition screens (Runeshape tome, Well of Souls) are never hijacked by a stray Saga word.
  */
@@ -235,7 +249,7 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
   }
 
   const entryByRumor = new Map(EXPEDITION_ENTRIES.filter((e) => e.section !== "sagas").map((e) => [e.rumor, e]));
-  const found: ExpeditionScreenMatch[] = [];
+  const found: (ExpeditionScreenMatch & { _rank: number })[] = [];
   for (const line of [...prepared].sort((a, b) => a.y - b.y || a.x - b.x)) {
     // Skip Runeshape tome / reward-list stack or gem prefixes ("1x Vorana's Saga", "Skill: ...").
     if (/^\s*([\dlI]+\s*[x×]\s+|(skill|support)\s*[:;])/i.test(line.text)) continue;
@@ -247,10 +261,14 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
     const targets = insideParchment ? rumorTargets : globalTargets;
     const minScore = insideParchment ? PARCHMENT_MIN_SCORE : MIN_OCR_SCORE;
     const words = shape.split(" ");
+    const cFlat = insideParchment ? cursiveFlat(flat) : flat;
     let best: { entry: ExpeditionEntry; score: number; rank: number } | undefined;
 
     for (const target of targets) {
       let score = Math.max(similarity(shape, target.shape), similarity(flat, target.flat));
+      if (insideParchment && cFlat !== flat) {
+        score = Math.max(score, similarity(cFlat, target.flat));
+      }
       // Also check sliding word windows when OCR includes surrounding UI text on the same line.
       if (!insideParchment && score < 0.92 && words.length >= target.words && target.shape.length >= 6) {
         for (let w = Math.max(1, target.words - 1); w <= Math.min(words.length, target.words + 1); w++) {
@@ -268,7 +286,7 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
     // Exact keyword hits beat fuzzy word hits (e.g. "last" must not match "least" at 0.80 similarity).
     if (!best && insideParchment) {
       for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
-        if (flat.includes(kw)) {
+        if (flat.includes(kw) || cFlat.includes(kw)) {
           const entry = entryByRumor.get(rumorName);
           if (entry && (!best || kw.length > best.rank)) {
             best = { entry, score: 0.75, rank: kw.length };
@@ -276,12 +294,14 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
         }
       }
       if (!best) {
+        const cWords = words.map(cursiveFlat);
         for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
           let kwScore = 0;
-          for (const w of words) {
+          for (const w of [...words, ...cWords]) {
             if (w.length >= 4) kwScore = Math.max(kwScore, similarity(w, kw));
           }
-          if (kwScore >= 0.78) {
+          const kwMin = kw.length >= 7 ? 0.72 : kw === "fishy" || kw === "ruins" ? 0.75 : 0.78;
+          if (kwScore >= kwMin) {
             const entry = entryByRumor.get(rumorName);
             const rank = kwScore * 100 + kw.length;
             if (entry && (!best || rank > best.rank)) {
@@ -293,7 +313,7 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
     }
 
     if (!best) continue;
-    found.push({
+    const candidate = {
       entry: best.entry,
       text: line.text,
       score: best.score,
@@ -301,9 +321,20 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
       y: line.y,
       width: line.width,
       height: line.height,
-    });
+      _rank: best.rank,
+    };
+    const existingIdx = insideParchment
+      ? found.findIndex((m) => Math.abs(m.y - candidate.y) <= Math.max(m.height, candidate.height) * 0.6)
+      : -1;
+    if (existingIdx >= 0) {
+      if (candidate.score > found[existingIdx].score || (candidate.score === found[existingIdx].score && candidate._rank > found[existingIdx]._rank)) {
+        found[existingIdx] = candidate;
+      }
+    } else {
+      found.push(candidate);
+    }
   }
-  return found;
+  return found.map(({ _rank: _ignored, ...m }) => m);
 }
 
 /** Shared far-right x coordinate for Expedition rumor badges (aligned to parchment box when present). */
