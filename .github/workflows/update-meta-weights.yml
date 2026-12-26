@@ -49,8 +49,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet src/data/stat-presets.json; then
-            echo "No changes to src/data/stat-presets.json."
+          changed=$(node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+            const strip = (raw) => {
+              const d = JSON.parse(raw);
+              delete d.updatedAt;
+              return JSON.stringify(d);
+            };
+            const oldRaw = execSync("git show HEAD:src/data/stat-presets.json", { encoding: "utf8" });
+            const newRaw = fs.readFileSync("src/data/stat-presets.json", "utf8");
+            console.log(strip(oldRaw) === strip(newRaw) ? "no" : "yes");')
+          if [ "$changed" != "yes" ]; then
+            echo "No substantive changes to src/data/stat-presets.json (only updatedAt changed)."
             exit 0
           fi
           branch="chore/meta-weights-$(date -u +%Y%m%d-%H%M)"
