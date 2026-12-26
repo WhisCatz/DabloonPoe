@@ -117,7 +117,6 @@ jobs:
           $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
           $sigFile = "$($setup.FullName).sig"
           Copy-Item $setup.FullName "dist-exe/DabloonPoe-dev-setup.exe"
-          Copy-Item $sigFile "dist-exe/DabloonPoe-dev-setup.exe.sig"
 
           $shortSha = "${{ steps.meta.outputs.short_sha }}"
           $buildVersion = "${{ steps.meta.outputs.build_version }}"
@@ -145,10 +144,10 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = $prevEap
           if ($exists) {
-            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/DabloonPoe-dev-setup.exe.sig" "dist-exe/dev-latest.json" --clobber
+            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" --clobber
             gh release edit dev --prerelease --latest=false --title "DabloonPoe Dev Build ($shortSha)" --notes "$notes"
           } else {
-            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/DabloonPoe-dev-setup.exe.sig" "dist-exe/dev-latest.json" `
+            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" `
               --prerelease `
               --latest=false `
               --title "DabloonPoe Dev Build ($shortSha)" `
@@ -166,15 +165,19 @@ jobs:
           $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
           $sigFile = "$($setup.FullName).sig"
 
-          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName $sigFile `
+          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName `
             --title "DabloonPoe $tag" `
             --generate-notes
 
-          $releaseNotes = [string](gh release view $tag --json body -q ".body")
+          $generatedNotes = ([string](gh release view $tag --json body -q ".body")).Trim()
+          $header = "### Download`n- **Installer (recommended):** ``$($setup.Name)`` — includes automatic signed updates and standard Windows uninstall.`n- **Portable:** ``DabloonPoe.exe`` — run directly without installing.`n- *First-time Windows SmartScreen prompt:* click **More info → Run anyway**."
+          $fullBody = if ($generatedNotes) { "$header`n`n$generatedNotes" } else { $header }
+          gh release edit $tag --notes "$fullBody"
+
           $sig = [string](Get-Content $sigFile -Raw)
           $manifest = @{
             version = $buildVersion
-            notes = $releaseNotes.Trim()
+            notes = $generatedNotes
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
