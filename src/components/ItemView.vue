@@ -314,10 +314,8 @@ watch(
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
-onUnmounted(() => {
-  emit("frame", null);
-  emit("compareActive", false);
-});
+onUnmounted(() => emit("frame", null));
+onUnmounted(() => emit("compareActive", false));
 
 const head = ref<HTMLElement>();
 const headHeight = ref(0);
