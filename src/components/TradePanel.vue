@@ -644,9 +644,6 @@ watch([found, () => props.league], () => {
       <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base") }}</button>
       <button class="sep" :title="t('Tick all')" @click="tickAll(true)">{{ t("All") }}</button>
       <button :title="t('Untick all')" @click="tickAll(false)">{{ t("None") }}</button>
-      <button type="button" class="util" :title="t('Every filter of the trade site, from this search.')" @click="emit('advanced', startFromPriceCheck(item, found, picks, currentQuery()))">
-        <AppIcon name="search" /> {{ t("Advanced") }}
-      </button>
       <button type="button" class="util" :title="t('Back to the mods')" @click="emit('back')">{{ t("Mods") }}</button>
     </div>
 
@@ -822,6 +819,14 @@ watch([found, () => props.league], () => {
           </button>
           <button :title="t('Search on the trade site (opens your browser)')" @click="search">
             <AppIcon name="external-link" />
+          </button>
+          <button
+            type="button"
+            :title="t('Advanced Trading (all trade site filters)')"
+            :aria-label="t('Advanced Trading')"
+            @click="emit('advanced', startFromPriceCheck(item, found, picks, currentQuery()))"
+          >
+            <AppIcon name="sliders-horizontal" />
           </button>
         </footer>
       </div>

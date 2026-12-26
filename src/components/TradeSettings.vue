@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Price check: how "Search on the trade site" (Alt + F, the magnifier in the overlay) builds its search.
+// Price check settings: account, search defaults, auto-ticking rules, overlay behavior, and poe.ninja prices.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
@@ -10,17 +10,15 @@ import TradeAccountSettings from "./TradeAccountSettings.vue";
 import PriceSettings from "./PriceSettings.vue";
 
 const settings = ref<Settings | null>(null);
-/** The "close to it" share, kept while "exact" is picked so switching back restores it. */
 const closePercent = ref(90);
 
 const trade = () => ({ ...DEFAULT_TRADE_OPTIONS, ...settings.value?.trade });
 
-/** "Always ticked" rows: the user's choice, in a fixed order. */
 const ALWAYS: { kind: AlwaysTick; label: string }[] = [
-  { kind: "defences", label: "The item's defences (Armour, Evasion, Energy Shield)" },
+  { kind: "defences", label: "Defences (Armour, Evasion, ES)" },
   { kind: "resistances", label: "Resistance totals" },
-  { kind: "life", label: "Total maximum Life" },
-  { kind: "attributes", label: "Attribute totals (Strength, Dexterity, Intelligence)" },
+  { kind: "life", label: "Maximum Life" },
+  { kind: "attributes", label: "Attribute totals" },
   { kind: "dps", label: "Total DPS" },
   { kind: "pdps", label: "Physical DPS" },
   { kind: "edps", label: "Elemental DPS" },
@@ -37,7 +35,6 @@ async function update(change: Partial<Settings["trade"]>) {
   await saveSettings({ trade: change });
 }
 
-/** From / to: kept in order (from T4 to T2 becomes T2 to T4). */
 function setTierRange(from: number, to: number) {
   update({ tickTierMin: Math.min(from, to), tickTier: Math.max(from, to) });
 }
@@ -59,202 +56,316 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="trade-settings">
     <h2>{{ t("Price check") }}</h2>
-    <p class="help">
-      {{ t("Hover an item in game and press Ctrl + D to price check in the overlay, or Ctrl + T to open it directly on the trade site.") }}
-    </p>
-    <TradeAccountSettings />
 
-    <p class="name next">{{ t("Items searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-base" :checked="!trade().sameBase" @change="update({ sameBase: false })" />
-      {{ t("Any item of the same kind (any body armour, any ring…): more results, a better idea of the price") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-base" :checked="trade().sameBase" @change="update({ sameBase: true })" />
-      {{ t("Only the same base (Adorned Coat…)") }}
-    </label>
-
-    <p class="name next">{{ t("Modifier values searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-values" :checked="trade().minPercent >= 100" @change="update({ minPercent: 100 })" />
-      {{ t("At least the item's exact value") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-values" :checked="trade().minPercent < 100" @change="update({ minPercent: closePercent })" />
-      {{ t("Close to it: from a share of the item's value") }}
-    </label>
-    <label v-if="trade().minPercent < 100" class="slider">
-      <span class="name">{{ t("From") }}</span>
-      <input type="range" min="50" max="99" step="1" :value="trade().minPercent" :style="{ '--fill': `${(closePercent - 50) / 0.49}%` }" @change="setClose" @input="closePercent = Number(($event.target as HTMLInputElement).value)" />
-      <span class="value">{{ t("{percent}% of it", { percent: closePercent }) }}</span>
-    </label>
-    <p class="help">{{ t("For example, +100 to maximum Life is searched from {value}. Small values (under 10) are always searched as they are.", { value: trade().minPercent >= 100 ? 100 : closePercent }) }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Listings") }}</span>
-      <select :value="trade().saleType" @change="update({ saleType: ($event.target as HTMLSelectElement).value as SaleType })">
-        <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
-      </select>
+    <h3 class="settings-group-title">{{ t("Account") }}</h3>
+    <div class="settings-capsule">
+      <TradeAccountSettings />
     </div>
-    <p class="help">{{ t("As on the trade site. Instant Buyout: items you can buy right away, without whispering the seller.") }}</p>
 
-    <div class="row next">
-      <span class="name">{{ t("Prices shown in the overlay") }}</span>
-      <select :value="trade().listings" @change="update({ listings: Number(($event.target as HTMLSelectElement).value) })">
-        <option :value="10">{{ t("The 10 cheapest (recommended)") }}</option>
-        <option :value="20">{{ t("The 20 cheapest") }}</option>
-      </select>
+    <h3 class="settings-group-title">{{ t("Search defaults") }}</h3>
+    <div class="settings-capsule">
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Items searched") }}</span>
+          <span class="setting-desc">{{ t("Match any item of the same type or only the exact base.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().sameBase ? 'base' : 'kind'" :aria-label="t('Items searched')" @change="update({ sameBase: ($event.target as HTMLSelectElement).value === 'base' })">
+            <option value="kind">{{ t("Any same item type") }}</option>
+            <option value="base">{{ t("Same base only") }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Modifier values") }}</span>
+          <span class="setting-desc">{{ t("Search exact values or a percentage below them (values under 10 stay exact).") }}</span>
+        </div>
+        <div class="setting-control">
+          <select
+            :value="trade().minPercent >= 100 ? 'exact' : 'close'"
+            :aria-label="t('Modifier values')"
+            @change="update({ minPercent: ($event.target as HTMLSelectElement).value === 'exact' ? 100 : closePercent })"
+          >
+            <option value="exact">{{ t("Exact value (100%)") }}</option>
+            <option value="close">{{ t("Close to it ({percent}%)", { percent: closePercent }) }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div v-if="trade().minPercent < 100" class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Minimum value share") }}</span>
+          <span class="setting-desc">{{ t("Example: +100 Life searches from +{value}.", { value: closePercent }) }}</span>
+        </div>
+        <div class="setting-control slider-control">
+          <span class="slider-val">{{ closePercent }}%</span>
+          <input
+            type="range"
+            min="50"
+            max="99"
+            step="1"
+            :aria-label="t('Minimum value share')"
+            :value="trade().minPercent"
+            :style="{ '--fill': `${(closePercent - 50) / 0.49}%` }"
+            @change="setClose"
+            @input="closePercent = Number(($event.target as HTMLInputElement).value)"
+          />
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Listings") }}</span>
+          <span class="setting-desc">{{ t("Instant Buyout shows items you can buy without whispering.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().saleType" :aria-label="t('Listings')" @change="update({ saleType: ($event.target as HTMLSelectElement).value as SaleType })">
+            <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Listings per search") }}</span>
+          <span class="setting-desc">{{ t("More listings use extra trade API requests.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().listings" :aria-label="t('Listings per search')" @change="update({ listings: Number(($event.target as HTMLSelectElement).value) })">
+            <option :value="10">{{ t("10 cheapest (recommended)") }}</option>
+            <option :value="20">{{ t("20 cheapest") }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Initial rarity filter") }}</span>
+          <span class="setting-desc">{{ t("Can still be changed inside the price check overlay.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().rarityFilter ?? 'none'" :aria-label="t('Initial rarity filter')" @change="update({ rarityFilter: ($event.target as HTMLSelectElement).value as 'none' | 'item' })">
+            <option value="none">{{ t("Any rarity") }}</option>
+            <option value="item">{{ t("Item's own rarity") }}</option>
+          </select>
+        </div>
+      </div>
     </div>
-    <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: DabloonPoe keeps within its limits and says when to wait. For more, open the search on the trade site.") }}</p>
 
-    <p class="name next">{{ t("Rows ticked at first") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="(trade().startTicks ?? 'settings') === 'settings'" @change="update({ startTicks: 'settings' })" />
-      {{ t("As the settings below say (tiers, totals, uniques)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="trade().startTicks === 'all'" @change="update({ startTicks: 'all' })" />
-      {{ t("All of them") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="trade().startTicks === 'none'" @change="update({ startTicks: 'none' })" />
-      {{ t("None of them") }}
-    </label>
-    <p class="help">{{ t("All or None overrides every price check setting below: tiers, totals, always-ticked totals and uniques are then ignored. Base only still searches the base alone.") }}</p>
+    <h3 class="settings-group-title">{{ t("Auto-tick defaults") }}</h3>
+    <div class="settings-capsule">
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Initial ticked rows") }}</span>
+          <span class="setting-desc">{{ t("All or None overrides tier, total, and unique defaults below.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().startTicks ?? 'settings'" :aria-label="t('Initial ticked rows')" @change="update({ startTicks: ($event.target as HTMLSelectElement).value as 'settings' | 'all' | 'none' })">
+            <option value="settings">{{ t("Use settings below") }}</option>
+            <option value="all">{{ t("All rows") }}</option>
+            <option value="none">{{ t("None") }}</option>
+          </select>
+        </div>
+      </div>
 
-    <p class="name next">{{ t("Totals, defences and DPS are searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="(trade().totals ?? 'total') === 'total'" @change="update({ totals: 'total' })" />
-      {{ t("By total: life, resistances, Evasion, DPS… as the trade site adds them up (any item with as much, however it gets it)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="trade().totals === 'mods'" @change="update({ totals: 'mods' })" />
-      {{ t("By modifier: the same modifiers as the item") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="trade().totals === 'both'" @change="update({ totals: 'both' })" />
-      {{ t("Both: the total and the modifiers (fewest results)") }}
-    </label>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Totals, defences & DPS") }}</span>
+          <span class="setting-desc">{{ t("Search summed totals, individual modifiers, or both.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().totals ?? 'total'" :aria-label="t('Totals, defences & DPS')" @change="update({ totals: ($event.target as HTMLSelectElement).value as 'total' | 'mods' | 'both' })">
+            <option value="total">{{ t("By total") }}</option>
+            <option value="mods">{{ t("By modifier") }}</option>
+            <option value="both">{{ t("Both") }}</option>
+          </select>
+        </div>
+      </div>
 
-    <p class="name next">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>
-    <label v-for="a in ALWAYS" :key="a.kind" class="check">
-      <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
-      {{ t(a.label) }}
-    </label>
-    <div class="row next">
-      <span class="name">{{ t("Auto-tick ranked stats from build profile") }}</span>
-      <select
-        :value="trade().autoTickPremium === false ? 'off' : (trade().autoTickRank ?? 'A')"
-        @change="(() => { const v = ($event.target as HTMLSelectElement).value as 'off' | 'S+' | 'S' | 'A'; update({ autoTickRank: v, autoTickPremium: v !== 'off' }); })()"
-      >
-        <option value="A">{{ t("S+, S & A tiers (recommended)") }}</option>
-        <option value="S">{{ t("S+ & S tiers only") }}</option>
-        <option value="S+">{{ t("S+ tier only") }}</option>
-        <option value="off">{{ t("Off") }}</option>
-      </select>
+      <div class="setting-row stack">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Always-ticked totals") }}</span>
+          <span class="setting-desc">{{ t("Automatically ticked regardless of modifier tier.") }}</span>
+        </div>
+        <div class="always-grid">
+          <label v-for="a in ALWAYS" :key="a.kind" class="always-item">
+            <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
+            <span>{{ t(a.label) }}</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Auto-tick ranked stats") }}</span>
+          <span class="setting-desc">{{ t("Ticks high-ranked stats from your active build profile.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select
+            :value="trade().autoTickPremium === false ? 'off' : (trade().autoTickRank ?? 'A')"
+            :aria-label="t('Auto-tick ranked stats')"
+            @change="(() => { const v = ($event.target as HTMLSelectElement).value as 'off' | 'S+' | 'S' | 'A'; update({ autoTickRank: v, autoTickPremium: v !== 'off' }); })()"
+          >
+            <option value="A">{{ t("S+, S & A (recommended)") }}</option>
+            <option value="S">{{ t("S+ & S only") }}</option>
+            <option value="S+">{{ t("S+ only") }}</option>
+            <option value="off">{{ t("Off") }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Unique item modifiers") }}</span>
+          <span class="setting-desc">{{ t("Which modifiers on unique items start ticked.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().uniqueTicks ?? 'rolled'" :aria-label="t('Unique item modifiers')" @change="update({ uniqueTicks: ($event.target as HTMLSelectElement).value as 'rolled' | 'all' | 'none' })">
+            <option value="rolled">{{ t("Rolled values only") }}</option>
+            <option value="all">{{ t("All modifiers") }}</option>
+            <option value="none">{{ t("None (name only)") }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Tier range ticked") }}</span>
+          <span class="setting-desc">{{ t("Automatically tick modifiers within this tier range.") }}</span>
+        </div>
+        <div class="setting-control inline-pair">
+          <select :value="trade().tickTierMin" :aria-label="t('Minimum tier')" @change="setTierRange(Number(($event.target as HTMLSelectElement).value), trade().tickTier)">
+            <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
+          </select>
+          <span class="sep">{{ t("to") }}</span>
+          <select :value="trade().tickTier" :aria-label="t('Maximum tier')" @change="setTierRange(trade().tickTierMin, Number(($event.target as HTMLSelectElement).value))">
+            <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Fallback best tiers") }}</span>
+          <span class="setting-desc">{{ t("Number of top-tier modifiers to tick when none match the range above (0 = none).") }}</span>
+        </div>
+        <div class="setting-control">
+          <input
+            class="count"
+            type="number"
+            min="0"
+            max="20"
+            :aria-label="t('Fallback best tiers')"
+            :value="trade().bestTiers"
+            @change="update({ bestTiers: Math.max(0, Math.min(20, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })"
+          />
+        </div>
+      </div>
     </div>
-    <p class="help">{{ t("Automatically ticks high-ranked stats from your active profile (skipping individual lines already covered by a ticked Total row).") }}</p>
 
-    <p class="name next">{{ t("A unique's lines ticked at first") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="(trade().uniqueTicks ?? 'rolled') === 'rolled'" @change="update({ uniqueTicks: 'rolled' })" />
-      {{ t("Those whose value was rolled, e.g. 295(200-300)% increased Armour (the others are the same on every copy)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="trade().uniqueTicks === 'all'" @change="update({ uniqueTicks: 'all' })" />
-      {{ t("All of them") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="trade().uniqueTicks === 'none'" @change="update({ uniqueTicks: 'none' })" />
-      {{ t("None: searched by its name only") }}
-    </label>
+    <h3 class="settings-group-title">{{ t("Price check overlay") }}</h3>
+    <div class="settings-capsule">
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Estimated Value card") }}</span>
+          <span class="setting-desc">{{ t("Show Estimated Value, Range, and Reliability above listings.") }}</span>
+        </div>
+        <div class="setting-control">
+          <input
+            type="checkbox"
+            class="pill-toggle"
+            :aria-label="t('Estimated Value card')"
+            :checked="trade().showEstimate !== false"
+            @change="update({ showEstimate: ($event.target as HTMLInputElement).checked })"
+          />
+        </div>
+      </div>
 
-    <p class="name next">{{ t("Rarity searched at first (it can be changed in the price check)") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-rarity" :checked="(trade().rarityFilter ?? 'none') === 'none'" @change="update({ rarityFilter: 'none' })" />
-      {{ t("No rarity filter: magic and rare items alike") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-rarity" :checked="trade().rarityFilter === 'item'" @change="update({ rarityFilter: 'item' })" />
-      {{ t("The item's own rarity (a magic item: magic items only)") }}
-    </label>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Auto-search on open") }}</span>
+          <span class="setting-desc">{{ t("Run the trade search immediately (off by default to save rate limit).") }}</span>
+        </div>
+        <div class="setting-control">
+          <input
+            type="checkbox"
+            class="pill-toggle"
+            :aria-label="t('Auto-search on open')"
+            :checked="trade().autoSearch === true"
+            @change="update({ autoSearch: ($event.target as HTMLInputElement).checked })"
+          />
+        </div>
+      </div>
 
-    <p class="name next">{{ t("Modifiers ticked at first (price check, Alt + F)") }}</p>
-    <div class="row">
-      <span class="name">{{ t("Tier") }}</span>
-      <span>{{ t("from") }}</span>
-      <select :value="trade().tickTierMin" @change="setTierRange(Number(($event.target as HTMLSelectElement).value), trade().tickTier)">
-        <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
-      </select>
-      <span>{{ t("to") }}</span>
-      <select :value="trade().tickTier" @change="setTierRange(trade().tickTierMin, Number(($event.target as HTMLSelectElement).value))">
-        <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
-      </select>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Auto-open complex queries") }}</span>
+          <span class="setting-desc">{{ t("Open the trade site automatically when a query is too complex.") }}</span>
+        </div>
+        <div class="setting-control">
+          <input
+            type="checkbox"
+            class="pill-toggle"
+            :aria-label="t('Auto-open complex queries')"
+            :checked="trade().autoOpenComplex === true"
+            @change="update({ autoOpenComplex: ($event.target as HTMLInputElement).checked })"
+          />
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Relax button step") }}</span>
+          <span class="setting-desc">{{ t("Percentage lowered from each ticked minimum value when clicking Relax.") }}</span>
+        </div>
+        <div class="setting-control inline-pair">
+          <input
+            class="count"
+            type="number"
+            min="1"
+            max="50"
+            :aria-label="t('Relax button step')"
+            :value="trade().relaxStep ?? 5"
+            @change="update({ relaxStep: Math.max(1, Math.min(50, Math.round(Number(($event.target as HTMLInputElement).value) || 5))) })"
+          />
+          <span class="sep">%</span>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Hover conversion highlight") }}</span>
+          <span class="setting-desc">{{ t("Highlight your preferred currency in the Estimated Value hover card.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select
+            :value="trade().highlightConversion ?? 'chaos'"
+            :aria-label="t('Hover conversion highlight')"
+            @change="update({ highlightConversion: ($event.target as HTMLSelectElement).value as 'chaos' | 'exalted' | 'annul' | 'none' })"
+          >
+            <option value="chaos">{{ t("Chaos Orb") }}</option>
+            <option value="exalted">{{ t("Exalted Orb") }}</option>
+            <option value="annul">{{ t("Orb of Annulment") }}</option>
+            <option value="none">{{ t("Off") }}</option>
+          </select>
+        </div>
+      </div>
     </div>
-    <div class="row">
-      <span class="name">{{ t("Otherwise") }}</span>
-      <span>{{ t("the item's") }}</span>
-      <input
-        class="count"
-        type="number"
-        min="0"
-        max="20"
-        :value="trade().bestTiers"
-        @change="update({ bestTiers: Math.max(0, Math.min(20, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })"
-      />
-      <span>{{ t("best tiers (0: none)") }}</span>
-    </div>
-    <p class="help">{{ t("When the item has no modifier of these tiers. For example with 2 best tiers, an item with T4, T3 and T9 modifiers gets its T3 and T4 ones ticked.") }}</p>
 
-    <p class="name next">{{ t("Price check overlay") }}</p>
-    <label class="check">
-      <input type="checkbox" :checked="trade().showEstimate !== false" @change="update({ showEstimate: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Show Estimated Value, Range and Reliability card above listings") }}
-    </label>
-    <label class="check">
-      <input type="checkbox" :checked="trade().autoSearch === true" @change="update({ autoSearch: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Search automatically when opening price check (off by default to save GGG trade API rate limit)") }}
-    </label>
-    <label class="check">
-      <input type="checkbox" :checked="trade().autoOpenComplex === true" @change="update({ autoOpenComplex: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Automatically open the trade site in your browser when a query is too complex (off = show button)") }}
-    </label>
-    <div class="row">
-      <span class="name">{{ t("Relax button step") }}</span>
-      <input
-        class="count"
-        type="number"
-        min="1"
-        max="50"
-        :value="trade().relaxStep ?? 5"
-        @change="update({ relaxStep: Math.max(1, Math.min(50, Math.round(Number(($event.target as HTMLInputElement).value) || 5))) })"
-      />
-      <span>%</span>
-    </div>
-    <p class="help">{{ t("How much clicking the Relax (-5%) button lowers each ticked minimum value.") }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Estimated Value hover highlight") }}</span>
-      <select
-        :value="trade().highlightConversion ?? 'chaos'"
-        @change="update({ highlightConversion: ($event.target as HTMLSelectElement).value as 'chaos' | 'exalted' | 'annul' | 'none' })"
-      >
-        <option value="chaos">{{ t("Chaos Orb") }}</option>
-        <option value="exalted">{{ t("Exalted Orb") }}</option>
-        <option value="annul">{{ t("Orb of Annulment") }}</option>
-        <option value="none">{{ t("Off") }}</option>
-      </select>
-    </div>
-    <p class="help">{{ t("Highlights your preferred currency inside the Estimated Value hover conversion card.") }}</p>
-
-    <PriceSettings class="next" />
+    <PriceSettings />
   </section>
 </template>
 
 <style scoped>
-.slider { grid-template-columns: 4em 1fr 6em; margin: 0.3em 0 0 1.7em; }
-.slider .name { font-weight: 400; }
-.row .name { font-weight: 600; }
-.row.next { margin-top: 1em; }
+.trade-settings { display: flex; flex-direction: column; }
+.slider-control { gap: 0.6em; }
+.slider-control input[type="range"] { width: 9.5em; }
+.slider-val { min-width: 2.8em; text-align: right; color: var(--muted); font-size: calc(var(--u) * 0.88); }
+.inline-pair { display: flex; align-items: center; gap: 0.4em; }
+.sep { color: var(--muted); font-size: calc(var(--u) * 0.88); }
 .count { width: 3.8em; text-align: center; }
+.always-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5em, 1fr)); gap: 0.4em 0.8em; }
+.always-item { display: inline-flex; align-items: center; gap: 0.45em; cursor: pointer; font-size: calc(var(--u) * 0.88); color: var(--text2); }
 </style>

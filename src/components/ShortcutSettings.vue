@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppIcon from "./AppIcon.vue";
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { t } from "../i18n";
 import {
@@ -27,65 +27,16 @@ interface ShortcutRow {
 }
 
 const ROWS: ShortcutRow[] = [
-  { id: "modCheck", name: "Mod check", help: "Copies the hovered item and shows the overlay.", hold: false },
-  {
-    id: "modCheckSticky",
-    name: "Mod check (stays open)",
-    help: "Same, but the overlay stays open when the mouse moves away: no key to hold.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "screenRead",
-    name: "Read the screen (experimental)",
-    help: "For what can't be copied: the tiers of the Well of Souls' options, the prices of the Runeshape tome's runes. Nothing is sent to the game. Turn it on or off in Options → Experimental.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "tradeSearch",
-    name: "Price check",
-    help: "Copies the hovered item and shows the price check in the overlay: tick what to search, then open it on the trade site.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "tradeSite",
-    name: "Search on the trade site",
-    help: "Copies the hovered item and opens its search straight on the official trade site, in your browser, with the price check's usual ticks.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "compare",
-    name: "Compare with my gear",
-    help: "Copies the hovered item and compares it with the one you saved as yours (\"This is my gear\" on an item). Not set by default: the Compare button on the item does the same.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "advancedTrading",
-    name: "Advanced Trading",
-    help: "Copies the hovered item and opens every filter of the trade site, filled from it; with no item under the cursor, an empty search. Nothing is searched until you press Search. Not set by default: the button in the price check does the same.",
-    hold: false,
-    optional: true,
-  },
-  {
-    id: "expeditionCheatsheet",
-    name: "Expedition cheatsheet",
-    help: "Toggles the Expedition cheatsheet (Rumors, Unique Maps, Bosses, Sagas, and quick notes) in the overlay.",
-    hold: false,
-    optional: true,
-  },
-  { id: "keepOpen", name: "Keep overlay open (hold)", help: "Hold it, or the mod check key, while moving the mouse away.", hold: true },
-  { id: "closeOverlay", name: "Close overlay", help: "Only active while the overlay is shown.", hold: false },
-  {
-    id: "showWindow",
-    name: "Open the DabloonPoe window",
-    help: "Works anywhere, even outside the game, and the key keeps working in other apps and in the game. Not set by default.",
-    hold: false,
-    optional: true,
-  },
+  { id: "modCheck", name: "Mod check", help: "Show item modifiers in the overlay.", hold: false, optional: true },
+  { id: "modCheckSticky", name: "Mod check (stays open)", help: "Show item modifiers and keep the overlay open.", hold: false, optional: true },
+  { id: "tradeSearch", name: "Price check", help: "Price check the hovered item in the overlay.", hold: false, optional: true },
+  { id: "tradeSite", name: "Search on trade site", help: "Open the hovered item's search in your browser.", hold: false, optional: true },
+  { id: "advancedTrading", name: "Advanced Trading", help: "Open full trade filters in the overlay.", hold: false, optional: true },
+  { id: "compare", name: "Compare with my gear", help: "Compare the hovered item against your saved gear.", hold: false, optional: true },
+  { id: "screenRead", name: "Screen read", help: "Read Rumours, Runeshape runes, or Well of Souls tiers.", hold: false, optional: true },
+  { id: "expeditionCheatsheet", name: "Expedition cheatsheet", help: "Toggle the Expedition cheatsheet overlay.", hold: false, optional: true },
+  { id: "closeOverlay", name: "Close overlay", help: "Close the active overlay.", hold: false },
+  { id: "showWindow", name: "Open DabloonPoe window", help: "Show or focus the main window from anywhere.", hold: false, optional: true },
 ];
 
 const settings = ref<Settings | null>(null);
@@ -94,6 +45,8 @@ type Slot = "main" | "alt";
 const SLOTS: Slot[] = ["main", "alt"];
 const recording = ref<{ id: ShortcutId; slot: Slot } | null>(null);
 const message = ref<string | null>(null);
+const filterQuery = ref("");
+const filterMode = ref<"all" | "assigned" | "unassigned">("all");
 const isRecording = (id: ShortcutId, slot: Slot) => recording.value?.id === id && recording.value.slot === slot;
 
 function bindingOf(id: ShortcutId, slot: Slot): Binding {
@@ -102,10 +55,21 @@ function bindingOf(id: ShortcutId, slot: Slot): Binding {
   return slot === "main" ? s.shortcuts[id] : (s.altShortcuts?.[id] ?? NO_BINDING);
 }
 
+const hasAnyBinding = (id: ShortcutId) => !!(bindingOf(id, "main").code || bindingOf(id, "alt").code);
+
+const visibleRows = computed(() => {
+  const q = filterQuery.value.trim().toLowerCase();
+  return ROWS.filter((row) => {
+    if (filterMode.value === "assigned" && !hasAnyBinding(row.id)) return false;
+    if (filterMode.value === "unassigned" && hasAnyBinding(row.id)) return false;
+    if (!q) return true;
+    return t(row.name).toLowerCase().includes(q) || t(row.help).toLowerCase().includes(q) || bindingOf(row.id, "main").label.toLowerCase().includes(q) || bindingOf(row.id, "alt").label.toLowerCase().includes(q);
+  });
+});
+
 async function setBinding(id: ShortcutId, slot: Slot, binding: Binding) {
   if (!settings.value) return;
   const row = ROWS.find((r) => r.id === id)!;
-  // The same key twice: another shortcut's, or this one's other slot.
   let clash: ShortcutRow | undefined;
   if (!row.hold && binding.code !== "") {
     for (const r of ROWS) {
@@ -138,7 +102,6 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onMouseDown(e: MouseEvent) {
   if (!recording.value) return;
-  // The record button's own click starts recording; ignore clicks on buttons.
   if ((e.target as HTMLElement).closest("button")) return;
   e.preventDefault();
   const { id, slot } = recording.value;
@@ -148,12 +111,15 @@ function onMouseDown(e: MouseEvent) {
   else message.value = t("Plain left/right clicks need a modifier (Ctrl, Alt or Shift).");
 }
 
-/** Mouse back/forward would otherwise navigate the page. */
 const blockMouseNav = (e: MouseEvent) => (e.button === 3 || e.button === 4) && e.preventDefault();
 
 function startRecording(id: ShortcutId, slot: Slot) {
   recording.value = { id, slot };
-  message.value = t("Press a key or mouse button… (click the key again to cancel)");
+  message.value = t("Press a key or mouse button… (click again to cancel)");
+}
+
+function addSlotFor(id: ShortcutId): Slot {
+  return bindingOf(id, "main").code ? "alt" : "main";
 }
 
 async function resetOverlayLayout() {
@@ -171,7 +137,6 @@ async function resetDefaults() {
   message.value = t("Shortcuts reset to defaults.");
 }
 
-/** Windows' own editing shortcuts: the game chat and other tools (Exiled Exchange pastes its chat commands with Ctrl + V) use them. */
 const WINDOWS_KEYS: Record<string, string> = {
   KeyC: "copy",
   KeyV: "paste",
@@ -181,11 +146,6 @@ const WINDOWS_KEYS: Record<string, string> = {
   KeyY: "redo",
 };
 
-/**
- * Warns under a shortcut that will get in the way: one of Windows' own shortcuts (Ctrl + V…),
- * the game's item copy, or (crafting shortcuts) a key without Ctrl, Alt or Shift, which the game
- * and other tools stop getting while the game is in front.
- */
 function keyWarning(id: ShortcutId): string {
   return [...new Set(SLOTS.map((slot) => slotWarning(id, bindingOf(id, slot))).filter(Boolean))].join(" ");
 }
@@ -195,21 +155,14 @@ function slotWarning(id: ShortcutId, b: Binding): string {
   if (!row || row.hold || !b?.code || b.code.startsWith("Mouse")) return "";
   const mods = [...b.modifiers].sort().join("+");
   if (mods === "Ctrl" && WINDOWS_KEYS[b.code]) {
-    return t(
-      "{key} is Windows' own \"{action}\" shortcut: while the game is in front, DabloonPoe would take it from the game chat and from other tools (Exiled Exchange pastes its chat commands, like /hideout, with Ctrl + V). Pick another key.",
-      { key: b.label, action: t(WINDOWS_KEYS[b.code]) },
-    );
+    return t('{key} is Windows\' "{action}" shortcut. Pick another key.', { key: b.label, action: t(WINDOWS_KEYS[b.code]) });
   }
   if (mods === "Alt+Ctrl" && b.code === "KeyC") {
-    return t("{key} is the game's own item copy, which DabloonPoe sends itself. Pick another key.", { key: b.label });
+    return t("{key} is the game's own item copy. Pick another key.", { key: b.label });
   }
   if (!["modCheck", "modCheckSticky", "tradeSearch", "tradeSite", "compare"].includes(id)) return "";
   if (b.modifiers.length) return "";
-  const known = b.code === "F5" ? t(" Exiled Exchange uses F5 to go to your hideout.") : "";
-  return t(
-    "While the game is in front, {key} is kept for this shortcut: the game and other tools (Exiled Exchange…) no longer receive it. GGG's rules allow one action in the game per key press, and this one already copies the item. Add Ctrl, Alt or Shift to avoid that.{known}",
-    { key: b.label, known },
-  );
+  return t("Add Ctrl, Alt, or Shift so {key} doesn't block the game.", { key: b.label });
 }
 
 let unlisten: UnlistenFn | undefined;
@@ -232,64 +185,159 @@ onUnmounted(() => {
 <template>
   <section v-if="settings" class="shortcuts">
     <h2>{{ t("Shortcuts") }}</h2>
-    <p class="tip">
-      {{ t("Tip: use keys that no other overlay or tool already uses (Exiled Exchange, Path of Building…). Two programs listening to the same key can get in each other's way.") }}
-    </p>
-    <table>
-      <thead>
-        <tr>
-          <th></th>
-          <th>{{ t("Main") }}</th>
-          <th>{{ t("Alternate") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in ROWS" :key="row.id">
-          <td>
-            <div class="name">{{ t(row.name) }}</div>
-            <div class="help">{{ t(row.help) }}</div>
-            <div v-if="keyWarning(row.id)" class="warning">⚠ {{ keyWarning(row.id) }}</div>
-          </td>
-          <td v-for="slot in SLOTS" :key="slot" class="binding">
-            <div class="slot">
+
+    <div class="settings-capsule">
+      <div class="hotkey-toolbar">
+        <input
+          v-model="filterQuery"
+          type="search"
+          class="hotkey-filter"
+          :placeholder="t('Filter shortcuts…')"
+          :aria-label="t('Filter shortcuts')"
+        />
+        <div class="filter-pills">
+          <button type="button" class="filter-pill" :class="{ active: filterMode === 'all' }" @click="filterMode = 'all'">{{ t("All") }}</button>
+          <button type="button" class="filter-pill" :class="{ active: filterMode === 'assigned' }" @click="filterMode = 'assigned'">{{ t("Assigned") }}</button>
+          <button type="button" class="filter-pill" :class="{ active: filterMode === 'unassigned' }" @click="filterMode = 'unassigned'">{{ t("Unassigned") }}</button>
+        </div>
+      </div>
+
+      <div v-for="row in visibleRows" :key="row.id" class="setting-row hotkey-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t(row.name) }}</span>
+          <span class="setting-desc">{{ t(row.help) }}</span>
+          <span v-if="keyWarning(row.id)" class="warning">⚠ {{ keyWarning(row.id) }}</span>
+        </div>
+
+        <div class="setting-control hotkey-chips">
+          <template v-for="slot in SLOTS" :key="slot">
+            <span
+              v-if="slot === 'main' || bindingOf(row.id, 'alt').code || isRecording(row.id, 'alt')"
+              class="chip-wrap"
+            >
               <button
-                class="key"
-                :class="{ recording: isRecording(row.id, slot), unset: !bindingOf(row.id, slot).code }"
-                :title="t(isRecording(row.id, slot) ? 'Click to cancel' : 'Click, then press the new key or mouse button')"
+                type="button"
+                class="hotkey-chip"
+                :class="{ recording: isRecording(row.id, slot), blank: !bindingOf(row.id, slot).code }"
+                :title="t(isRecording(row.id, slot) ? 'Click to cancel' : 'Click, then press a key or mouse button')"
                 @click="isRecording(row.id, slot) ? ((recording = null), (message = null)) : startRecording(row.id, slot)"
               >
-                {{ isRecording(row.id, slot) ? t("Press a key…") : bindingOf(row.id, slot).code ? bindingOf(row.id, slot).label : t("None") }}
+                <span>{{ isRecording(row.id, slot) ? t("Press key…") : bindingOf(row.id, slot).code ? bindingOf(row.id, slot).label : t("Blank") }}</span>
+                <span
+                  v-if="(slot === 'alt' || row.optional) && bindingOf(row.id, slot).code && !isRecording(row.id, slot)"
+                  class="chip-x"
+                  role="button"
+                  :title="t('Clear')"
+                  :aria-label="t('Clear')"
+                  @click.stop="setBinding(row.id, slot, NO_BINDING)"
+                >
+                  <AppIcon name="x" />
+                </span>
               </button>
-              <button
-                v-if="(slot === 'alt' || row.optional) && bindingOf(row.id, slot).code && !isRecording(row.id, slot)"
-                class="clear"
-                :title="t('Clear')"
-                :aria-label="t('Clear')"
-                @click="setBinding(row.id, slot, NO_BINDING)"
-              >
-                <AppIcon name="x" />
-              </button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+            </span>
+          </template>
+
+          <button
+            v-if="!bindingOf(row.id, 'alt').code"
+            type="button"
+            class="hotkey-add"
+            :title="t(bindingOf(row.id, 'main').code ? 'Add alternate shortcut' : 'Assign shortcut')"
+            :aria-label="t(bindingOf(row.id, 'main').code ? 'Add alternate shortcut' : 'Assign shortcut')"
+            @click="startRecording(row.id, addSlotFor(row.id))"
+          >
+            <AppIcon name="plus" />
+          </button>
+        </div>
+      </div>
+
+      <div v-if="!visibleRows.length" class="setting-row">
+        <span class="setting-desc">{{ t("No shortcuts match this filter.") }}</span>
+      </div>
+    </div>
+
     <p v-if="message" class="message">{{ message }}</p>
-    <button class="reset" @click="resetDefaults">{{ t("Reset shortcuts") }}</button>
-    <button class="reset" @click="resetOverlayLayout">{{ t("Reset overlay size and position") }}</button>
+
+    <div class="hotkey-footer">
+      <button type="button" @click="resetDefaults">{{ t("Reset shortcuts") }}</button>
+      <button type="button" @click="resetOverlayLayout">{{ t("Reset overlay size and position") }}</button>
+    </div>
   </section>
 </template>
 
 <style scoped>
-table { border-collapse: collapse; width: 100%; }
-td { padding: 0.45em 0.6em 0.45em 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
-th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.88em; padding: 0 0.6em 0.2em 0; }
-.warning { color: var(--warn); font-size: calc(var(--u) * 0.88); margin-top: 0.2em; }
-.binding { width: 10.5em; }
-.slot { display: flex; align-items: center; gap: 0.25em; }
-.key { min-width: 8.4em; white-space: nowrap; }
-.key.recording, .key.recording:hover:not(:disabled) { background: var(--sel); color: var(--sel-ink); }
-.key.unset:not(.recording) { font-style: italic; font-weight: 400; background: var(--btn-off); box-shadow: inset 0 0 0 1px var(--line); }
-.clear { padding: 0.32em 0.5em; }
-.reset { margin: 0.6em 0.5em 0 0; }
+.hotkey-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  padding: 0.8em 0.95em 0.7em;
+  border-bottom: 1px solid var(--line);
+}
+.hotkey-filter { width: 100%; padding: 0.38em 0.7em; }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 0.35em; }
+.filter-pill {
+  padding: 0.2em 0.75em;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text2);
+  font-size: calc(var(--u) * 0.84);
+  font-weight: 600;
+}
+.filter-pill:hover { border-color: var(--line2); color: var(--text); }
+.filter-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--sel-ink);
+}
+.hotkey-chips { display: flex; align-items: center; gap: 0.4em; flex-wrap: wrap; justify-content: flex-end; }
+.chip-wrap { display: inline-flex; }
+.hotkey-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.22em 0.7em;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: var(--field);
+  color: var(--text);
+  font-size: calc(var(--u) * 0.84);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hotkey-chip.blank {
+  border-color: var(--line);
+  background: var(--btn-off);
+  color: var(--muted);
+  font-weight: 500;
+}
+.hotkey-chip.recording {
+  background: var(--sel);
+  border-color: var(--sel);
+  color: var(--sel-ink);
+}
+.chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.72;
+  margin-right: -0.2em;
+}
+.chip-x:hover { opacity: 1; }
+.chip-x :deep(svg) { width: 0.85em; height: 0.85em; }
+.hotkey-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65em;
+  height: 1.65em;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--muted);
+}
+.hotkey-add:hover { color: var(--text); border-color: var(--text2); background: var(--btn-off); }
+.hotkey-add :deep(svg) { width: 0.9em; height: 0.9em; }
+.warning { color: var(--warn); font-size: calc(var(--u) * 0.82); margin-top: 0.15em; }
+.hotkey-footer { display: flex; flex-wrap: wrap; gap: 0.5em; margin-top: 0.8em; }
 </style>

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// How the overlay looks: text size, background opacity and which parts of the item view it shows.
+// How the overlay looks: text size, background opacity, pinned behavior, and Weapon DPS.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { applyChanges, DEFAULT_TEXT_COLORS, getSettings, saveSettings, shownColor, type Changes, type ItemSection, type Settings } from "../settings";
+import { applyChanges, getSettings, saveSettings, type Changes, type ItemSection, type Settings } from "../settings";
 import { t } from "../i18n";
-import { readable } from "../readable-color";
 
 const settings = ref<Settings | null>(null);
 const saveError = ref("");
@@ -38,21 +37,7 @@ function save(changes: Changes<Settings>, delay = 0) {
 }
 const update = (change: Partial<Settings["overlay"]>, delay = 0) => save({ overlay: change }, delay);
 
-/** Text colours: shown at once while picking, saved a moment after. */
-function setColor(key: keyof Settings["textColors"], e: Event) {
-  save({ textColors: { [key]: (e.target as HTMLInputElement).value } }, 60);
-}
-function resetColors() {
-  save({ textColors: { ...DEFAULT_TEXT_COLORS } });
-}
-const COLOR_ROWS: { key: keyof Settings["textColors"]; name: string }[] = [
-  { key: "currentMods", name: "Item's modifiers" },
-];
-const ACTIVE_SECTIONS: { id: ItemSection; name: string }[] = [
-  { id: "dps", name: "Weapon DPS" },
-];
-
-const percent = (v: number) => `${Math.round(v * 100)} %`;
+const percent = (v: number) => `${Math.round(v * 100)}%`;
 const sliderValue = (e: Event) => Number((e.target as HTMLInputElement).value) / 100;
 
 function toggleSection(id: ItemSection) {
@@ -72,70 +57,88 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <section v-if="settings" class="overlay-settings">
-    <h2>{{ t("Overlay") }}</h2>
-    <p v-if="saveError" role="alert">{{ saveError }}</p>
-    <label class="slider">
-      <span class="name">{{ t("Text size") }}</span>
-      <input
-        type="range" min="60" max="200" step="1"
-        :value="Math.round(settings.overlay.scale * 100)" :style="{ '--fill': `${(settings.overlay.scale * 100 - 60) / 1.4}%` }"
-        @input="update({ scale: sliderValue($event) }, 60)"
-      />
-      <span class="value">{{ percent(settings.overlay.scale) }}</span>
-    </label>
-    <label class="slider">
-      <span class="name">{{ t("Background opacity") }}</span>
-      <input
-        type="range" min="30" max="100" step="1"
-        :value="Math.round(settings.overlay.opacity * 100)" :style="{ '--fill': `${(settings.overlay.opacity * 100 - 30) / 0.7}%` }"
-        @input="update({ opacity: sliderValue($event) }, 60)"
-      />
-      <span class="value">{{ percent(settings.overlay.opacity) }}</span>
-    </label>
-    <p class="help">{{ t("You can also resize a pinned overlay with the mouse: the text size follows.") }}</p>
+  <div v-if="settings" class="overlay-group">
+    <h3 class="settings-group-title">{{ t("Overlay") }}</h3>
+    <p v-if="saveError" role="alert" class="note-bad">{{ saveError }}</p>
+    <div class="settings-capsule">
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Text size") }}</span>
+          <span class="setting-desc">{{ t("Controls the text scale of the overlay.") }}</span>
+        </div>
+        <div class="setting-control slider-control">
+          <span class="slider-val">{{ percent(settings.overlay.scale) }}</span>
+          <input
+            type="range"
+            min="60"
+            max="200"
+            step="1"
+            :aria-label="t('Text size')"
+            :value="Math.round(settings.overlay.scale * 100)"
+            :style="{ '--fill': `${(settings.overlay.scale * 100 - 60) / 1.4}%` }"
+            @input="update({ scale: sliderValue($event) }, 60)"
+          />
+        </div>
+      </div>
 
-    <p class="name sections-title">{{ t("When the overlay is too tall for the game window") }}</p>
-    <label class="check">
-      <input type="radio" name="columns" :checked="settings.overlay.twoColumns !== false" @change="update({ twoColumns: true })" />
-      {{ t("Two columns: prefixes and suffixes side by side, to see everything") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="columns" :checked="settings.overlay.twoColumns === false" @change="update({ twoColumns: false })" />
-      {{ t("One column: keep the width and scroll") }}
-    </label>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Background opacity") }}</span>
+          <span class="setting-desc">{{ t("Controls how opaque the overlay background is.") }}</span>
+        </div>
+        <div class="setting-control slider-control">
+          <span class="slider-val">{{ percent(settings.overlay.opacity) }}</span>
+          <input
+            type="range"
+            min="30"
+            max="100"
+            step="1"
+            :aria-label="t('Background opacity')"
+            :value="Math.round(settings.overlay.opacity * 100)"
+            :style="{ '--fill': `${(settings.overlay.opacity * 100 - 30) / 0.7}%` }"
+            @input="update({ opacity: sliderValue($event) }, 60)"
+          />
+        </div>
+      </div>
 
-    <p class="name sections-title">{{ t("A new check while an overlay is pinned") }}</p>
-    <label class="check">
-      <input type="radio" name="pinned" :checked="settings.overlay.pinnedStays !== false" @change="update({ pinnedStays: true })" />
-      {{ t("Opens another overlay: the pinned one stays, to compare items (pin the new one too to keep both)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="pinned" :checked="settings.overlay.pinnedStays === false" @change="update({ pinnedStays: false })" />
-      {{ t("Shows the new item in the pinned overlay") }}
-    </label>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Pinned overlay") }}</span>
+          <span class="setting-desc">{{ t("Action when checking a new item while an overlay is pinned.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select
+            :value="settings.overlay.pinnedStays !== false ? 'new' : 'replace'"
+            :aria-label="t('Pinned overlay')"
+            @change="update({ pinnedStays: ($event.target as HTMLSelectElement).value === 'new' })"
+          >
+            <option value="new">{{ t("Open new overlay") }}</option>
+            <option value="replace">{{ t("Replace pinned item") }}</option>
+          </select>
+        </div>
+      </div>
 
-    <p class="name sections-title">{{ t("Text colour") }}</p>
-    <div class="colors">
-      <label v-for="row in COLOR_ROWS" :key="row.key" class="color">
-        <input type="color" :value="shownColor(row.key, settings.textColors[row.key])" @input="setColor(row.key, $event)" />
-        <span :style="{ color: readable(shownColor(row.key, settings.textColors[row.key])) }">{{ t(row.name) }}</span>
-      </label>
-      <button class="reset" @click="resetColors">{{ t("Default colour") }}</button>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Weapon DPS") }}</span>
+          <span class="setting-desc">{{ t("Show calculated physical and elemental DPS on weapons.") }}</span>
+        </div>
+        <div class="setting-control">
+          <input
+            type="checkbox"
+            class="pill-toggle"
+            :aria-label="t('Weapon DPS')"
+            :checked="!settings.overlay.hiddenSections.includes('dps')"
+            @change="toggleSection('dps')"
+          />
+        </div>
+      </div>
     </div>
-    <p class="help">{{ t("In the overlay and the main window.") }}</p>
-
-    <p class="name sections-title">{{ t("Shown in the overlay") }}</p>
-    <label v-for="s in ACTIVE_SECTIONS" :key="s.id" class="check">
-      <input type="checkbox" :checked="!settings.overlay.hiddenSections.includes(s.id)" @change="toggleSection(s.id)" />
-      {{ t(s.name) }}
-    </label>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.slider { grid-template-columns: 11em 1fr 4em; }
-.colors { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1.2em; }
-.color { display: flex; align-items: center; gap: 0.5em; cursor: pointer; }
-.color span { font-weight: 600; }
+.slider-control { gap: 0.6em; }
+.slider-control input[type="range"] { width: 10.5em; }
+.slider-val { min-width: 3.1em; text-align: right; color: var(--muted); font-size: calc(var(--u) * 0.88); }
 </style>

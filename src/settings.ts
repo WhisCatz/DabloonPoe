@@ -221,7 +221,7 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   compare: NO_BINDING,
   advancedTrading: NO_BINDING,
   expeditionCheatsheet: { code: "KeyG", vk: 0x47, modifiers: ["Ctrl"], label: "Ctrl + G" },
-  keepOpen: { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" },
+  keepOpen: NO_BINDING,
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
   showWindow: { code: "Space", vk: 0x20, modifiers: ["Shift"], label: "Shift + Space" },
 };

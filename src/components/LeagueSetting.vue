@@ -25,32 +25,33 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <div v-if="settings" class="league pane option-body">
-    <div class="row">
-      <span class="name">{{ t("League") }}</span>
-      <select :value="settings.prices.league" @change="setLeague(($event.target as HTMLSelectElement).value)">
-        <option value="">
-          {{ currentLeague(prices.leagues) ? t("Current league: {league}", { league: currentLeague(prices.leagues) }) : t("Current league (softcore)") }}
-        </option>
-        <option v-for="l in prices.leagues" :key="l.name" :value="l.name">{{ l.displayName }}</option>
-        <option
-          v-if="settings.prices.league && !prices.leagues.some((l) => l.name === settings!.prices.league)"
-          :value="settings.prices.league"
-        >
-          {{ settings.prices.league }}
-        </option>
-      </select>
+  <div v-if="settings" class="settings-capsule league-bar">
+    <div class="setting-row">
+      <div class="setting-info">
+        <span class="setting-name">{{ settings.prices.league ? t("League") : t("Current league") }}</span>
+        <span class="setting-desc">
+          {{ t("Used for all price checks and currency rates.") }}
+          <template v-if="leagueError"> · {{ leagueError }}</template>
+        </span>
+      </div>
+      <div class="setting-control">
+        <select :value="settings.prices.league" :aria-label="t('League')" @change="setLeague(($event.target as HTMLSelectElement).value)">
+          <option value="">
+            {{ currentLeague(prices.leagues) || t("Auto (softcore)") }}
+          </option>
+          <option v-for="l in prices.leagues" :key="l.name" :value="l.name">{{ l.displayName }}</option>
+          <option
+            v-if="settings.prices.league && !prices.leagues.some((l) => l.name === settings!.prices.league)"
+            :value="settings.prices.league"
+          >
+            {{ settings.prices.league }}
+          </option>
+        </select>
+      </div>
     </div>
-    <p class="help">
-      {{ t("Used by every check: the currency prices and the price check.") }}
-      <template v-if="!settings.prices.league">{{ t("Follows the new league by itself when it starts.") }}</template>
-      <template v-if="leagueError"> · {{ leagueError }}</template>
-    </p>
   </div>
 </template>
 
 <style scoped>
-.league { margin-bottom: 0.5em; padding: 0.5em 0.9em; border-radius: 9px; }
-.league .row { margin: 0; }
-.league .name { font-size: calc(var(--u) * 1.05); font-weight: 800; }
+.league-bar { margin-bottom: 0.9em; }
 </style>

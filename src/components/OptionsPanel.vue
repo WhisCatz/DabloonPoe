@@ -1,16 +1,17 @@
 <script setup lang="ts">
-// Obsidian-style 2-column Options layout: left sidebar navigation + search, right detail card.
+// Obsidian-style 2-column Options layout: left sidebar navigation + search, right open canvas with capsules.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import AppIcon from "./AppIcon.vue";
+import type { IconName } from "../icons";
 import { t } from "../i18n";
 import { remembered } from "../options-place";
 import ShortcutSettings from "./ShortcutSettings.vue";
 import WindowSettings from "./WindowSettings.vue";
 import TradeSettings from "./TradeSettings.vue";
-import ItemCheckSettings from "./ItemCheckSettings.vue";
+import CompareSettings from "./CompareSettings.vue";
+import BuildProfileSettings from "./BuildProfileSettings.vue";
+import StatRankingSettings from "./StatRankingSettings.vue";
 import ExperimentalSettings from "./ExperimentalSettings.vue";
-import AboutSettings from "./AboutSettings.vue";
-import BackupSettings from "./BackupSettings.vue";
 import LeagueSetting from "./LeagueSetting.vue";
 
 const props = defineProps<{ startSearch?: { text: string } | null }>();
@@ -18,36 +19,34 @@ const props = defineProps<{ startSearch?: { text: string } | null }>();
 interface Section {
   id: string;
   title: string;
-  group: "options" | "system";
-  icon: "palette" | "settings" | "search" | "panels-top-left" | "coins" | "user" | "eye" | "globe" | "vault" | "circle-question-mark";
+  group: "options" | "core";
+  icon: IconName;
   component: Component;
-  badge?: string;
 }
 
 const SECTIONS: Section[] = [
-  { id: "window", title: "Appearance", group: "options", icon: "palette", component: WindowSettings },
-  { id: "shortcuts", title: "Shortcuts", group: "options", icon: "settings", component: ShortcutSettings },
-  { id: "trade", title: "Price check", group: "options", icon: "search", component: TradeSettings },
-  { id: "items", title: "Item check", group: "options", icon: "eye", component: ItemCheckSettings },
-  { id: "experimental", title: "Experimental", group: "system", icon: "globe", component: ExperimentalSettings, badge: "beta" },
-  { id: "backup", title: "Backup", group: "system", icon: "vault", component: BackupSettings },
-  { id: "about", title: "About", group: "system", icon: "circle-question-mark", component: AboutSettings },
+  { id: "general", title: "General", group: "options", icon: "settings", component: WindowSettings },
+  { id: "shortcuts", title: "Shortcuts", group: "options", icon: "keyboard", component: ShortcutSettings },
+  { id: "trade", title: "Price check", group: "core", icon: "search", component: TradeSettings },
+  { id: "compare", title: "Compare item", group: "core", icon: "scale", component: CompareSettings },
+  { id: "profiles", title: "Build profile", group: "core", icon: "user", component: BuildProfileSettings },
+  { id: "ranking", title: "Stat ranking", group: "core", icon: "bar-chart", component: StatRankingSettings },
+  { id: "screen-read", title: "Screen read", group: "core", icon: "eye", component: ExperimentalSettings },
 ];
 
-const activeId = remembered("activeTab", "window");
-const activeSection = computed(() => SECTIONS.find((s) => s.id === activeId.value) ?? SECTIONS[0]);
+const activeId = remembered("activeTab", "general");
 
 // Search across all sections (they stay mounted with v-show so textContent is always searchable).
 const query = ref("");
 const bodies = ref<Record<string, HTMLElement | null>>({});
 const found = ref<Set<string> | null>(null);
 const fold = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const LINES = "label, li, p, h2, h3, tr, summary, .row, option";
+const LINES = "label, li, p, h2, h3, tr, summary, .row, .setting-row, option";
 const results = ref<Element[]>([]);
 const current = ref(0);
 
 const optionNav = computed(() => SECTIONS.filter((s) => s.group === "options" && (!found.value || found.value.has(s.id))));
-const systemNav = computed(() => SECTIONS.filter((s) => s.group === "system" && (!found.value || found.value.has(s.id))));
+const coreNav = computed(() => SECTIONS.filter((s) => s.group === "core" && (!found.value || found.value.has(s.id))));
 
 watch(query, async (text) => {
   for (const el of document.querySelectorAll(".search-hit")) el.classList.remove("search-hit");
@@ -107,10 +106,11 @@ async function startSearch(text: string) {
 watch(() => props.startSearch, (search) => search && startSearch(search.text), { immediate: true });
 
 onMounted(() => {
-  if (activeId.value === "profiles") activeId.value = "items";
-  else if (activeId.value === "overlay") activeId.value = "window";
+  if (activeId.value === "window" || activeId.value === "overlay" || activeId.value === "about" || activeId.value === "backup") activeId.value = "general";
   else if (activeId.value === "prices") activeId.value = "trade";
-  else if (!SECTIONS.some((s) => s.id === activeId.value)) activeId.value = "window";
+  else if (activeId.value === "items") activeId.value = "ranking";
+  else if (activeId.value === "experimental") activeId.value = "screen-read";
+  else if (!SECTIONS.some((s) => s.id === activeId.value)) activeId.value = "general";
 });
 onUnmounted(() => {
   for (const el of document.querySelectorAll(".search-hit, .search-current")) el.classList.remove("search-hit", "search-current");
@@ -149,10 +149,10 @@ onUnmounted(() => {
           </button>
         </template>
 
-        <template v-if="systemNav.length">
-          <div class="nav-group">{{ t("System") }}</div>
+        <template v-if="coreNav.length">
+          <div class="nav-group">{{ t("Core Features") }}</div>
           <button
-            v-for="s in systemNav"
+            v-for="s in coreNav"
             :key="s.id"
             type="button"
             class="nav-item"
@@ -161,29 +161,23 @@ onUnmounted(() => {
           >
             <AppIcon :name="s.icon" class="nav-icon" />
             <span>{{ t(s.title) }}</span>
-            <span v-if="s.badge" class="nav-badge">{{ t(s.badge) }}</span>
           </button>
         </template>
 
-        <p v-if="found && !optionNav.length && !systemNav.length" class="no-hits">{{ t("No matching settings.") }}</p>
+        <p v-if="found && !optionNav.length && !coreNav.length" class="no-hits">{{ t("No matching settings.") }}</p>
       </nav>
     </aside>
 
-    <div class="content">
+    <div class="settings-content">
       <LeagueSetting />
-      <div class="section-card pane">
-        <header class="section-head">
-          <h2>{{ t(activeSection.title) }}</h2>
-        </header>
-        <div
-          v-for="s in SECTIONS"
-          v-show="activeId === s.id"
-          :key="s.id"
-          :ref="(el) => (bodies[s.id] = el as HTMLElement | null)"
-          class="option-body"
-        >
-          <component :is="s.component" />
-        </div>
+      <div
+        v-for="s in SECTIONS"
+        v-show="activeId === s.id"
+        :key="s.id"
+        :ref="(el) => (bodies[s.id] = el as HTMLElement | null)"
+        class="option-body"
+      >
+        <component :is="s.component" />
       </div>
     </div>
   </div>
@@ -193,7 +187,7 @@ onUnmounted(() => {
 .settings-shell {
   display: grid;
   grid-template-columns: 13.5em minmax(0, 1fr);
-  gap: 1em;
+  gap: 1.25em;
   align-items: start;
 }
 .sidebar {
@@ -202,7 +196,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.65em;
-  padding-right: 0.75em;
+  padding-right: 0.85em;
   border-right: 1px solid var(--line);
 }
 .search-box {
@@ -224,15 +218,13 @@ onUnmounted(() => {
 .nav-list {
   display: flex;
   flex-direction: column;
-  gap: 0.15em;
+  gap: 0.2em;
 }
 .nav-group {
-  font-size: calc(var(--u) * 0.76);
+  font-size: calc(var(--u) * 0.78);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--muted);
-  padding: 0.6em 0.65em 0.2em;
+  padding: 0.75em 0.75em 0.25em;
 }
 .nav-group:first-child { padding-top: 0.1em; }
 .nav-item {
@@ -240,8 +232,9 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.55em;
   width: 100%;
-  padding: 0.42em 0.65em;
-  border-radius: 7px;
+  padding: 0.45em 0.75em;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: transparent;
   color: var(--text2);
   font-size: calc(var(--u) * 0.9);
@@ -249,14 +242,14 @@ onUnmounted(() => {
   text-align: left;
 }
 .nav-item:hover {
-  background: var(--raised);
+  background: color-mix(in srgb, var(--raised) 70%, transparent);
   color: var(--text);
 }
 .nav-item.active {
   background: var(--raised);
+  border-color: var(--line2);
   color: var(--text);
   font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .nav-icon {
   width: 1em;
@@ -265,33 +258,16 @@ onUnmounted(() => {
   flex: none;
 }
 .nav-item.active .nav-icon { opacity: 1; color: var(--accent); }
-.nav-badge {
-  margin-left: auto;
-  font-size: calc(var(--u) * 0.72);
-  color: var(--muted);
-}
 .no-hits {
   padding: 0.5em 0.65em;
   color: var(--muted);
   font-size: calc(var(--u) * 0.86);
 }
-.content {
+.settings-content {
   display: flex;
   flex-direction: column;
-  gap: 0.65em;
   min-width: 0;
-}
-.section-card {
-  padding: 0.85em 1.1em 1.1em;
-}
-.section-head {
-  padding-bottom: 0.5em;
-  margin-bottom: 0.65em;
-  border-bottom: 1px solid var(--line);
-}
-.section-head h2 {
-  font-size: calc(var(--u) * 1.2);
-  font-weight: 600;
+  padding-bottom: 1.5em;
 }
 .option-body :deep(> section) { margin-top: 0; }
 .option-body :deep(> section > h2:first-child) { display: none; }

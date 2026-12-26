@@ -22,7 +22,7 @@ const features = computed<Feature[]>(() => {
   const s = props.settings;
   const keys = s?.shortcuts;
   const list: (Feature | false)[] = [
-    { icon: "palette", name: "Theme", noKey: true, text: "Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → Appearance. The theme is saved for all windows." },
+    { icon: "palette", name: "Theme", noKey: true, text: "Choose Slate & Gold (default), Midnight Copper, or Minimal in Options → General." },
     {
       icon: "search",
       name: "Mod check",
@@ -36,10 +36,10 @@ const features = computed<Feature[]>(() => {
       text: "The item's price on the trade site, with its search editable in the overlay.",
     },
     {
-      icon: "search",
+      icon: "sliders-horizontal",
       name: "Advanced Trading",
       key: keys?.advancedTrading,
-      text: "The trade site's whole search in the overlay: every filter, every modifier, groups of modifiers and sort orders. Filled from the item you copied, or empty without one. Open it from the price check or give it a shortcut. It only searches when you press Search.",
+      text: "Full trade site filters in the overlay. Open it via the sliders button in Price check or assign a shortcut.",
     },
     {
       icon: "globe",
@@ -57,7 +57,7 @@ const features = computed<Feature[]>(() => {
       icon: "eye",
       name: "Screen read",
       key: keys?.screenRead,
-      text: "On the Runeshape tome, each reward's price. On Uncharted Waters, each Island Rumour's map and rating. At the Well of Souls, the tier and stat rank of each option.",
+      text: "Expedition Rumour ratings, Runeshape tome rune prices, and Well of Souls (Desecration) tiers and stat ranks.",
     },
   ];
   return list.filter((f): f is Feature => !!f);
@@ -83,7 +83,7 @@ const isSet = (b?: Binding) => !!b?.code;
         <AppIcon class="icon" name="settings" />
         <button class="name link" @click="emit('openOptions')">{{ t("Options") }}</button>
         <span class="key"></span>
-        <span class="text">{{ t("Shortcuts, build profiles, item rules, prices, backup of your settings.") }}</span>
+        <span class="text">{{ t("General, shortcuts, price check, compare item, build profiles, stat ranking, and screen read.") }}</span>
       </li>
     </ul>
     <p class="detailed"><button class="link" @click="emit('openHelp')">{{ t("Detailed help: how to use each feature") }} →</button></p>
@@ -92,7 +92,7 @@ const isSet = (b?: Binding) => !!b?.code;
       <p>
         {{
           t(
-            "Hover an item in Path of Exile 2 and press the mod check shortcut. The overlay closes when you click next to it, move the mouse away (hold the keep-open key or the shortcut to prevent it), click its ×, use the close shortcut, or leave the game. With the “stays open” mod check, moving the mouse away doesn't close it. Pin it to keep it open, move it and resize it.",
+            "Hover an item in Path of Exile 2 and press a check shortcut. The overlay closes when you click outside it, click its ×, press Escape, or leave the game. Pin it to keep it open, move it, and resize it.",
           )
         }}
       </p>
