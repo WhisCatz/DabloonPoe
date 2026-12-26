@@ -1,5 +1,5 @@
-// What a screen read says above the tiers: the item they are for, or what to do when it isn't known.
-import { gameName, t } from "./i18n";
+// What a screen read says above the tiers: what to do when the item isn't known.
+import { t } from "./i18n";
 import type { ScreenTarget, TierMatch } from "./item/screen-families";
 import type { Settings, ShortcutId } from "./settings";
 
@@ -12,9 +12,9 @@ function keyOf(settings: Shortcuts | null | undefined, ids: ShortcutId[]): strin
   for (const id of ids) for (const b of [settings?.shortcuts?.[id], settings?.altShortcuts?.[id]]) if (b?.code) return b.label;
 }
 
-/** Null when there is nothing to say: the item isn't known, but the tiers are the same on any item. */
+/** Null when the item is known or the tiers are the same on any item; only warns when unrecognised with unsure tiers. */
 export function screenMessage(target: ScreenTarget, matches: TierMatch[], settings: Shortcuts | null | undefined): ScreenMessage | null {
-  if (target.base) return { kind: "item", text: t("Tiers for: {item}", { item: gameName(target.base) }) };
+  if (target.base) return null;
   if (matches.length && !matches.some((m) => m.unsure)) return null;
   const check = keyOf(settings, ["modCheck", "modCheckSticky"]);
   const read = keyOf(settings, ["screenRead"]);

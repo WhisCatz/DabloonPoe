@@ -108,7 +108,7 @@ const mine = computed(() => {
   return text ? readItem(text) : null;
 });
 const isComparing = computed(() => Boolean(comparing.value && mine.value));
-watch(() => isComparing.value && !showPaperDoll.value, (active) => emit("compareActive", active), { immediate: true });
+watch(() => isComparing.value || showPaperDoll.value, (active) => emit("compareActive", active), { immediate: true });
 
 const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
 const effectRows = computed(() => (mine.value ? compareEffects(props.item, mine.value, modData) : []));

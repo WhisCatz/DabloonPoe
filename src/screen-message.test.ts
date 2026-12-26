@@ -13,8 +13,8 @@ const say = (s: Settings) => screenMessage({ from: "unknown" }, unsure, s)?.text
 afterEach(() => void (language.value = "en"));
 
 describe("screenMessage", () => {
-  it("names the item the tiers are for", () => {
-    expect(screenMessage({ from: "last", base: "Cavalry Boots" }, unsure, null)).toEqual({ kind: "item", text: "Tiers for: Cavalry Boots" });
+  it("returns null when the item is already known (no Tiers for pill)", () => {
+    expect(screenMessage({ from: "last", base: "Cavalry Boots" }, unsure, null)).toBeNull();
   });
 
   it("says what to do with the player's own keys", () => {

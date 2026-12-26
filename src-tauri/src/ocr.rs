@@ -129,8 +129,10 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
     Ok(lines)
 }
 
-/// Reads the image enlarged, then as it is, plus a high-contrast dark-ink pass when light
-/// parchment (Uncharted Waters Island Rumours) is detected, keeping non-overlapping lines.
+/// Reads the image enlarged, then as it is, plus high-contrast dark-ink passes when light
+/// parchment (Uncharted Waters Island Rumours) is detected. Parchment ink candidates are kept
+/// alongside Pass 1/2 (deduplicating only identical overlapping text) so a garbled Pass 1/2
+/// cursive read never blocks a cleaner binarized read on the same row.
 pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let mut lines = read(image, language, scale, origin)?;
     if scale > 1 {
@@ -139,13 +141,106 @@ pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) 
         lines.extend(extra);
     }
     if should_read_parchment(image, &lines) {
-        let ink = binarize_dark_ink(image);
-        let parchment = read(&ink, language, scale, origin).unwrap_or_default();
-        let extra: Vec<Line> = parchment.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
-        lines.extend(extra);
+        if let Some((crop, crop_origin)) = crop_parchment(image, &lines, origin) {
+            // Smooth 3x bilinear upscale before thresholding preserves thin cursive strokes
+            // ("Unknown ruins...", "Somethin' fishy...") across parchment grain and seams.
+            let smooth = enlarge_bilinear(&crop, 3);
+            for threshold in [118u32, 142u32] {
+                let ink = binarize_dark_ink_at(&smooth, threshold);
+                let parchment = read_scaled(&ink, language, 3, crop_origin).unwrap_or_default();
+                extend_distinct(&mut lines, parchment);
+            }
+        } else {
+            let ink = binarize_dark_ink_at(image, 118);
+            let parchment = read(&ink, language, scale, origin).unwrap_or_default();
+            extend_distinct(&mut lines, parchment);
+        }
     }
     lines.sort_by_key(|l| (l.y, l.x));
     Ok(lines)
+}
+
+/// Runs OCR on an already-enlarged image and maps bounding boxes back by `div` plus `origin`.
+fn read_scaled(image: &Image, language: &str, div: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
+    let mut lines = read(image, language, 1, (0, 0))?;
+    let d = div.max(1) as i32;
+    for l in &mut lines {
+        l.x = origin.0 + l.x / d;
+        l.y = origin.1 + l.y / d;
+        l.width = (l.width / d).max(1);
+        l.height = (l.height / d).max(1);
+    }
+    Ok(lines)
+}
+
+/// Appends candidate lines unless an overlapping line already has the exact same text (case-insensitive).
+fn extend_distinct(lines: &mut Vec<Line>, candidates: Vec<Line>) {
+    for c in candidates {
+        let dup = lines.iter().any(|l| overlap(l, &c) && l.text.eq_ignore_ascii_case(&c.text));
+        if !dup {
+            lines.push(c);
+        }
+    }
+}
+
+/// Crops the Uncharted Waters parchment region around detected header/footer anchors.
+fn crop_parchment(image: &Image, lines: &[Line], origin: (i32, i32)) -> Option<(Image, (i32, i32))> {
+    let mut top = i32::MAX;
+    let mut bottom = i32::MIN;
+    let mut left = i32::MAX;
+    let mut right = i32::MIN;
+    let mut found_top = false;
+    let mut found_bottom = false;
+    let mut max_h = 24;
+
+    for l in lines {
+        let lower = l.text.to_ascii_lowercase();
+        let is_top = lower.contains("island")
+            || lower.contains("rumour")
+            || lower.contains("rumor")
+            || lower.contains("uncharted");
+        let is_bottom = lower.contains("consumes") || lower.contains("logbook");
+        if is_top || is_bottom {
+            let rx = l.x - origin.0;
+            let ry = l.y - origin.1;
+            left = left.min(rx);
+            right = right.max(rx + l.width);
+            top = top.min(ry);
+            bottom = bottom.max(ry + l.height);
+            max_h = max_h.max(l.height);
+            if is_top {
+                found_top = true;
+            }
+            if is_bottom {
+                found_bottom = true;
+            }
+        }
+    }
+    if !found_top {
+        return None;
+    }
+    let pad_x = (max_h * 4).max(80);
+    let x0 = (left - pad_x).clamp(0, image.width);
+    let x1 = (right + pad_x).clamp(0, image.width);
+    let y0 = (top - max_h).clamp(0, image.height);
+    let y1 = if found_bottom {
+        (bottom + max_h).clamp(0, image.height)
+    } else {
+        (bottom + max_h * 12).clamp(0, image.height)
+    };
+    let cw = x1 - x0;
+    let ch = y1 - y0;
+    if cw < 40 || ch < 40 {
+        return None;
+    }
+    let mut pixels = vec![0u8; (cw * ch * 4) as usize];
+    for row in 0..ch {
+        let src_start = (((y0 + row) * image.width + x0) * 4) as usize;
+        let dst_start = (row * cw * 4) as usize;
+        let len = (cw * 4) as usize;
+        pixels[dst_start..dst_start + len].copy_from_slice(&image.pixels[src_start..src_start + len]);
+    }
+    Some((Image { width: cw, height: ch, pixels }, (origin.0 + x0, origin.1 + y0)))
 }
 
 /// True when Pass 1/2 already read an Uncharted Waters / Island Rumours anchor or the frame
@@ -195,14 +290,14 @@ fn has_bright_parchment(image: &Image) -> bool {
     false
 }
 
-/// Converts dark ink on bright textured parchment into crisp black-on-white so Windows OCR
-/// doesn't drop thin cursive lines sitting over parchment grain or horizontal seams.
-fn binarize_dark_ink(image: &Image) -> Image {
+/// Converts dark ink on bright textured parchment into crisp black-on-white at `threshold` so
+/// Windows OCR doesn't drop thin cursive lines sitting over parchment grain or horizontal seams.
+fn binarize_dark_ink_at(image: &Image, threshold: u32) -> Image {
     let mut pixels = vec![255u8; image.pixels.len()];
     for (src, dst) in image.pixels.chunks_exact(4).zip(pixels.chunks_exact_mut(4)) {
-        // BGRA luminance (Rec. 601 approximation); dark cursive ink is < ~115, beige parchment > ~140.
+        // BGRA luminance (Rec. 601 approximation); dark cursive ink is < ~120-145, beige parchment > ~150.
         let lum = (src[2] as u32 * 77 + src[1] as u32 * 150 + src[0] as u32 * 29) >> 8;
-        let v = if lum < 115 { 0 } else { 255 };
+        let v = if lum < threshold { 0 } else { 255 };
         dst[0] = v;
         dst[1] = v;
         dst[2] = v;
@@ -232,6 +327,38 @@ fn enlarge(image: &Image, scale: i32) -> Image {
         }
     }
     Image { width: w, height: h, pixels }
+}
+
+/// Smooth bilinear upscale for small parchment crops before dark-ink thresholding.
+fn enlarge_bilinear(image: &Image, scale: i32) -> Image {
+    let (sw, sh) = (image.width, image.height);
+    let (dw, dh) = (sw * scale, sh * scale);
+    let mut pixels = vec![255u8; (dw * dh * 4) as usize];
+    let scale_f = scale as f32;
+    for y in 0..dh {
+        let fy = ((y as f32 + 0.5) / scale_f - 0.5).clamp(0.0, (sh - 1) as f32);
+        let y0 = fy.floor() as i32;
+        let y1 = (y0 + 1).min(sh - 1);
+        let wy = fy - y0 as f32;
+        for x in 0..dw {
+            let fx = ((x as f32 + 0.5) / scale_f - 0.5).clamp(0.0, (sw - 1) as f32);
+            let x0 = fx.floor() as i32;
+            let x1 = (x0 + 1).min(sw - 1);
+            let wx = fx - x0 as f32;
+            let i00 = ((y0 * sw + x0) * 4) as usize;
+            let i10 = ((y0 * sw + x1) * 4) as usize;
+            let i01 = ((y1 * sw + x0) * 4) as usize;
+            let i11 = ((y1 * sw + x1) * 4) as usize;
+            let dst = ((y * dw + x) * 4) as usize;
+            for c in 0..3 {
+                let top = image.pixels[i00 + c] as f32 * (1.0 - wx) + image.pixels[i10 + c] as f32 * wx;
+                let bot = image.pixels[i01 + c] as f32 * (1.0 - wx) + image.pixels[i11 + c] as f32 * wx;
+                pixels[dst + c] = (top * (1.0 - wy) + bot * wy).round().clamp(0.0, 255.0) as u8;
+            }
+            pixels[dst + 3] = 255;
+        }
+    }
+    Image { width: dw, height: dh, pixels }
 }
 
 fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
@@ -277,6 +404,30 @@ mod tests {
         // BGRA warm beige parchment patch (R=195, G=178, B=148).
         let parchment = Image { width: 200, height: 200, pixels: vec![148, 178, 195, 255].repeat(200 * 200) };
         assert!(should_read_parchment(&parchment, &no_anchor));
+    }
+
+    #[test]
+    fn keeps_distinct_overlapping_parchment_candidates_and_crops_box() {
+        let mut lines = vec![Line { text: "Uukmwn vms...".into(), x: 100, y: 120, width: 140, height: 22 }];
+        extend_distinct(
+            &mut lines,
+            vec![
+                Line { text: "Unknown ruins...".into(), x: 102, y: 121, width: 138, height: 22 },
+                Line { text: "uukmwn vms...".into(), x: 100, y: 120, width: 140, height: 22 },
+            ],
+        );
+        assert_eq!(lines.len(), 2);
+
+        let img = Image { width: 600, height: 600, pixels: vec![150, 180, 200, 255].repeat(600 * 600) };
+        let anchors = vec![
+            Line { text: "ISLAND RUMOURS".into(), x: 150, y: 100, width: 180, height: 24 },
+            Line { text: "Expedition Logbook".into(), x: 140, y: 320, width: 200, height: 24 },
+        ];
+        let (crop, origin) = crop_parchment(&img, &anchors, (0, 0)).expect("parchment crop");
+        assert!(crop.width >= 200 && crop.height >= 220);
+        assert!(origin.0 <= 140 && origin.1 <= 100);
+        let scaled = enlarge_bilinear(&Image { width: 4, height: 4, pixels: vec![100, 120, 140, 255].repeat(16) }, 3);
+        assert_eq!((scaled.width, scaled.height), (12, 12));
     }
 
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
