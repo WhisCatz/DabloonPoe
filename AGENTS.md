@@ -18,6 +18,7 @@
 - **Active themes:** `slate` (default: Slate & Gold), `midnight` (Midnight Copper), and `minimal`. Legacy/removed themes (`glass`, `amethyst`) must normalize to `slate`.
 - **Typography:** Use bundled `Karla`.
 - **Currency display:** Always display currency **names** (e.g., `1 Regal`, `15 Chaos`), not icons, in Estimated Value / Range displays.
+- **Icons:** Reuse official Lucide icons via `AppIcon` / `src/icons.ts` (license in `public/lucide-LICENSE.txt`; see https://lucide.dev/icons/categories#gaming) instead of hand-drawing inline SVGs for UI icons.
 
 ## Hard Technical Guardrails
 - **Strict CSS & Theme tests (`src/theme.test.ts`):**
