@@ -1,5 +1,5 @@
-// Expedition cheatsheet data (Rumors, Unique Maps, Bosses, Sagas), condensed notes,
-// live search filter, and Screen Read (OCR) line matcher.
+// Expedition cheatsheet data (all 20 PoE2 1.0 Island Rumours + 5 Sagas), condensed notes,
+// live search filter, and Screen Read (OCR) line matcher with Uncharted Waters parchment detection.
 
 import { similarity, type ScreenLine } from "./screen-read";
 
@@ -11,7 +11,7 @@ export interface ExpeditionEntry {
   rumor: string;
   mapType: string;
   mods: string;
-  rating: ExpeditionRating;
+  rating?: ExpeditionRating;
   ratingNote?: string;
 }
 
@@ -38,36 +38,37 @@ export const EXPEDITION_SECTIONS: { id: ExpeditionSection; title: string }[] = [
 ];
 
 export const EXPEDITION_ENTRIES: readonly ExpeditionEntry[] = [
-  // Rumors
-  { section: "rumors", rumor: "Fallen Stars", mapType: "Moor", mods: "Runestones", rating: "S+" },
-  { section: "rumors", rumor: "Cold as Ice", mapType: "Frigid Bluffs", mods: "Old Expedition", rating: "A+" },
-  { section: "rumors", rumor: "Nothing to Drink", mapType: "Stagnant Basin", mods: "Oil", rating: "A" },
-  { section: "rumors", rumor: "Endless Cliffs", mapType: "Craggy Peninsula", mods: "Rarity / Rogue Exiles", rating: "A" },
+  // Grand Expedition Rumours (11) — verified against PoE2 1.0 game data
+  { section: "rumors", rumor: "Fallen stars", mapType: "Moor of Fallen Skies", mods: "Runestones", rating: "S+" },
+  { section: "rumors", rumor: "Cold as ice", mapType: "Frigid Bluffs", mods: "Old Expedition", rating: "A+" },
+  { section: "rumors", rumor: "Nothin' to drink", mapType: "Stagnant Basin", mods: "Oil", rating: "A" },
+  { section: "rumors", rumor: "Endless cliffs", mapType: "Craggy Peninsula", mods: "Rarity / Rogue Exiles", rating: "A" },
   { section: "rumors", rumor: "Sulphite!", mapType: "Scorched Cay", mods: "Increased Rarity", rating: "A" },
-  { section: "rumors", rumor: "Unknown Ruins", mapType: "Exhumed Ruins", mods: "Precursor Leylines", rating: "B" },
-  { section: "rumors", rumor: "Something Fishy", mapType: "Bleached Shoals", mods: "Gold", rating: "B" },
-  { section: "rumors", rumor: "It's Warm", mapType: "Lush Island", mods: "Exp / Beyond / Hoards", rating: "B" },
-  { section: "rumors", rumor: "Bleak and Awful", mapType: "Barren Atoll", mods: "Strongbox", rating: "B" },
-  { section: "rumors", rumor: "It's Dry At Least", mapType: "Sloughed Gully", mods: "Monster Effectiveness", rating: "D" },
-  { section: "rumors", rumor: "Wild, Roaming Free", mapType: "Grazed Prairie", mods: "Azmeri Spirits", rating: "D" },
+  { section: "rumors", rumor: "Unknown ruins", mapType: "Exhumed Ruins", mods: "Precursor Leylines", rating: "B" },
+  { section: "rumors", rumor: "Somethin' fishy", mapType: "Barren Atoll", mods: "Strongbox", rating: "B" },
+  { section: "rumors", rumor: "Bleak and awful", mapType: "Bleached Shoals", mods: "Gold", rating: "B" },
+  { section: "rumors", rumor: "Wild roaming free", mapType: "Lush Isle", mods: "Exp / Beyond / Hoards", rating: "B" },
+  { section: "rumors", rumor: "It's dry at least", mapType: "Sloughed Gully", mods: "Monster Effectiveness", rating: "D" },
+  { section: "rumors", rumor: "Warm but risky", mapType: "Grazed Prairie", mods: "Azmeri Spirits", rating: "D" },
 
-  // Unique Maps
-  { section: "uniqueMaps", rumor: "Reflective Waters", mapType: "Lake of Kalandra", mods: "Ring Bases", rating: "A" },
-  { section: "uniqueMaps", rumor: "All that Glitters", mapType: "Castaway", mods: "Gold", rating: "A" },
-  { section: "uniqueMaps", rumor: "Almost Paradise", mapType: "Untainted Paradise", mods: "Exp", rating: "C" },
-  { section: "uniqueMaps", rumor: "A Good Fellow", mapType: "Moment of Zen", mods: "Seer", rating: "C" },
+  // Unique Maps (4)
+  { section: "uniqueMaps", rumor: "Reflective waters", mapType: "The Fractured Lake", mods: "Ring Bases", rating: "A" },
+  { section: "uniqueMaps", rumor: "All that glitters", mapType: "Castaway", mods: "Gold", rating: "A" },
+  { section: "uniqueMaps", rumor: "Almost paradise", mapType: "Untainted Paradise", mods: "Exp", rating: "C" },
+  { section: "uniqueMaps", rumor: "A good fellow", mapType: "Moment of Zen", mods: "Seer", rating: "C" },
 
-  // Bosses
-  { section: "bosses", rumor: "Origin of the Fall", mapType: "Obscure Island", mods: "Olroth", rating: "A" },
+  // Bosses (5)
+  { section: "bosses", rumor: "Origin of the fall", mapType: "Obscure Island", mods: "Olroth", rating: "A" },
   { section: "bosses", rumor: "Stardrinker", mapType: "Secluded Temple", mods: "Uhtred", rating: "A" },
-  { section: "bosses", rumor: "Last To Fall", mapType: "Mournful Cliffside", mods: "Vorana", rating: "B" },
-  { section: "bosses", rumor: "End of the Circle", mapType: "Sprawling Jungle", mods: "Medved", rating: "B" },
+  { section: "bosses", rumor: "The last to fall", mapType: "Mournful Cliffside", mods: "Vorana", rating: "B" },
+  { section: "bosses", rumor: "End of the circle", mapType: "Sprawling Jungle", mods: "Medved", rating: "B" },
+  { section: "bosses", rumor: "Crazed Chieftain", mapType: "The Jade Isles", mods: "Manoki" },
 
-  // Sagas
+  // Sagas (5)
   { section: "sagas", rumor: "Aldur's", mapType: "", mods: "Buffs expeditions", rating: "S+", ratingNote: "gamble" },
   { section: "sagas", rumor: "Olroth", mapType: "Obscure Island", mods: "Boss Node", rating: "A" },
   { section: "sagas", rumor: "Uhtred", mapType: "Secluded Temple", mods: "Boss Node", rating: "B+" },
-  { section: "sagas", rumor: "Medved", mapType: "Strange Jungle", mods: "Boss Node", rating: "B+" },
+  { section: "sagas", rumor: "Medved", mapType: "Sprawling Jungle", mods: "Boss Node", rating: "B+" },
   { section: "sagas", rumor: "Vorana", mapType: "Mournful Cliffside", mods: "Boss Node", rating: "B+" },
 ];
 
@@ -87,7 +88,7 @@ export function filterExpeditionEntries(query: string): ExpeditionEntry[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [...EXPEDITION_ENTRIES];
   return EXPEDITION_ENTRIES.filter((e) => {
-    const hay = `${e.rumor} ${e.mapType} ${e.mods} ${e.rating} ${e.ratingNote ?? ""} ${sectionTitle(e.section)}`.toLowerCase();
+    const hay = `${e.rumor} ${e.mapType} ${e.mods} ${e.rating ?? ""} ${e.ratingNote ?? ""} ${sectionTitle(e.section)}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }
@@ -111,22 +112,71 @@ const norm = (s: string) =>
     .trim();
 
 const MIN_OCR_SCORE = 0.84;
+const PARCHMENT_MIN_SCORE = 0.58;
+
+const TOP_ANCHORS = ["island rumours", "island rumors", "uncharted waters", "use a logbook to chart the area"];
+const BOTTOM_ANCHORS = ["consumes", "expedition logbook"];
+
+interface ParchmentBox {
+  topY: number;
+  bottomY: number;
+  leftX: number;
+  rightX: number;
+}
+
+/** Detects the Uncharted Waters parchment bounds from its crisp non-cursive header/footer lines. */
+function findParchmentBox(lines: ScreenLine[]): ParchmentBox | undefined {
+  const tops: ScreenLine[] = [];
+  const bottoms: ScreenLine[] = [];
+  for (const l of lines) {
+    const s = norm(l.text);
+    const flat = s.replace(/ /g, "");
+    if (!flat) continue;
+    if (TOP_ANCHORS.some((a) => similarity(flat, a.replace(/ /g, "")) >= 0.72 || flat.includes("islandrumour") || flat.includes("unchartedwater"))) {
+      tops.push(l);
+    } else if (BOTTOM_ANCHORS.some((a) => similarity(flat, a.replace(/ /g, "")) >= 0.72 || flat.includes("expeditionlogbook"))) {
+      bottoms.push(l);
+    }
+  }
+  if (!tops.length) return undefined;
+  const lowestTop = tops.reduce((a, b) => (b.y > a.y ? b : a));
+  const topY = lowestTop.y + lowestTop.height * 0.5;
+  const belowBottoms = bottoms.filter((b) => b.y > topY);
+  const highestBottom = belowBottoms.length ? belowBottoms.reduce((a, b) => (b.y < a.y ? b : a)) : undefined;
+  const allAnchors = [...tops, ...belowBottoms];
+  const leftX = Math.min(...allAnchors.map((a) => a.x));
+  const rightX = Math.max(...allAnchors.map((a) => a.x + a.width));
+  const bottomY = highestBottom ? highestBottom.y : topY + lowestTop.height * 10;
+  return { topY, bottomY, leftX, rightX };
+}
 
 /**
  * Matches OCR lines against Expedition rumor, unique map, boss, and saga names.
- * Prefers exact/rumor matches over map-type matches and skips short ambiguous words.
+ * Inside a detected Uncharted Waters parchment box, uses space-stripped fuzzy matching
+ * at a looser threshold to handle the thin cursive parchment font (e.g. "Endless clif fs...").
  */
 export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch[] {
-  const targets: { entry: ExpeditionEntry; shape: string; words: number; priority: number }[] = [];
+  const box = findParchmentBox(lines);
+  const inBox = (l: ScreenLine) => {
+    if (!box) return false;
+    const cx = l.x + l.width / 2;
+    return l.y >= box.topY && l.y < box.bottomY && cx >= box.leftX - 60 && cx <= box.rightX + 60;
+  };
+
+  const rumorTargets: { entry: ExpeditionEntry; shape: string; flat: string; words: number; priority: number }[] = [];
+  const globalTargets: { entry: ExpeditionEntry; shape: string; flat: string; words: number; priority: number }[] = [];
+
   for (const entry of EXPEDITION_ENTRIES) {
     const rumorShape = norm(entry.rumor);
     if (rumorShape.length >= 5) {
-      targets.push({ entry, shape: rumorShape, words: rumorShape.split(" ").length, priority: 2 });
+      const t = { entry, shape: rumorShape, flat: rumorShape.replace(/ /g, ""), words: rumorShape.split(" ").length, priority: 2 };
+      globalTargets.push(t);
+      if (entry.section !== "sagas") rumorTargets.push(t);
     }
     const mapShape = norm(entry.mapType);
-    // Only match multi-word map types (avoids matching short words like "Moor" in unrelated text).
+    // Only match multi-word map types outside the parchment (avoids generic single-word false positives).
     if (mapShape.length >= 8 && mapShape.includes(" ")) {
-      targets.push({ entry, shape: mapShape, words: mapShape.split(" ").length, priority: 1 });
+      globalTargets.push({ entry, shape: mapShape, flat: mapShape.replace(/ /g, ""), words: mapShape.split(" ").length, priority: 1 });
     }
   }
 
@@ -136,22 +186,25 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     if (/^\s*([\dlI]+\s*[x×]\s+|(skill|support)\s*[:;])/i.test(line.text)) continue;
     const shape = norm(line.text);
     if (shape.length < 5) continue;
+    const flat = shape.replace(/ /g, "");
+    const insideParchment = inBox(line);
+    const targets = insideParchment ? rumorTargets : globalTargets;
+    const minScore = insideParchment ? PARCHMENT_MIN_SCORE : MIN_OCR_SCORE;
     const words = shape.split(" ");
     let best: { entry: ExpeditionEntry; score: number; rank: number } | undefined;
 
     for (const target of targets) {
-      let score = similarity(shape, target.shape);
+      let score = Math.max(similarity(shape, target.shape), similarity(flat, target.flat));
       // Also check sliding word windows when OCR includes surrounding UI text on the same line.
-      if (score < 0.92 && words.length >= target.words && target.shape.length >= 6) {
-        const flat = target.shape.replace(/ /g, "");
+      if (!insideParchment && score < 0.92 && words.length >= target.words && target.shape.length >= 6) {
         for (let w = Math.max(1, target.words - 1); w <= Math.min(words.length, target.words + 1); w++) {
           for (let i = 0; i + w <= words.length; i++) {
-            score = Math.max(score, similarity(words.slice(i, i + w).join(""), flat));
+            score = Math.max(score, similarity(words.slice(i, i + w).join(""), target.flat));
           }
         }
       }
-      if (score < MIN_OCR_SCORE) continue;
-      const rank = score * target.shape.length + target.priority * 2;
+      if (score < minScore) continue;
+      const rank = score * target.flat.length + target.priority * 2;
       if (!best || rank > best.rank) best = { entry: target.entry, score, rank };
     }
 
@@ -167,4 +220,11 @@ export function matchExpeditionLines(lines: ScreenLine[]): ExpeditionScreenMatch
     });
   }
   return found;
+}
+
+/** Shared far-right x coordinate for Expedition rumor badges (aligned to parchment box when present). */
+export function expeditionRightX(lines: ScreenLine[], matched: ExpeditionScreenMatch[]): number {
+  const box = findParchmentBox(lines);
+  const maxMatched = matched.length ? Math.max(...matched.map((m) => m.x + m.width)) : 0;
+  return box ? Math.max(box.rightX, maxMatched) : maxMatched;
 }

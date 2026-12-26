@@ -7,6 +7,7 @@ import { DEFAULT_TRADE_OPTIONS, SALE_TYPES, type AlwaysTick } from "../item/trad
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
 import TradeAccountSettings from "./TradeAccountSettings.vue";
+import PriceSettings from "./PriceSettings.vue";
 
 const settings = ref<Settings | null>(null);
 /** The "close to it" share, kept while "exact" is picked so switching back restores it. */
@@ -245,6 +246,8 @@ onUnmounted(() => unlisten?.());
       </select>
     </div>
     <p class="help">{{ t("Highlights your preferred currency inside the Estimated Value hover conversion card.") }}</p>
+
+    <PriceSettings class="next" />
   </section>
 </template>
 

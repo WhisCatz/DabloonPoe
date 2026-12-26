@@ -71,7 +71,8 @@ onMounted(() => nextTick(() => emit("layout")));
                 <td class="map">{{ row.mapType || "—" }}</td>
                 <td class="mods">{{ row.mods }}</td>
                 <td class="col-rating">
-                  <span class="rating" :class="ratingClass(row.rating)">{{ row.rating }}</span>
+                  <span v-if="row.rating" class="rating" :class="ratingClass(row.rating)">{{ row.rating }}</span>
+                  <span v-else class="unranked">—</span>
                   <span v-if="row.ratingNote" class="note-tag">{{ row.ratingNote }}</span>
                 </td>
               </tr>
@@ -124,6 +125,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .rating.rk-Bp, .rating.rk-B { background: color-mix(in srgb, var(--warn) 18%, var(--field)); color: var(--warn); border-color: var(--warn); }
 .rating.rk-C { background: color-mix(in srgb, var(--muted) 16%, var(--field)); color: var(--text2); border-color: var(--muted); }
 .rating.rk-D { background: color-mix(in srgb, var(--bad) 18%, var(--field)); color: var(--bad); border-color: var(--bad); }
+.unranked { color: var(--muted); font-size: calc(var(--u) * 0.85); }
 .note-tag { margin-left: 0.3em; font-size: calc(var(--u) * 0.76); color: var(--muted); }
 
 .empty { margin: 0; color: var(--muted); font-size: calc(var(--u) * 0.88); }
