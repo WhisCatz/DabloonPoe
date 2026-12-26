@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 it("has the real version and the public contact page, and claims no registration with GGG", () => {
   const { version } = JSON.parse(read("../package.json"));
-  expect(GGG_USER_AGENT).toBe(`LazyPoe2/${version} (contact: https://github.com/andyanthoine/LazyPoe2) data build`);
+  expect(GGG_USER_AGENT).toBe(`DabloonPoe/${version} (contact: https://github.com/WhisCatz/DabloonPoe) data build`);
   expect(GGG_USER_AGENT).not.toMatch(/OAuth|Mozilla|@/i);
 });
 

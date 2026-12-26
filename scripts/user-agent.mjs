@@ -3,10 +3,10 @@
 //
 // GGG's rule (https://www.pathofexile.com/developer/docs, "User Agent") asks for
 // "OAuth {$clientId}/{$version} (contact: {$contact}) ...". The "OAuth {$clientId}" part can't be met:
-// LazyPoe2 has no client id, as GGG doesn't take new applications at the moment, and a made-up one
+// DabloonPoe has no client id, as GGG doesn't take new applications at the moment, and a made-up one
 // would be false. If GGG registers the app, the format must become "OAuth {clientId}/…".
 import { readFileSync } from "node:fs";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
-export const GGG_USER_AGENT = `LazyPoe2/${version} (contact: https://github.com/andyanthoine/LazyPoe2) data build`;
+export const GGG_USER_AGENT = `DabloonPoe/${version} (contact: https://github.com/WhisCatz/DabloonPoe) data build`;

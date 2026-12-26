@@ -7,6 +7,7 @@ import { getSettings, saveSettings, type Settings } from "../settings";
 import { REPO_URL as REPO } from "../links";
 import { t } from "../i18n";
 import { checkForUpdate, formatVersionLabel, loadBuildInfo, updateState } from "../updater";
+import GggNotice from "./GggNotice.vue";
 
 function showWhatsNew() {
   window.dispatchEvent(new Event("show-whats-new"));
@@ -82,6 +83,12 @@ onUnmounted(() => {
       <div class="setting-control">
         <button type="button" @click="showWhatsNew">{{ t("What's new") }}</button>
         <button type="button" @click="openUrl(REPO)">{{ t("GitHub page") }}</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-info">
+        <GggNotice />
       </div>
     </div>
   </div>

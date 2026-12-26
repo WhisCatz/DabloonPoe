@@ -656,11 +656,6 @@ pub struct Settings {
     pub language: String,
     /// Experimental: the screen read shortcut (OCR). Off: its key isn't taken from the game.
     pub screen_read: bool,
-    /// Experimental: the screen read again by itself when the page under the price labels
-    /// changes (a stash tab's page…), only that list's part of the screen; stops with the labels.
-    pub screen_read_follow: bool,
-    /// Seconds between two reads of that list while its labels are shown.
-    pub screen_read_interval: f64,
     /// The most expensive line's price label stands out, in this colour ("#rrggbb").
     pub screen_read_best: bool,
     pub screen_read_best_color: String,
@@ -708,8 +703,6 @@ impl Default for Settings {
             hot_corner: HotCorner::default(),
             language: "en".into(),
             screen_read: true,
-            screen_read_follow: true,
-            screen_read_interval: 2.0,
             screen_read_best: true,
             screen_read_best_color: "#2fd6a6".into(),
             text_colors: TextColors::default(),
