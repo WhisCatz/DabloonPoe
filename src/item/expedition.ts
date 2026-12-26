@@ -265,13 +265,28 @@ export function matchExpeditionLines(lines: ScreenLine[], options?: { parchmentO
     }
 
     // Fallback inside the parchment box: if one word was heavily mangled, match any unique keyword.
+    // Exact keyword hits beat fuzzy word hits (e.g. "last" must not match "least" at 0.80 similarity).
     if (!best && insideParchment) {
       for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
-        if (flat.includes(kw) || words.some((w) => w.length >= 4 && similarity(w, kw) >= 0.78)) {
+        if (flat.includes(kw)) {
           const entry = entryByRumor.get(rumorName);
-          if (entry) {
+          if (entry && (!best || kw.length > best.rank)) {
             best = { entry, score: 0.75, rank: kw.length };
-            break;
+          }
+        }
+      }
+      if (!best) {
+        for (const [kw, rumorName] of PARCHMENT_KEYWORDS) {
+          let kwScore = 0;
+          for (const w of words) {
+            if (w.length >= 4) kwScore = Math.max(kwScore, similarity(w, kw));
+          }
+          if (kwScore >= 0.78) {
+            const entry = entryByRumor.get(rumorName);
+            const rank = kwScore * 100 + kw.length;
+            if (entry && (!best || rank > best.rank)) {
+              best = { entry, score: 0.75, rank };
+            }
           }
         }
       }
