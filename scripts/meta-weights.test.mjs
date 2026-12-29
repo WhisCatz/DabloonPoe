@@ -4,12 +4,14 @@ import {
   ageWeight,
   bootstrapStability,
   buildModRangeIndex,
+  computeGlobalRidgeRanks,
   computeModQuality,
   countExtraSockets,
   deduplicateListings,
   evaluateAlgorithm,
   extractSnapshotEntry,
   knownModKeys,
+  modLineText,
   normalizePriceEx,
   parseRateLimitDelay,
   ruleKey,
@@ -19,17 +21,47 @@ import {
   solveLinearSystem,
   spearmanCorrelation,
   splitBySeller,
+  stripTradeMarkup,
 } from "./meta-weights-lib.mjs";
 
 const modData = JSON.parse(readFileSync(new URL("../src/data/mod-data.json", import.meta.url), "utf8"));
+const presets = JSON.parse(readFileSync(new URL("../src/data/stat-presets.json", import.meta.url), "utf8"));
 
 describe("meta-weights-lib", () => {
-  it("includes both equipment (item) and jewel (misc) mods in knownModKeys", () => {
-    const keys = knownModKeys(modData);
+  it("strips PoE2 Trade2 hyperlink markup and extracts text from Trade2 mod objects", () => {
+    expect(stripTradeMarkup("+40% to [Resistances|Lightning Resistance]")).toBe("+40% to Lightning Resistance");
+    expect(stripTradeMarkup("99% increased [Evasion] and [EnergyShield|Energy Shield]")).toBe("99% increased Evasion and Energy Shield");
+    expect(
+      modLineText({
+        description: "Gain [Deflect|Deflection Rating] equal to 22% of [Evasion|Evasion Rating]",
+        domain: "explicit",
+      }),
+    ).toBe("Gain Deflection Rating equal to 22% of Evasion Rating");
+    expect(ruleKey(modLineText({ description: "+40% to [Resistances|Lightning Resistance]" }))).toBe("#% to lightning resistance");
+  });
+
+  it("includes equipment (item), jewel (misc), desecrated, and curated preset keys in knownModKeys", () => {
+    const keys = knownModKeys(modData, presets);
     expect(keys.has("# to strength")).toBe(true);
     expect(keys.has("#% increased movement speed")).toBe(true);
-    // Jewel-only mod in domain "misc"
+    expect(keys.has("# to level of all attack skills")).toBe(true);
     expect([...keys].some((k) => k.includes("minion") || k.includes("rage"))).toBe(true);
+  });
+
+  it("aggregates per-slot Ridge scores into slot-normalized global ranks (requiring >= 2 slots)", () => {
+    const perSlot = {
+      Boots: new Map([
+        ["#% increased movement speed", { score: 1.3, count: 30, rank: "S+" }],
+        ["#% to chaos resistance", { score: 0.65, count: 20, rank: "S" }],
+      ]),
+      Helmets: new Map([
+        ["#% to chaos resistance", { score: 0.55, count: 16, rank: "S" }],
+      ]),
+    };
+    const global = computeGlobalRidgeRanks(perSlot, { minSlots: 2 });
+    expect(global.has("#% increased movement speed")).toBe(false);
+    expect(global.get("#% to chaos resistance").rank).toBe("S");
+    expect(global.get("#% to chaos resistance").slots).toBe(2);
   });
 
   it("computes continuous roll quality from mod-data.json ranges", () => {

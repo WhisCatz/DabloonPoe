@@ -43,8 +43,18 @@ const TWO_SOCKET_CLASSES = new Set([
 
 const ZERO_SOCKET_CLASSES = new Set(["Amulets", "Rings", "Belts", "Quivers", "Jewels"]);
 
+/** Strips PoE2 Trade2 hyperlink markup (`[Resistances|Lightning Resistance]` -> `Lightning Resistance`, `[Evasion]` -> `Evasion`). */
+export const stripTradeMarkup = (text) =>
+  String(text ?? "")
+    .replace(/\[[^|\]]*\|([^\]]+)\]/g, "$1")
+    .replace(/\[([^\]]+)\]/g, "$1");
+
+/** Extracts clean mod text from either a plain string or a PoE2 Trade2 mod object (`{ description, ... }`). */
+export const modLineText = (mod) =>
+  stripTradeMarkup(typeof mod === "string" ? mod : (mod?.description ?? "")).trim();
+
 export const displayText = (text) =>
-  String(text)
+  stripTradeMarkup(text)
     .replace(/[+-]?\d+(?:\.\d+)?\([+-]?\d+(?:\.\d+)?(?:-[+-]?\d+(?:\.\d+)?)?\)/g, "#")
     .replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#")
     .replace(/\n/g, " / ");
@@ -56,16 +66,28 @@ export const ruleKey = (text) => displayText(text).toLowerCase().trim();
  * For ranges like `(5-8)`, extracts `[5, 8]`; for rolled lines like `+32 to Strength`, extracts `[32]`.
  */
 export function extractNumbers(text) {
-  const matches = String(text).match(/\d+(?:\.\d+)?/g);
+  const matches = stripTradeMarkup(text).match(/\d+(?:\.\d+)?/g);
   return matches ? matches.map(Number).filter(Number.isFinite) : [];
 }
 
-/** Returns all known explicit/fractured/desecrated mod keys for equipment (`item`) and jewels (`misc`). */
-export function knownModKeys(modData) {
+/**
+ * Returns all known explicit/fractured/desecrated mod keys for equipment (`item`), jewels (`misc`),
+ * desecrated mods, and optionally curated preset keys (e.g. `# to level of all attack skills`).
+ */
+export function knownModKeys(modData, presets = null) {
   const keys = new Set();
   for (const m of modData?.mods || []) {
     if ((m.domain === "item" || m.domain === "misc") && (m.kind === "prefix" || m.kind === "suffix")) {
       keys.add(ruleKey(m.text));
+    }
+  }
+  for (const d of modData?.desecrated || []) {
+    if (d?.text) keys.add(ruleKey(d.text));
+  }
+  if (presets) {
+    for (const k of Object.keys(presets.global || {})) keys.add(ruleKey(k));
+    for (const map of Object.values(presets.byClass || {})) {
+      for (const k of Object.keys(map || {})) keys.add(ruleKey(k));
     }
   }
   return keys;
@@ -189,7 +211,9 @@ export function extractSnapshotEntry(rawEntry, itemClass, band, rates = DEFAULT_
     ...(item.explicitMods || []),
     ...(item.fracturedMods || []),
     ...(item.desecratedMods || []),
-  ];
+  ]
+    .map(modLineText)
+    .filter(Boolean);
   return {
     id: rawEntry.id || item.id || "",
     band,
@@ -230,7 +254,11 @@ export function deduplicateListings(entries, { maxPerAccount = 2 } = {}) {
   const out = [];
 
   for (const e of sorted) {
-    const modSig = (e.mods || []).map(ruleKey).sort().join("|");
+    const modSig = (e.mods || [])
+      .map((m) => ruleKey(modLineText(m)))
+      .filter(Boolean)
+      .sort()
+      .join("|");
     const fp = `${e.band || ""}:${e.account || ""}:${modSig}`;
     if (modSig && seenFingerprints.has(fp)) continue;
 
@@ -250,7 +278,9 @@ export function deduplicateListings(entries, { maxPerAccount = 2 } = {}) {
 /** Extracts deduplicated `{ key, quality }` pairs for known mods on a single snapshot entry. */
 function extractKnownModQualities(entry, knownKeys, rangeIndex) {
   const best = new Map();
-  for (const rawLine of entry.mods || []) {
+  for (const rawMod of entry.mods || []) {
+    const rawLine = modLineText(rawMod);
+    if (!rawLine) continue;
     const k = ruleKey(rawLine);
     if (!knownKeys.has(k)) continue;
     const q = computeModQuality(rawLine, k, rangeIndex);
@@ -281,7 +311,9 @@ export function scoreBaseline(entries, knownKeys) {
     const counts = new Map();
     for (const e of list) {
       const seen = new Set();
-      for (const line of e.mods || []) {
+      for (const rawMod of e.mods || []) {
+        const line = modLineText(rawMod);
+        if (!line) continue;
         const k = ruleKey(line);
         if (knownKeys.has(k) && !seen.has(k)) {
           seen.add(k);
@@ -524,6 +556,37 @@ export function scoreRidgeLogPrice(entries, knownKeys, rangeIndex, opts = {}) {
     results.set(k, { score: coef, beta: coef, rank, count: support });
   }
   return results;
+}
+
+/**
+ * Aggregates per-slot Ridge results into slot-normalized `global` rankings.
+ * Only considers mods observed in at least `minSlots` item classes so slot-exclusive mods
+ * stay cleanly scoped to `byClass` while cross-slot price drivers promote into `global`.
+ */
+export function computeGlobalRidgeRanks(perSlotResults, { minSlots = 2 } = {}) {
+  const buckets = new Map();
+  for (const slotMap of Object.values(perSlotResults || {})) {
+    if (!slotMap) continue;
+    for (const [k, info] of slotMap.entries()) {
+      if (!Number.isFinite(info?.score) || !info?.count) continue;
+      if (!buckets.has(k)) buckets.set(k, { wSum: 0, wBeta: 0, totalSupport: 0, slots: 0 });
+      const b = buckets.get(k);
+      const w = Math.sqrt(info.count);
+      b.wSum += w;
+      b.wBeta += w * info.score;
+      b.totalSupport += info.count;
+      b.slots += 1;
+    }
+  }
+
+  const globalResults = new Map();
+  for (const [k, b] of buckets.entries()) {
+    if (b.slots < minSlots || b.wSum <= 0) continue;
+    const avgBeta = b.wBeta / b.wSum;
+    const rank = rankFromRidgeBeta(avgBeta, b.totalSupport);
+    globalResults.set(k, { score: avgBeta, beta: avgBeta, rank, count: b.totalSupport, slots: b.slots });
+  }
+  return globalResults;
 }
 
 // --- Offline Evaluation & Leakage-Free Splitting ---
