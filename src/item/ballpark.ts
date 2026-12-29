@@ -48,6 +48,8 @@ export interface Ballpark {
   scoreWeighted?: boolean;
   /** Context hint when results are skewed toward higher-tier listings or capped by cheaper equal/better listings. */
   note?: BallparkNote;
+  /** Listing IDs flagged as possible bait lowballs (same-seller lowball stacking or isolated extreme lowballs). */
+  lowballIds?: string[];
   /** Number of priced listings used in the estimate. */
   count: number;
   /** True when fewer than 4 priced listings were available. */
@@ -213,15 +215,56 @@ export function estimateBallpark(
     return { w, hasBetterTier };
   };
 
-  type Entry = { v: number; w: number; score?: number; hasBetterTier: boolean };
+  type Entry = { id: string; account: string; v: number; w: number; score?: number; hasBetterTier: boolean };
   const converted: Entry[] = [];
   for (const { l, score } of pool) {
     const r = rateOf(l.currency, snapshot);
     if (r !== undefined) {
       const info = weightInfo(l, score);
-      converted.push({ v: l.amount! * r, w: info.w, score, hasBetterTier: info.hasBetterTier });
+      converted.push({ id: l.id, account: l.account, v: l.amount! * r, w: info.w, score, hasBetterTier: info.hasBetterTier });
     }
   }
+
+  /** Light bait lowball detector: flags same-seller lowball stacking (<50% median, ≥2 copies) or isolated extreme outliers (<35% median, ≤2 listings) without flagging genuinely lower-scored tiers. */
+  const detectLowballs = (sorted: Entry[]): Set<string> => {
+    const flagged = new Set<string>();
+    if (sorted.length < 5) return flagged;
+    const refMed = quantile(sorted.map((x) => x.v), 0.5);
+    if (refMed <= 0) return flagged;
+
+    // Median score of mid-priced listings, used so genuinely lower-tier gear is never flagged as bait.
+    const midScores = sorted
+      .filter((x) => x.v >= refMed * 0.7 && x.v <= refMed * 1.5 && x.score !== undefined)
+      .map((x) => x.score!)
+      .sort((a, b) => a - b);
+    const midScore = midScores.length >= 2 ? quantile(midScores, 0.5) : undefined;
+    const isLowerTier = (x: Entry) => useScores && midScore !== undefined && x.score !== undefined && x.score < midScore - 20;
+
+    // 1. Same-seller lowball stacking (only when multiple distinct sellers exist in the pool).
+    const distinctPoolAccounts = new Set(sorted.map((x) => x.account.trim().toLowerCase()).filter(Boolean));
+    if (distinctPoolAccounts.size >= 2) {
+      const bySeller = new Map<string, Entry[]>();
+      for (const x of sorted) {
+        if (x.v < refMed * 0.5 && !isLowerTier(x)) {
+          const acc = x.account.trim().toLowerCase();
+          if (!acc) continue;
+          const list = bySeller.get(acc) ?? [];
+          list.push(x);
+          bySeller.set(acc, list);
+        }
+      }
+      for (const list of bySeller.values()) {
+        if (list.length >= 2 && list.length < sorted.length * 0.5) {
+          for (const x of list) flagged.add(x.id);
+        }
+      }
+    }
+
+    // 2. Single isolated extreme lowball outlier (< 35% of median, not genuinely lower-tier).
+    const extreme = sorted.filter((x) => x.v < refMed * 0.35);
+    if (extreme.length === 1 && !isLowerTier(extreme[0]!)) flagged.add(extreme[0]!.id);
+    return flagged;
+  };
 
   // If most listings (>= 70%) share the same currency (e.g. all Regal, all Chaos, all Divine),
   // estimate directly in that currency instead of distorting into Exalted/Divine.
@@ -234,6 +277,22 @@ export function estimateBallpark(
   let items: Entry[];
   let medPrimaryValue: number | undefined;
   let note: BallparkNote | undefined;
+  let lowballSet = new Set<string>();
+  let lowballsRemoved = false;
+
+  const stripLowballs = (sorted: Entry[]): Entry[] => {
+    lowballSet = detectLowballs(sorted);
+    if (!lowballSet.size) return sorted;
+    // Unweighted mode with 1 lowball already drops it via slice(1, -1); strip explicitly when weighted or >= 2 lowballs.
+    if (useWeights || lowballSet.size >= 2) {
+      const cleaned = sorted.filter((x) => !lowballSet.has(x.id));
+      if (cleaned.length >= 3) {
+        lowballsRemoved = true;
+        return cleaned;
+      }
+    }
+    return sorted;
+  };
 
   const applyDominanceCap = (sorted: Entry[]): Entry[] => {
     if (!useScores || ownScore === undefined) return sorted;
@@ -253,9 +312,9 @@ export function estimateBallpark(
   };
 
   if (converted.length >= Math.max(2, Math.ceil(pool.length * 0.6)) && snapshot) {
-    items = converted.sort((a, b) => a.v - b.v);
+    items = stripLowballs(converted.sort((a, b) => a.v - b.v));
     const active = applyDominanceCap(items);
-    const trimmed = !useWeights && active.length >= 5 ? active.slice(1, -1) : active;
+    const trimmed = !useWeights && !lowballsRemoved && active.length >= 5 ? active.slice(1, -1) : active;
     const medPrimary = useWeights ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
     medPrimaryValue = medPrimary;
     const divRate = snapshot.units.divine;
@@ -295,10 +354,10 @@ export function estimateBallpark(
       .filter((x) => x.l.currency === dominantCurrency)
       .map((x) => {
         const info = weightInfo(x.l, x.score);
-        return { v: x.l.amount!, w: info.w, score: x.score, hasBetterTier: info.hasBetterTier };
+        return { id: x.l.id, account: x.l.account, v: x.l.amount!, w: info.w, score: x.score, hasBetterTier: info.hasBetterTier };
       })
       .sort((a, b) => a.v - b.v);
-    items = applyDominanceCap(raw);
+    items = applyDominanceCap(stripLowballs(raw));
     unitId = dominantCurrency;
     unitLabel = currencyName(dominantCurrency);
   }
@@ -312,7 +371,7 @@ export function estimateBallpark(
     }
   }
 
-  const trimmed = !useWeights && items.length >= 5 ? items.slice(1, -1) : items;
+  const trimmed = !useWeights && !lowballsRemoved && items.length >= 5 ? items.slice(1, -1) : items;
   const low = useWeights ? weightedQuantile(trimmed, 0.25) : quantile(trimmed.map((x) => x.v), 0.25);
   const med = useWeights ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
   const high = useWeights ? weightedQuantile(trimmed, 0.75) : quantile(trimmed.map((x) => x.v), 0.75);
@@ -348,6 +407,7 @@ export function estimateBallpark(
     conversions,
     ...(useScores ? { scoreWeighted: true } : {}),
     ...(note ? { note } : {}),
+    ...(lowballSet.size ? { lowballIds: [...lowballSet] } : {}),
     count: n,
     lowSample: n < 4,
     reliability,

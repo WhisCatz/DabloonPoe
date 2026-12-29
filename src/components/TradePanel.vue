@@ -30,6 +30,7 @@ import {
   presetPicks,
   SALE_TYPES,
   UNKNOWN_BASE,
+  flexibleModRows,
   tradeQuery,
   tradeRows,
   tradeUrl,
@@ -293,6 +294,7 @@ function toggleGroup(id: RowGroup) {
   nextTick(() => emit("layout"));
 }
 const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
+const flexibleMin = ref<number | null>(null);
 
 function apply(p: Preset) {
   preset.value = p;
@@ -321,6 +323,7 @@ function apply(p: Preset) {
     }
   }
   picks.value = next;
+  flexibleMin.value = null;
   syncGroupOpen();
 }
 // A new item: back to the options' defaults.
@@ -454,8 +457,40 @@ function toggleExclusions() {
 }
 const exclusionChoices=["chance","regal","alch","aug","transmute","vaal","chaos","exalted","divine"];
 
+const pinnedFlexKeys = computed(() => {
+  const sPlus = new Set([...rowRanks.value.entries()].filter(([, rk]) => rk === "S+").map(([k]) => k));
+  for (const r of found.value.rows) {
+    if (r.group === "total" && r.parts?.some((pk) => sPlus.has(pk))) sPlus.add(r.key);
+  }
+  return sPlus;
+});
+const flexRows = computed(() => (found.value.unique ? [] : flexibleModRows(found.value, picks.value, pinnedFlexKeys.value)));
+const suggestedFlexMin = computed(() => (flexRows.value.length >= 5 ? Math.max(3, flexRows.value.length - 2) : Math.max(2, flexRows.value.length - 1)));
+const nextFlexMin = computed(() => (flexibleMin.value === null ? suggestedFlexMin.value : Math.max(2, flexibleMin.value - 1)));
+const canSuggestFlexible = computed(() => flexRows.value.length >= 3 && (flexibleMin.value === null || flexibleMin.value > 2));
+const activeFlexibleMods = computed(() =>
+  flexibleMin.value !== null && flexRows.value.length >= 2 && flexibleMin.value < flexRows.value.length
+    ? { min: flexibleMin.value, pinnedKeys: [...pinnedFlexKeys.value] }
+    : undefined,
+);
+watch(
+  () => flexRows.value.length,
+  (len) => {
+    if (flexibleMin.value !== null && (len < 2 || flexibleMin.value >= len)) flexibleMin.value = null;
+  },
+);
+function applyFlexible() {
+  if (!canSuggestFlexible.value) return;
+  flexibleMin.value = nextFlexMin.value;
+  searchPrices();
+}
+function clearFlexible() {
+  flexibleMin.value = null;
+  searchPrices();
+}
+
 const currentQuery = (forSite = false) =>
-  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, states: states.value, minItemLevel: minimumItemLevel.value, minQuality: minimumQuality.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item, forSite), priceCurrency.value);
+  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, states: states.value, minItemLevel: minimumItemLevel.value, minQuality: minimumQuality.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined, flexibleMods: activeFlexibleMods.value }, props.item, forSite), priceCurrency.value);
 
 defineExpose({ search });
 /** An item whose base and kind are unknown, or no league yet: says so, and no search is sent. */
@@ -948,12 +983,16 @@ const divineToChaos = computed(() => {
           <div v-else-if="onlyOwnListings && opts.showEstimate !== false" class="estimate-card">
             <div class="est-head">{{ t("Estimated Value") }}</div>
             <div class="est-note">{{ t("Only your own listing matched") }}</div>
-            <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+            <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
+              <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+              <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+            </div>
           </div>
           <p class="total">
             {{ t("{n} results", { n: results.total.toLocaleString() }) }}
             <span v-if="results.unpriced" class="sub"> · {{ t("{n} unpriced omitted", { n: results.unpriced }) }}</span>
             <span v-if="results.exclusions.length" class="sub"> · {{ t("{shown} shown ({hidden} hidden)", { shown: results.listings.length, hidden: results.currencyHidden }) }}</span>
+            <button v-if="activeFlexibleMods" type="button" class="flex-chip" :title="t('Flexible mod matching active — click to require all ticked mods')" @click="clearFlexible">{{ t("Flex ≥ {k}/{n}", { k: activeFlexibleMods.min, n: flexRows.length }) }} ×</button>
             <span v-if="stale" class="stale"> · {{ t("changed: search again") }}</span>
           </p>
           <div class="results-scroll">
@@ -969,17 +1008,24 @@ const divineToChaos = computed(() => {
                 :compare-stats="itemStatKeys"
                 :compare-item="item"
                 :highlight-conversion="opts.highlightConversion"
+                :lowball-ids="ballpark?.lowballIds"
                 @layout="emit('layout')"
                 @error="(text) => (priceError = text)"
               />
-              <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && checkedCount" class="empty-box">
+              <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && (checkedCount || canSuggestFlexible)" class="empty-box">
                 <p class="empty">{{ t("Few matching listings.") }}</p>
-                <button type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                <div class="empty-actions">
+                  <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                  <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+                </div>
               </div>
             </template>
             <div v-else-if="!loading" class="empty-box">
               <p class="empty">{{ t("No matching listings.") }}</p>
-              <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+              <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
+                <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+              </div>
             </div>
           </div>
         </template>
@@ -1152,6 +1198,8 @@ p { margin: 0; }
 .trade-right .stale { color: var(--warn); font-weight: 500; }
 .results-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .empty-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45em; padding: 0.65em 0.45em; }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 0.35em; }
+.flex-chip { margin-left: 0.4em; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--field)); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; vertical-align: 0.04em; }
 .empty { padding: 0.65em 0.45em; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; }
 .empty-box .empty { padding: 0; }
 .rate-bar { flex: none; display: flex; justify-content: flex-end; padding-top: 0.2em; border-top: 1px solid var(--line); }
