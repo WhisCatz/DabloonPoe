@@ -7,10 +7,15 @@
     "overlay-*"
   ],
   "permissions": [
+    "core:app:allow-version",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "core:window:allow-internal-toggle-maximize",
     "core:window:allow-outer-position",
+    "core:window:allow-set-always-on-top",
     "core:window:allow-set-position",
+    "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     {
       "identifier": "opener:allow-open-url",

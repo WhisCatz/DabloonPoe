@@ -7,36 +7,32 @@ const overlayView = overlaySource.replace(/\r/g, "");
 
 // The overlay's × (no component test tooling in this repo: checked on the source).
 describe("overlay close button", () => {
-  const actions = overlayView.match(/<div ref="actions" class="actions">([\s\S]*?)\n\s*<\/div>/)?.[1] ?? "";
-  const buttons: string[] = [...(actions.match(/<button[\s\S]*?<\/button>/g) ?? [])];
+  const buttons: string[] = [...(titleBar.match(/<button[\s\S]*?<\/button>/g) ?? [])];
   const close = buttons[buttons.length - 1] ?? "";
 
-  it("is always there, last on the right, in the row every view shares", () => {
-    expect(close).toContain('class="icon close"');
+  it("is always there, last on the right, in the shared TitleBar every view renders", () => {
+    expect(close).toContain('class="close"');
     expect(close).not.toContain("v-if");
-    expect(buttons[buttons.length - 2]).toContain('class="icon pin"');
-    expect(overlayView.match(/name="x"/g)).toHaveLength(1);
-    // The row itself has no condition, and comes before the views.
-    expect(overlayView.indexOf('class="actions"')).toBeLessThan(overlayView.indexOf("<ScreenReadView"));
+    expect(overlayView).toContain("<TitleBar");
+    expect(overlayView.indexOf("<TitleBar")).toBeLessThan(overlayView.indexOf("<ScreenReadView"));
   });
 
-  it("looks like its neighbours, with a label, and turns red like the main window's", () => {
-    expect(close).toContain('<AppIcon name="x" style="width:18px;height:18px" />');
-    expect(close).toContain(`:title="t('Close')" :aria-label="t('Close')"`);
-    const red = titleBar.match(/button\.close:hover svg \{ background: (var\(--close\))/)![1];
-    expect(overlayView).toContain(`.actions .icon.close:hover { background: ${red};`);
+  it("looks like its neighbours, with a label, and turns red on hover", () => {
+    expect(close).toContain('<AppIcon name="x" />');
+    expect(close).toContain(':aria-label="t(\'Close\')"');
+    expect(titleBar).toContain(".buttons button.close:hover { background: var(--close); color: var(--bad-text); }");
   });
 
   it("closes with hide(), without starting a move or a resize", () => {
-    expect(close).toContain('@click="hide"');
+    expect(overlayView).toContain('@close="hide"');
     expect(overlayView).toMatch(/const hide = \(\) => \{ invalidateWindowWork\(\); return invoke\("hide_overlay"\); \};/);
     expect(overlayView).toMatch(/closest\("button, [^"]*"\)\) return;/);
-    const level = (rule: RegExp) => Number(overlayView.match(rule)![1]);
-    expect(level(/\.actions \{[^}]*z-index: (\d+)/)).toBeGreaterThan(level(/\.resize \{[^}]*z-index: (\d+)/));
+    const titleZ = Number(titleBar.match(/\.titlebar \{[\s\S]*?z-index:\s*(\d+)/)![1]);
+    const resizeZ = Number(overlayView.match(/\.resize \{[^}]*z-index: (\d+)/)![1]);
+    expect(titleZ).toBeGreaterThan(resizeZ);
   });
 
-  it("leaves room for the title in a narrow overlay", () => {
-    expect(overlayView).toContain("width: clamp(20px, 5.4vw, 28px)");
+  it("leaves room for wrapping titles and tabs", () => {
     expect(overlayView).toMatch(/\.tabs \{ display: flex; flex-wrap: wrap;/);
     expect(overlayView).toContain(".panel :deep(h2) { overflow-wrap: break-word; }");
   });
