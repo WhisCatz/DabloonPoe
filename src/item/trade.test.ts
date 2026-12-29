@@ -888,12 +888,15 @@ Item Level: 82
     const foundMagic = tradeRows(magicRing, data);
     const simMagic = presetPicks(foundMagic, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
     const exactMagic = presetPicks(foundMagic, "exact", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
-    const lifeKey = foundMagic.rows.find((r) => r.label.includes("maximum Life"))!.key;
-    const redKey = foundMagic.rows.find((r) => r.label.includes("reduced Attribute Requirements"))!.key;
+    const lifeKey = foundMagic.rows.find((r) => r.group === "prefix" && r.label.includes("maximum Life"))!.key;
+    const totalLifeKey = foundMagic.rows.find((r) => r.key === "t-pseudo_total_life")!.key;
+    const redKey = foundMagic.rows.find((r) => r.group === "suffix" && r.label.includes("reduced Attribute Requirements"))!.key;
     // Magic crafting base on Similar starts at tier minimum (110 / -20); Exact keeps rolled value (118 / -25).
     expect(simMagic[lifeKey]?.min).toBe(110);
+    expect(simMagic[totalLifeKey]?.min).toBe(110);
     expect(simMagic[redKey]?.max).toBe(-20);
     expect(exactMagic[lifeKey]?.min).toBe(118);
+    expect(exactMagic[totalLifeKey]?.min).toBe(118);
     expect(exactMagic[redKey]?.max).toBe(-25);
 
     // Rare item: at 100% keeps exact rolled value; at 80% floors at tier minimum instead of dropping below tier.

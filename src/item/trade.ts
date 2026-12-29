@@ -977,11 +977,15 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     } else {
       min = minimum(r.value, percent, r.negative);
       // Tier-minimum floor: Magic crafting bases start at the tier's bottom roll; other items never drop below tier min on initial Similar search.
-      if (preset === "similar" && isMod(r) && r.range) {
-        const floor = tierMinimum(r);
-        if (found.craftable && found.rarity === "Magic") min = floor;
-        else if (min < 0 && !r.negative) min = Math.min(min, floor);
-        else min = Math.max(min, floor);
+      if (preset === "similar") {
+        const singlePart = found.craftable && found.rarity === "Magic" && r.group === "total" && r.parts?.length === 1 ? byKey.get(r.parts[0]!) : undefined;
+        const ranged = isMod(r) && r.range ? r : singlePart && isMod(singlePart) && singlePart.range && singlePart.value === r.value ? singlePart : undefined;
+        if (ranged) {
+          const floor = tierMinimum(ranged);
+          if (found.craftable && found.rarity === "Magic") min = floor;
+          else if (min < 0 && !r.negative) min = Math.min(min, floor);
+          else min = Math.max(min, floor);
+        }
       }
     }
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };

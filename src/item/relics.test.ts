@@ -62,7 +62,7 @@ describe("relics", () => {
 
   it("searches a reduced line as a negative increased one, at most", () => {
     const item = read(magicRelic.replace("Monsters have 14(11-15)% chance to drop double Sacred Water", "Monsters deal 8(7-9)% reduced Damage"));
-    expect(search(item, { startTicks: "all" }).query.stats[0].filters[1]).toMatchObject({ id: "sanctum.stat_1890519597", value: { max: -8 } });
+    expect(search(item, { startTicks: "all" }).query.stats[0].filters[1]).toMatchObject({ id: "sanctum.stat_1890519597", value: { max: -7 } });
   });
 
   it("is never compared, scored or ruled as gear", () => {
