@@ -85,6 +85,12 @@ const minimumItemLevel = computed(() => {
   const n = Number(itemLevelInput.value);
   return useItemLevel.value && Number.isInteger(n) && n >= 1 && n <= 100 ? n : undefined;
 });
+const useQuality = ref(false);
+const qualityInput = ref(String(props.item.quality ?? ""));
+const minimumQuality = computed(() => {
+  const n = Number(qualityInput.value);
+  return useQuality.value && !props.item.qualityType && Number.isInteger(n) && n >= 1 && n <= 100 ? n : undefined;
+});
 /** The level searched: the item's at first, changed by the user. */
 const levelLimit = ref(props.item.requiredLevel ?? 1);
 function setLevelLimit(text: string) {
@@ -153,10 +159,10 @@ const rowRankMeta = computed(() => {
     if (rk) modRankByIdx.set(i, rk);
   });
   const allStatKeys = found.value.rows
-    .filter((r) => r.group !== "weapon" && r.group !== "defence" && r.group !== "total" && r.group !== "socket")
+    .filter((r) => r.group !== "waystone" && r.group !== "weapon" && r.group !== "defence" && r.group !== "total" && r.group !== "socket")
     .map((r) => ruleKey(r.label));
   for (const r of found.value.rows) {
-    if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
+    if (r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
     const key = ruleKey(r.label);
     const ownRuleRank = rankOfRule(ruleFor(rules, key, props.item.itemClass));
     const idx = modIndexOf(r);
@@ -190,7 +196,7 @@ const premiumKeys = computed(() => {
     if (type && isPremiumMod(ruleFor(rules, type, props.item.itemClass), mod.tier)) premiumModIdx.add(i);
   });
   for (const r of found.value.rows) {
-    if (r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
+    if (r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
     const rk = rowRanks.value.get(r.key);
     if (rk === "S+" || rk === "S") {
       out.add(r.key);
@@ -267,15 +273,15 @@ const itemStatKeys = computed(() => {
   return [...new Set(all.map((l) => statKey(bare(l))))];
 });
 
-/** Collapsible groups: Prefixes & Suffixes start open; others start open whenever any stat inside is checked. */
-const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix"];
+/** Collapsible groups: Waystone stats, Prefixes & Suffixes start open; others start open whenever any stat inside is checked. */
+const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["waystone", "weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix"];
 const groupOpen = ref<Record<string, boolean>>({});
 const isCollapsible = (id: RowGroup) => COLLAPSIBLE_GROUPS.includes(id);
 const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
 function syncGroupOpen() {
   const next: Record<string, boolean> = {};
   for (const id of COLLAPSIBLE_GROUPS) {
-    next[id] = id === "prefix" || id === "suffix" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
+    next[id] = id === "waystone" || id === "prefix" || id === "suffix" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
   }
   groupOpen.value = next;
 }
@@ -289,7 +295,7 @@ function apply(p: Preset) {
   preset.value = p;
   const next = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
   const cutoff: AutoTickRank = opts.value.autoTickPremium === false ? "off" : (opts.value.autoTickRank ?? "A");
-  if (p === "similar" && cutoff !== "off" && opts.value.startTicks !== "none") {
+  if (p === "similar" && cutoff !== "off" && opts.value.startTicks !== "none" && found.value.category !== "map.waystone") {
     // Prefer ticking combined total rows (e.g. Total Rarity, Total Spirit, Total Movement Speed) when their mods meet the rank cutoff.
     const AUTO_TOTAL_KEYS = new Set([
       "t-total_rarity",
@@ -322,6 +328,8 @@ watch(
     maxRequiredLevel.value = false;
     useItemLevel.value = false;
     itemLevelInput.value = String(props.item.itemLevel ?? "");
+    useQuality.value = false;
+    qualityInput.value = String(props.item.quality ?? "");
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     states.value = startStates();
     levelLimit.value = props.item.requiredLevel ?? 1;
@@ -336,6 +344,7 @@ watch(
 );
 
 const GROUPS: { id: RowGroup; title: string }[] = [
+  { id: "waystone", title: "Waystone stats" },
   { id: "weapon", title: "Weapon" },
   { id: "defence", title: "Defences" },
   { id: "total", title: "Pseudo Filters" },
@@ -349,7 +358,10 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "skill", title: "Granted skills" },
 ];
 const groups = computed(() =>
-  GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
+  GROUPS.map((g) => ({
+    ...g,
+    rows: found.value.rows.filter((r) => r.group === g.id && !(r.target.kind === "map" && r.target.id === "map_tier" && sameBase.value)),
+  })).filter((g) => g.rows.length),
 );
 /** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
@@ -400,9 +412,9 @@ function rowTitle(r: TradeRow): string {
 }
 
 /** A total or a defence shows its value; a modifier line already has it. */
-const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
+const isComputed = (r: TradeRow) => r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
-const step = (r: TradeRow) => (r.group === "socket" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
+const step = (r: TradeRow) => (r.group === "socket" || r.group === "waystone" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -440,7 +452,7 @@ function toggleExclusions() {
 const exclusionChoices=["chance","regal","alch","aug","transmute","vaal","chaos","exalted","divine"];
 
 const currentQuery = (forSite = false) =>
-  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, states: states.value, minItemLevel: minimumItemLevel.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item, forSite), priceCurrency.value);
+  withPriceCurrency(tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, rarity: rarity.value, states: states.value, minItemLevel: minimumItemLevel.value, minQuality: minimumQuality.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item, forSite), priceCurrency.value);
 
 defineExpose({ search });
 /** An item whose base and kind are unknown, or no league yet: says so, and no search is sent. */
@@ -682,7 +694,12 @@ const divineToChaos = computed(() => {
               {{ t("Item Level") }}
               <input v-model="itemLevelInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Item level minimum')" @click.stop />
             </label>
-            <p v-if="useItemLevel && minimumItemLevel === undefined" class="warn">{{ t("Enter 1–100.") }}</p>
+            <label v-if="!item.gem && !item.qualityType" class="check base">
+              <input v-model="useQuality" type="checkbox" />
+              {{ t("Quality") }}
+              <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
+            </label>
+            <p v-if="(useItemLevel && minimumItemLevel === undefined) || (useQuality && minimumQuality === undefined)" class="warn">{{ t("Enter 1–100.") }}</p>
           </div>
 
           <section class="pane drawer">

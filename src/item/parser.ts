@@ -28,6 +28,26 @@ export interface Defences {
   energyShield?: number;
 }
 
+export interface WaystoneStats {
+  tier?: number;
+  packSize?: number;
+  monsterRarity?: number;
+  monsterEffectiveness?: number;
+  itemRarity?: number;
+  dropChance?: number;
+  revives?: number;
+}
+
+const WAYSTONE_LINES: [keyof WaystoneStats, RegExp][] = [
+  ["tier", /^Waystone Tier:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["packSize", /^(?:Monster )?Pack Size:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["monsterRarity", /^Monster Rarity:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["monsterEffectiveness", /^(?:Monster Effectiveness|Magic Monsters):\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["itemRarity", /^Item Rarity:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["dropChance", /^Waystone Drop Chance:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+  ["revives", /^Revives Available:\s*\+?(\d+)%?(?:\s*\(augmented\))?$/i],
+];
+
 /** Defence lines of the properties section, English or French. */
 export const DEFENCE_LINES: [keyof Defences, RegExp][] = [
   ["armour", /^(?:Armour|Armadura|Armure) ?: (\d+)/],
@@ -80,6 +100,8 @@ export interface ParsedItem {
   weapon?: WeaponStats;
   /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
   defences?: Defences;
+  /** Parsed Waystone top-level properties (Pack Size, Monster Rarity, Revives, etc.). */
+  waystone?: WaystoneStats;
   /** The properties section's lines as shown ("Monster Pack Size: +17% (augmented)"…). */
   properties?: string[];
   /** Stackable items (currency, essences…): how many are in the stack. */
@@ -239,6 +261,20 @@ export function parseItem(text: string): ParsedItem | null {
       const m = re.exec(line.trim());
       if (m) (item.defences ??= {})[key] = Number(m[1]);
     }
+  }
+  if (/^Waystones?$/i.test(item.itemClass)) {
+    const ws: WaystoneStats = {};
+    for (const line of item.properties ?? []) {
+      for (const [key, re] of WAYSTONE_LINES) {
+        const m = re.exec(line.trim());
+        if (m) ws[key] = Number(m[1]);
+      }
+    }
+    if (ws.tier === undefined) {
+      const tierFromBase = /\(Tier (\d+)\)/i.exec(item.baseType);
+      if (tierFromBase) ws.tier = Number(tierFromBase[1]);
+    }
+    if (Object.keys(ws).length) item.waystone = ws;
   }
   return item;
 }

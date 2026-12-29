@@ -13,6 +13,8 @@ import uniqueHelmet from "./fixtures/unique-helmet.txt?raw";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
 import rareBoots from "./fixtures/rare-boots.txt?raw";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
+import rareWaystoneCurrent from "./fixtures/rare-waystone-current.txt?raw";
+import rareWaystoneT1 from "./fixtures/rare-waystone-t1.txt?raw";
 
 const data = modData as unknown as ModData;
 type Query = { query: Record<string, any> };
@@ -712,6 +714,91 @@ Has 2(1-2) Charm Slots (implicit)
     expect(charm).toBeDefined();
     expect(charm!.target.id).toBe("implicit.stat_1416292992");
     expect(charm!.value).toBe(2);
+  });
+
+  it("exposes Waystone key stats (map_filters) with Option A preset defaults and emits map_filters when ticked", () => {
+    const ws = parseItem(rareWaystoneCurrent)!;
+    const found = tradeRows(ws, data);
+    const wsRows = found.rows.filter((r) => r.group === "waystone");
+    expect(wsRows.map((r) => [r.target, r.value])).toEqual([
+      [{ kind: "map", id: "map_packsize" }, 20],
+      [{ kind: "map", id: "map_rare_monsters" }, 41],
+      [{ kind: "map", id: "map_magic_monsters" }, 13],
+      [{ kind: "map", id: "map_bonus" }, 80],
+      [{ kind: "map", id: "map_revives" }, 0],
+      [{ kind: "map", id: "map_tier" }, 15],
+    ]);
+
+    // Option A — Similar: waystone rows unticked, explicit mods unticked, # Modifiers ticked.
+    const simOpts = { ...DEFAULT_TRADE_OPTIONS, sameBase: true };
+    const sim = presetPicks(found, "similar", simOpts);
+    expect(sim["t-pseudo_number_of_affix_mods"]?.checked).toBe(true);
+    for (const r of wsRows) expect(sim[r.key]?.checked).toBe(false);
+    for (const r of found.rows.filter((r) => r.group === "prefix" || r.group === "suffix")) {
+      expect(sim[r.key]?.checked).toBe(false);
+    }
+    const simQuery = tradeQuery(found, sim, simOpts, ws) as Query;
+    expect(simQuery.query.filters.map_filters).toBeUndefined();
+
+    // Exact (with sameBase: true): waystone stats ticked at exact values, except map_tier (locked by base) and map_revives === 0.
+    const exactSameBase = presetPicks(found, "exact", simOpts);
+    expect(exactSameBase["map-map_packsize"]).toEqual({ checked: true, min: 20 });
+    expect(exactSameBase["map-map_rare_monsters"]).toEqual({ checked: true, min: 41 });
+    expect(exactSameBase["map-map_magic_monsters"]).toEqual({ checked: true, min: 13 });
+    expect(exactSameBase["map-map_bonus"]).toEqual({ checked: true, min: 80 });
+    expect(exactSameBase["map-map_revives"]?.checked).toBe(false);
+    expect(exactSameBase["map-map_tier"]?.checked).toBe(false);
+    const exactSameBaseQuery = tradeQuery(found, exactSameBase, simOpts, ws) as Query;
+    expect(exactSameBaseQuery.query.type).toBe("Waystone (Tier 15)");
+    expect(exactSameBaseQuery.query.filters.map_filters).toEqual({
+      filters: {
+        map_packsize: { min: 20 },
+        map_rare_monsters: { min: 41 },
+        map_magic_monsters: { min: 13 },
+        map_bonus: { min: 80 },
+      },
+    });
+
+    // Exact (with sameBase: false): map_tier is ticked and emitted in map_filters.
+    const catOpts = { ...DEFAULT_TRADE_OPTIONS, sameBase: false };
+    const exactCat = presetPicks(found, "exact", catOpts);
+    expect(exactCat["map-map_tier"]).toEqual({ checked: true, min: 15 });
+    const exactCatQuery = tradeQuery(found, exactCat, catOpts, ws) as Query;
+    expect(exactCatQuery.query.filters.map_filters.filters.map_tier).toEqual({ min: 15 });
+
+    // Base: all waystone rows unticked.
+    const base = presetPicks(found, "base", simOpts);
+    for (const r of wsRows) expect(base[r.key]?.checked).toBe(false);
+
+    // Revives > 0 IS ticked on Exact.
+    const t1 = parseItem(rareWaystoneT1)!;
+    const t1Found = tradeRows(t1, data);
+    const t1Exact = presetPicks(t1Found, "exact", simOpts);
+    expect(t1Exact["map-map_revives"]).toEqual({ checked: true, min: 1 });
+  });
+
+  it("emits type_filters.filters.quality only when minQuality is valid and ignores catalyst qualityType", () => {
+    const gloves = parseItem(rareGloves)!;
+    const found = tradeRows(gloves, data);
+    const picks = presetPicks(found, "similar", OPTIONS);
+
+    // Default: unticked (minQuality undefined -> no quality filter).
+    expect(DEFAULT_TRADE_OPTIONS.minQuality).toBeUndefined();
+    const defaultQ = tradeQuery(found, picks, OPTIONS, gloves) as Query;
+    expect(defaultQ.query.filters.type_filters.filters.quality).toBeUndefined();
+
+    // Valid minQuality emits quality: { min }.
+    const withQuality = tradeQuery(found, picks, { ...OPTIONS, minQuality: 20 }, gloves) as Query;
+    expect(withQuality.query.filters.type_filters.filters.quality).toEqual({ min: 20 });
+
+    // Invalid / out-of-range values are ignored.
+    const invalidQ = tradeQuery(found, picks, { ...OPTIONS, minQuality: 0 }, gloves) as Query;
+    expect(invalidQ.query.filters.type_filters.filters.quality).toBeUndefined();
+
+    // Catalyst qualityType is ignored even if minQuality is passed.
+    const catalyzed = parseItem(rareGloves.replace("Quality: +20% (augmented)", "Quality (Attack Modifiers): +20% (augmented)"))!;
+    const catQ = tradeQuery(found, picks, { ...OPTIONS, minQuality: 20 }, catalyzed) as Query;
+    expect(catQ.query.filters.type_filters.filters.quality).toBeUndefined();
   });
 });
 
