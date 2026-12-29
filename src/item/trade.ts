@@ -27,6 +27,8 @@ export interface TradeOptions {
   maxRequiredLevel?: number;
   /** Optional minimum item level, independent of equip requirements. */
   minItemLevel?: number;
+  /** Optional minimum item quality (ignored for catalyst qualityType and gems). */
+  minQuality?: number;
   /** Each value is searched from this share of the item's, in percent: 100 = the exact value. */
   minPercent: number;
   /** Which listings (the trade site's "status"); Instant Buyout by default. */
@@ -186,7 +188,7 @@ const COPIED_CATEGORIES = new Map(Object.entries(CATEGORIES).map(([cls, category
 /** Shown instead of searching for an item whose base and kind are both unknown. */
 export const UNKNOWN_BASE = "DabloonPoe doesn't know this item's base type, so no search was sent.";
 
-export type RowGroup = "weapon" | "defence" | "total" | "socket" | "implicit" | "prefix" | "suffix" | "unique" | "enchant" | "skill" | "rune";
+export type RowGroup = "waystone" | "weapon" | "defence" | "total" | "socket" | "implicit" | "prefix" | "suffix" | "unique" | "enchant" | "skill" | "rune";
 export type ModOrigin = "fractured" | "desecrated" | "crafted" | "corrupted";
 
 /** One thing the search can ask for. */
@@ -197,9 +199,12 @@ export interface TradeRow {
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
-  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
+  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), equipment filter ("ev", "pdps"…), or map filter ("map_packsize"…). */
   /** alts: the same text's other stat ids; weighted: combined stats (weightedOverlay in-overlay to stay under unauthenticated complexity limits, full weighted on site). */
-  target: { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; weightedOverlay?: string[]; alwaysWeight?: boolean; explicitId?: string } | { kind: "equipment"; id: string };
+  target:
+    | { kind: "stat"; id: string; alts?: string[]; weighted?: string[]; weightedOverlay?: string[]; alwaysWeight?: boolean; explicitId?: string }
+    | { kind: "equipment"; id: string }
+    | { kind: "map"; id: string };
   /** Special mod origin (Fractured, Desecrated, Crafted, Corrupted) that can be searched specifically or as a generic explicit. */
   origin?: ModOrigin;
   /** The item's value (negative for a "reduced" line searched as "increased"). */
@@ -616,9 +621,25 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     }
   };
 
-  // Waystones: expose the official "# Modifiers" pseudo stat (essential for pricing 6-8 mod maps).
+  // Waystones: expose top-level Waystone stats (map_filters) and the official "# Modifiers" pseudo stat.
   const isWaystone = category === "map.waystone" || /^Waystones?$/i.test(item.itemClass);
   if (isWaystone) {
+    const ws = item.waystone;
+    if (ws) {
+      const wsFields: [number | undefined, string, string][] = [
+        [ws.packSize, "map_packsize", "Pack Size"],
+        [ws.monsterRarity, "map_rare_monsters", "Monster Rarity"],
+        [ws.monsterEffectiveness, "map_magic_monsters", "Monster Effectiveness"],
+        [ws.itemRarity, "map_iir", "Item Rarity"],
+        [ws.dropChance, "map_bonus", "Waystone Drop Chance"],
+        [ws.revives, "map_revives", "Revives Available"],
+        [ws.tier, "map_tier", "Waystone Tier"],
+      ];
+      for (const [value, id, label] of wsFields) {
+        if (value === undefined) continue;
+        rows.push({ key: `map-${id}`, group: "waystone", label, target: { kind: "map", id }, value });
+      }
+    }
     const affixCount = item.mods.filter((m) => m.kind === "prefix" || m.kind === "suffix").length;
     if (affixCount > 0) {
       rows.push({
@@ -859,6 +880,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         checked = preset === "exact" ? totalTicked(r, (part) => isMod(part) && wanted(part)) : false;
       } else if (isMod(r)) {
         checked = preset === "exact" && ownRow(r);
+      } else if (r.group === "waystone") {
+        checked = preset === "exact" && !(r.target.id === "map_tier" && options.sameBase) && !(r.target.id === "map_revives" && r.value === 0);
       } else if (r.group === "skill" && r.target.id.includes("|")) {
         checked = true;
       } else if (r.group === "enchant") {
@@ -882,7 +905,9 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       continue;
     }
     const min =
-      r.key === "t-pseudo_number_of_affix_mods" || r.key === "t-pseudo_number_of_uses_remaining"
+      r.key === "t-pseudo_number_of_affix_mods" ||
+      r.key === "t-pseudo_number_of_uses_remaining" ||
+      (r.group === "waystone" && (r.target.id === "map_tier" || r.target.id === "map_revives"))
         ? r.value
         : minimum(r.value, percent, r.negative);
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
@@ -916,8 +941,10 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     }
     return r.origin && p.useOrigin && id.startsWith("explicit.") ? `${r.origin}.${id.slice("explicit.".length)}` : id;
   };
+  const byCategory = !!found.category && (!found.resolved || (!found.unique && !options.sameBase));
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
+  const mapFilters: Record<string, { min?: number; max?: number }> = {};
   for (const r of found.rows) {
     const p = picks[r.key];
     if (!p?.checked) continue;
@@ -925,7 +952,9 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
-    else if (r.target.weighted) {
+    else if (r.target.kind === "map") {
+      if (!(r.target.id === "map_tier" && !byCategory)) mapFilters[r.target.id] = value;
+    } else if (r.target.weighted) {
       const ids = forSite ? r.target.weighted : (r.target.weightedOverlay ?? r.target.weighted);
       if (forSite || r.target.alwaysWeight) {
         either.push({
@@ -946,7 +975,6 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => statFilter(resolveOrigin(id, r, p), value)) });
     else filters.push(statFilter(resolveOrigin(r.target.id, r, p), value));
   }
-  const byCategory = !!found.category && (!found.resolved || (!found.unique && !options.sameBase));
   const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : "nonunique";
   const typeFilters: Record<string, unknown> = { rarity: { option: rarity } };
   if (byCategory) typeFilters.category = { option: found.category };
@@ -957,10 +985,17 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     status: { option: status },
     stats: [{ type: "and", filters }, ...either],
     filters: {
-      type_filters: { filters: { ...typeFilters, ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}) } },
+      type_filters: {
+        filters: {
+          ...typeFilters,
+          ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}),
+          ...(Number.isInteger(options.minQuality) && options.minQuality! >= 1 && options.minQuality! <= 100 && !item.qualityType ? { quality: { min: options.minQuality } } : {}),
+        },
+      },
       ...(asked.length ? { misc_filters: { filters: Object.fromEntries(asked) } } : {}),
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
+      ...(Object.keys(mapFilters).length ? { map_filters: { filters: mapFilters } } : {}),
     },
   };
   if (!byCategory && found.resolved) query.type = found.base;

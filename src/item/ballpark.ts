@@ -270,6 +270,21 @@ export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 5): Pic
       next[r.key] = { ...p };
       continue;
     }
+    if (r.group === "waystone") {
+      if (p.min !== undefined && Number.isFinite(p.min)) {
+        const floor = r.target.id === "map_revives" ? 0 : 1;
+        if (p.min <= floor) {
+          next[r.key] = { checked: true, min: p.min };
+        } else {
+          const relaxed = Math.floor(p.min * factor);
+          const stepped = relaxed >= p.min ? p.min - 1 : relaxed;
+          next[r.key] = { checked: true, min: Math.max(floor, stepped) };
+        }
+      } else {
+        next[r.key] = { checked: true };
+      }
+      continue;
+    }
     if (p.min !== undefined && Number.isFinite(p.min)) {
       const relaxed = p.min > 0 ? p.min * factor : p.min / factor;
       let rounded = Math.abs(r.value) < 10 ? Math.floor(relaxed * 10) / 10 : Math.floor(relaxed);

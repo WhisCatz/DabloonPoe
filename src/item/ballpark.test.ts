@@ -147,6 +147,28 @@ describe("relaxPicks", () => {
     expect(relaxPicks(found, picks).s).toEqual({ checked: true, min: 2 });
     expect(relaxPicks(found, picks).unticked).toEqual({ checked: false, min: 100 });
   });
+
+  it("keeps integer stepping on waystone rows (floor 0 for revives, 1 for others)", () => {
+    const found = {
+      rows: [
+        { key: "map-map_packsize", group: "waystone", label: "Pack Size", target: { kind: "map", id: "map_packsize" }, value: 20 },
+        { key: "map-map_revives", group: "waystone", label: "Revives Available", target: { kind: "map", id: "map_revives" }, value: 2 },
+        { key: "map-map_tier", group: "waystone", label: "Waystone Tier", target: { kind: "map", id: "map_tier" }, value: 5 },
+      ],
+    } as unknown as TradeRows;
+    const picks: Picks = {
+      "map-map_packsize": { checked: true, min: 20 },
+      "map-map_revives": { checked: true, min: 2 },
+      "map-map_tier": { checked: true, min: 5 },
+    };
+    const once = relaxPicks(found, picks, 5);
+    expect(once["map-map_packsize"]).toEqual({ checked: true, min: 19 });
+    expect(once["map-map_revives"]).toEqual({ checked: true, min: 1 });
+    expect(once["map-map_tier"]).toEqual({ checked: true, min: 4 });
+    const twice = relaxPicks(found, { ...once, "map-map_tier": { checked: true, min: 1 } }, 5);
+    expect(twice["map-map_revives"]).toEqual({ checked: true, min: 0 });
+    expect(twice["map-map_tier"]).toEqual({ checked: true, min: 1 });
+  });
 });
 
 describe("createSearchCache", () => {

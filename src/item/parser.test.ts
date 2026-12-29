@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { affixSlots, parseItem } from "./parser";
 import rareBoots from "./fixtures/rare-boots.txt?raw";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
+import rareWaystone from "./fixtures/rare-waystone.txt?raw";
+import rareWaystoneT1 from "./fixtures/rare-waystone-t1.txt?raw";
+import rareWaystoneCurrent from "./fixtures/rare-waystone-current.txt?raw";
 
 const fixtures: Record<string, string> = { "rare-gloves.txt": rareGloves, "rare-boots.txt": rareBoots };
 const fixture = (name: string) => fixtures[name];
@@ -66,6 +69,37 @@ describe("parseItem", () => {
     const item = parseItem(text)!;
     expect(item.baseType).toBe("Charmed Shoes");
     expect(affixSlots(item)).toEqual({ prefixes: { used: 1, max: 3 }, suffixes: { used: 0, max: 3 } });
+  });
+
+  it("parses Waystone properties for current PoE2 wording, legacy labels, (augmented), and tier fallback", () => {
+    const current = parseItem(rareWaystoneCurrent)!;
+    expect(current.waystone).toEqual({
+      tier: 15,
+      revives: 0,
+      packSize: 20,
+      monsterRarity: 41,
+      monsterEffectiveness: 13,
+      dropChance: 80,
+    });
+
+    const legacy = parseItem(rareWaystone)!;
+    expect(legacy.waystone).toEqual({
+      tier: 15,
+      revives: 0,
+      packSize: 17,
+      monsterEffectiveness: 29,
+      itemRarity: 34,
+    });
+
+    const t1 = parseItem(rareWaystoneT1)!;
+    expect(t1.waystone).toEqual({
+      tier: 1,
+      revives: 1,
+      itemRarity: 14,
+      packSize: 23,
+      monsterRarity: 23,
+      dropChance: 80,
+    });
   });
 
   it("returns null for text that is not an item", () => {
