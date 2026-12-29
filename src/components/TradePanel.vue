@@ -533,11 +533,13 @@ const stale = computed(() => !!results.value && (results.value.query !== JSON.st
 /** The currency choices changed since then: the line under them says what to press. */
 const currencyStale = computed(() => !!results.value && (results.value.currency !== priceCurrency.value || results.value.exclusions.join() !== excludedCurrencies.value.join()));
 
+let fetchingFor: SearchResults | null = null;
 async function fetchMore() {
   const r = results.value;
-  if (!r) return;
+  if (!r || fetchingFor === r) return;
   const next = r.ids.slice(r.fetched, r.fetched + 10);
   if (!next.length) return;
+  fetchingFor = r;
   loading.value = true;
   try {
     const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
@@ -555,6 +557,7 @@ async function fetchMore() {
   } catch (e) {
     if (results.value === r) priceError.value = errorText(e);
   } finally {
+    if (fetchingFor === r) fetchingFor = null;
     if (results.value === r) loading.value = false;
     refreshRateLimit();
     nextTick(() => emit("layout"));

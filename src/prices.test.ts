@@ -204,4 +204,99 @@ describe("economy snapshot refresh", () => {
     expect(uniqueNinjaUrl("Headhunter")).toBe("https://poe.ninja/poe2/economy/new/unique-accessories/headhunter-heavy-belt");
   });
 
+  it("refreshes loadLeagues after MAX_AGE or on forced refresh, keeping cached list on error", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000_000);
+      let version = 1;
+      let failLeagues = false;
+      invoke.mockImplementation(async (command) => {
+        if (command === "price_leagues") {
+          if (failLeagues) throw new Error("network blip");
+          return [{ name: `League ${version}`, displayName: `League ${version}`, indexed: true, hardcore: false, url: `league-${version}` }];
+        }
+        return {
+          items: [{ id: "exalted", name: "Exalted Orb" }],
+          lines: [{ id: "exalted", primaryValue: 1 }],
+        };
+      });
+
+      const { loadLeagues, prices, refreshPrices } = await import("./prices");
+      const first = await loadLeagues();
+      expect(first.map((l) => l.name)).toEqual(["League 1"]);
+
+      // Within MAX_AGE: cached, no extra IPC call.
+      version = 2;
+      await loadLeagues();
+      expect(invoke.mock.calls.filter(([c]) => c === "price_leagues")).toHaveLength(1);
+      expect(prices.leagues.map((l) => l.name)).toEqual(["League 1"]);
+
+      // After MAX_AGE: refreshes automatically.
+      vi.setSystemTime(1_000_000_000 + 60 * 60 * 1000);
+      await loadLeagues();
+      expect(invoke.mock.calls.filter(([c]) => c === "price_leagues")).toHaveLength(2);
+      expect(prices.leagues.map((l) => l.name)).toEqual(["League 2"]);
+
+      // Forced refreshPrices refreshes leagues even within MAX_AGE.
+      vi.setSystemTime(1_000_000_000 + 65 * 60 * 1000);
+      version = 3;
+      await refreshPrices({ enabled: true, league: "League 3" } as never, true);
+      expect(invoke.mock.calls.filter(([c]) => c === "price_leagues")).toHaveLength(3);
+      expect(prices.leagues.map((l) => l.name)).toEqual(["League 3"]);
+      expect(prices.snapshot?.leagueUrl).toBe("league-3");
+
+      // Transient failure after expiry: keeps previous cached list.
+      vi.setSystemTime(1_000_000_000 + 130 * 60 * 1000);
+      failLeagues = true;
+      const kept = await loadLeagues();
+      expect(kept.map((l) => l.name)).toEqual(["League 3"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("caps concurrency on poe.ninja exchange and unique category fetches", async () => {
+    const inFlight = { overview: 0, unique: 0 };
+    const maxInFlight = { overview: 0, unique: 0 };
+    const counts = { overview: 0, unique: 0 };
+
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "price_leagues") return [{ name: "New", indexed: true, hardcore: false, url: "new" }];
+      if (command === "price_overview") {
+        counts.overview++;
+        inFlight.overview++;
+        maxInFlight.overview = Math.max(maxInFlight.overview, inFlight.overview);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight.overview--;
+        return {
+          items: [{ id: args.category, name: `${args.category} item` }],
+          lines: [{ id: args.category, primaryValue: 1 }],
+        };
+      }
+      if (command === "price_unique_overview") {
+        counts.unique++;
+        inFlight.unique++;
+        maxInFlight.unique = Math.max(maxInFlight.unique, inFlight.unique);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight.unique--;
+        return {
+          lines: [{ name: `${args.category} unique`, primaryValue: 10, listingCount: 5 }],
+        };
+      }
+      return undefined;
+    });
+
+    const { prices, refreshPrices } = await import("./prices");
+    await refreshPrices({ enabled: true, league: "New" } as never, true);
+
+    expect(counts.overview).toBe(15);
+    expect(counts.unique).toBe(8);
+    expect(maxInFlight.overview).toBeLessThanOrEqual(4);
+    expect(maxInFlight.overview).toBeGreaterThanOrEqual(2);
+    expect(maxInFlight.unique).toBeLessThanOrEqual(4);
+    expect(maxInFlight.unique).toBeGreaterThanOrEqual(2);
+    expect(prices.snapshot?.categories).toBe(15);
+    expect(Object.keys(prices.snapshot?.uniques ?? {})).toHaveLength(8);
+  });
+
 });

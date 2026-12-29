@@ -103,6 +103,15 @@ impl Limiter {
             .max()
     }
 
+    /// Atomically checks the rate limit and records a sent timestamp if allowed.
+    fn try_acquire(&mut self, now: Instant) -> Result<(), (u64, String)> {
+        if let Some(secs) = self.wait(now) {
+            return Err((secs, self.block_source.clone()));
+        }
+        self.sent.push_back(now);
+        Ok(())
+    }
+
     /// Reads the limits from a response: "X-Rate-Limit-Ip: 5:10:60,15:60:300" (max:period:penalty).
     /// Returns true if GGG rate-limit headers were present (false on Cloudflare-only 429s).
     fn learn(&mut self, headers: &reqwest::header::HeaderMap, now: Instant, is_429: bool) -> bool {
@@ -329,15 +338,13 @@ fn header_summary(headers: &reqwest::header::HeaderMap) -> String {
 }
 
 async fn ask(kind: Kind, request: reqwest::RequestBuilder) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
-    if let Some(secs) = with_limiter(kind, |l| l.wait(Instant::now())) {
-        let source = with_limiter(kind, |l| l.block_source.clone());
+    if let Err((secs, source)) = with_limiter(kind, |l| l.try_acquire(Instant::now())) {
         return Err(match source.as_str() {
             "cloudflare" => format!("wait:cf:{secs}"),
             "ggg" => format!("wait:ggg:{secs}"),
             _ => format!("wait:{secs}"),
         });
     }
-    with_limiter(kind, |l| l.sent.push_back(Instant::now()));
     let response = request.send().await.map_err(|e| e.to_string())?;
     let now = Instant::now();
     let status = response.status();
@@ -406,6 +413,27 @@ mod tests {
         // 2 sent of 3: the margin keeps the third for the user's own use of the site.
         assert_eq!(limiter.wait(now + Duration::from_secs(1)), Some(10));
         assert_eq!(limiter.wait(now + Duration::from_secs(11)), None);
+    }
+
+    #[test]
+    fn try_acquire_is_atomic_and_preserves_block_source() {
+        let now = Instant::now();
+        let mut limiter = Limiter::new(&[(3, 10)]);
+        assert_eq!(limiter.try_acquire(now), Ok(()));
+        assert_eq!(limiter.try_acquire(now), Ok(()));
+        assert_eq!(limiter.sent.len(), 2);
+
+        // Next call hits the local safety margin: must fail without recording a 3rd timestamp.
+        let err = limiter.try_acquire(now + Duration::from_secs(1)).unwrap_err();
+        assert_eq!(err, (10, String::new()));
+        assert_eq!(limiter.sent.len(), 2);
+
+        // Active server lockout must return both wait duration and block_source in one step.
+        limiter.blocked_until = Some(now + Duration::from_secs(45));
+        limiter.block_source = "cloudflare".into();
+        let err = limiter.try_acquire(now + Duration::from_secs(20)).unwrap_err();
+        assert_eq!(err, (26, "cloudflare".into()));
+        assert_eq!(limiter.sent.len(), 2);
     }
 
     #[test]

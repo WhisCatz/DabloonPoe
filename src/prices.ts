@@ -146,10 +146,19 @@ function adoptNewer() {
   if (stored && (!prices.snapshot || stored.fetchedAt > prices.snapshot.fetchedAt || (stored.league === prices.snapshot.league && stored.fetchedAt === prices.snapshot.fetchedAt && (stored.categories ?? 0) > (prices.snapshot.categories ?? 0)))) prices.snapshot = stored;
 }
 
-export async function loadLeagues(): Promise<PriceLeague[]> {
-  if (!prices.leagues.length) {
-    const all = await invoke<PriceLeague[]>("price_leagues");
-    prices.leagues = all.filter((l) => !/early access/i.test(l.name));
+let leaguesFetchedAt = 0;
+
+export async function loadLeagues(force = false): Promise<PriceLeague[]> {
+  const fresh = prices.leagues.length > 0 && Date.now() - leaguesFetchedAt < MAX_AGE;
+  if (force || !fresh) {
+    try {
+      const all = await invoke<PriceLeague[]>("price_leagues");
+      prices.leagues = all.filter((l) => !/early access/i.test(l.name));
+      leaguesFetchedAt = Date.now();
+    } catch (e) {
+      if (!prices.leagues.length) throw e;
+      debugLog(`prices: leagues refresh failed, keeping cached list: ${e}`);
+    }
   }
   return prices.leagues;
 }
@@ -160,8 +169,8 @@ export function currentLeague(leagues: PriceLeague[]): string {
 }
 
 /** The league the settings point to; empty = the current softcore trade league. */
-export async function resolveLeague(league: string): Promise<string> {
-  const name = league || currentLeague(await loadLeagues());
+export async function resolveLeague(league: string, force = false): Promise<string> {
+  const name = league || currentLeague(await loadLeagues(force));
   if (!name) throw new Error("poe.ninja lists no current league");
   return name;
 }
@@ -229,6 +238,27 @@ function readOverviews(overviews: (Overview & { page?: string })[]): Pick<Snapsh
   return { values, units, trends, pages, primary: core?.primary };
 }
 
+const FETCH_CONCURRENCY = 4;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+  shouldStop?: () => boolean,
+): Promise<R[]> {
+  const out: R[] = [];
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      if (shouldStop?.()) return;
+      const index = next++;
+      out[index] = await fn(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 let loading: Promise<void> | null = null;
 let loadingKey: string | null = null;
 let generation = 0;
@@ -250,7 +280,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
     try {
       adoptNewer();
       if (!force && noLeague.at > Date.now()) return;
-      league = await resolveLeague(settings.league ?? "");
+      league = await resolveLeague(settings.league ?? "", force);
       noLeague = { fails: 0, at: 0 };
       if (mine !== generation) return;
       // Never show quotes from the previous league while this league is loading.
@@ -283,8 +313,10 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
       const partial = !!s && !complete && !!s.missing?.length;
       const wanted = partial && fresh && !force ? CATEGORIES.filter((c) => s.missing!.includes(c)) : CATEGORIES;
       const failures: string[] = [];
-      const answers = await Promise.all(
-        wanted.map((category) =>
+      const answers = await mapWithConcurrency(
+        wanted,
+        FETCH_CONCURRENCY,
+        (category) =>
           invoke<Overview>("price_overview", { league, category }).then(
             (o) => [{ ...o, page: CATEGORY_PAGES[category] }],
             (e) => {
@@ -293,9 +325,9 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
               return [];
             },
           ),
-        ),
+        () => mine !== generation,
       );
-      const leagueUrl = (await loadLeagues().catch(() => [] as PriceLeague[])).find((l) => l.name === league)?.url ?? s?.leagueUrl;
+      const leagueUrl = (await loadLeagues(force && !!(settings.league ?? "")).catch(() => [] as PriceLeague[])).find((l) => l.name === league)?.url ?? s?.leagueUrl;
       if (mine !== generation) return;
       failures.sort();
       const got = readOverviews(answers.flat());
@@ -420,8 +452,10 @@ export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string
 
 /** Best-effort background fetch of poe.ninja unique item overviews; never breaks currency prices. */
 async function refreshUniquePrices(league: string, mine: number): Promise<void> {
-  const answers = await Promise.all(
-    UNIQUE_CATEGORIES.map((category) =>
+  const answers = await mapWithConcurrency(
+    UNIQUE_CATEGORIES,
+    FETCH_CONCURRENCY,
+    (category) =>
       invoke<UniqueOverview | undefined>("price_unique_overview", { league, category }).then(
         (o) => (o && Array.isArray(o.lines) ? [{ ...o, page: UNIQUE_CATEGORY_PAGES[category] }] : []),
         (e) => {
@@ -429,7 +463,7 @@ async function refreshUniquePrices(league: string, mine: number): Promise<void> 
           return [];
         },
       ),
-    ),
+    () => mine !== generation,
   );
   if (mine !== generation) return;
   const uniques = readUniqueOverviews(answers.flat());
