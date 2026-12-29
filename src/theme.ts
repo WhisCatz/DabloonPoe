@@ -1,5 +1,5 @@
-/** Slate and gold is DabloonPoe's default look (slate.css); Midnight copper and Minimal are the alternatives. */
-export const THEMES = ["slate", "midnight", "minimal"] as const;
+/** Ashen Reliquary is DabloonPoe's default look (ashen.css); Vellum & Silver (light), Slate, Midnight, and Minimal are alternatives. */
+export const THEMES = ["ashen", "vellum", "slate", "midnight", "minimal"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Last theme read from the settings, shared by every window (same origin), read before the first render. */
@@ -7,7 +7,7 @@ export const THEME_CACHE_KEY = "dabloonpoe.theme";
 
 /** Missing and unsupported settings use the main theme. */
 export function normalizeTheme(value: unknown): Theme {
-  return THEMES.find((theme) => theme === value) ?? "slate";
+  return THEMES.find((theme) => theme === value) ?? "ashen";
 }
 
 function cache(): Storage | undefined {

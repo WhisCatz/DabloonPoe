@@ -10,6 +10,13 @@ const MAIN_LABEL: &str = "main";
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        if let (Some(game), Ok(size)) = (crate::win::game_client_rect(), window.outer_size()) {
+            let x = game.left + ((game.width - size.width as i32) / 2).max(0);
+            let y = game.top + ((game.height - size.height as i32) / 2).max(0);
+            let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        } else {
+            let _ = window.center();
+        }
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();

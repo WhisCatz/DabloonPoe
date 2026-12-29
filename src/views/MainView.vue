@@ -7,6 +7,7 @@ import OptionsPanel from "../components/OptionsPanel.vue";
 import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
 import TitleBar from "../components/TitleBar.vue";
+import FrameOrnaments from "../components/FrameOrnaments.vue";
 import CrashDialog from "../components/CrashDialog.vue";
 import UpdateDialog from "../components/UpdateDialog.vue";
 import WhatsNew from "../components/WhatsNew.vue";
@@ -145,8 +146,10 @@ onUnmounted(() => {
 
 <template>
   <div class="window">
+  <FrameOrnaments />
   <TitleBar
     @closing="dismissMainView"
+    :league="prices.snapshot?.league"
     :options-open="optionsOpen"
     :help-open="helpOpen"
     :missing-account="!!settings && !settings.trade?.account?.trim()"

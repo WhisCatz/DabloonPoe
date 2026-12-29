@@ -1,0 +1,165 @@
+/*
+ * The "ashen" theme (Ashen Reliquary — default): warm charcoal-olive stone over a carved
+ * Bestiary Tapestry deep-bg (~36–38% visibility), editorial Crimson Pro headings with Karla body,
+ * fading-end separators, flattened outer panes, and ornate silver left-right bracket accents.
+ * Scoped entirely inside :root[data-theme="ashen"].
+ */
+:root[data-theme="ashen"] {
+  --relief: url("./assets/ashen/bestiary-bg.webp");
+  --relief-glass: -webkit-cross-fade(linear-gradient(#0000, #0000), var(--relief), var(--glass));
+  --ashen-line: color-mix(in srgb, var(--silver) 22%, transparent);
+  --ashen-strong: color-mix(in srgb, var(--silver) 48%, transparent);
+  --ashen-frame: color-mix(in srgb, var(--silver) 38%, transparent);
+  --ashen-fade: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--silver-dim) 60%, transparent) 18%, color-mix(in srgb, var(--silver) 75%, transparent) 50%, color-mix(in srgb, var(--silver-dim) 60%, transparent) 82%, transparent 100%);
+  --surface: color-mix(in srgb, var(--pane-solid) 72%, transparent);
+  --surface-lit: color-mix(in srgb, var(--plain-lit) 86%, transparent);
+  --surface-raised: color-mix(in srgb, var(--raised) 84%, transparent);
+
+  --pane: var(--surface);
+  --defence: var(--surface);
+  --implicit: var(--surface);
+  --prefix: var(--surface);
+  --suffix: var(--surface);
+  --plain: var(--surface);
+  --defence-lit: var(--surface-lit);
+  --implicit-lit: var(--surface-lit);
+  --prefix-lit: var(--surface-lit);
+  --suffix-lit: var(--surface-lit);
+  --plain-lit: var(--surface-lit);
+  --info-pane: color-mix(in srgb, var(--raised) 88%, transparent);
+
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--silver-dim) 55%, var(--raised)); border-color: var(--lead-solid); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--silver); }
+
+  /* Full-window carved Bestiary Tapestry background (~36% relief visibility behind readable text) */
+  :is(.panel, .window, .dialog) {
+    position: relative;
+    background-color: var(--lead);
+    background-image:
+      radial-gradient(ellipse at 50% 48%, color-mix(in srgb, var(--pane-solid) 58%, transparent) 12%, color-mix(in srgb, var(--lead-solid) 78%, transparent) 100%),
+      var(--relief-glass);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    border: 1px solid var(--frame, var(--ashen-frame));
+  }
+  .panel { border-radius: 4px; }
+  .dialog { --relief-glass: var(--relief); border-radius: 4px; }
+
+  /* Editorial serif display headings, Karla body */
+  :is(h1, h2, h3, .titlebar .title, .item-head h2) {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
+  }
+
+  /* Seamless headers with fading-end hairline separator */
+  :is(.item-head, .titlebar) {
+    background: transparent;
+    border-bottom: none;
+    position: relative;
+  }
+  :is(.item-head, .titlebar)::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 1px;
+    background: var(--ashen-fade);
+    pointer-events: none;
+  }
+
+  /* Flattened outer panes so the carved deep-bg breathes without nested boxes */
+  .pane {
+    background: color-mix(in srgb, var(--pane-solid) 52%, transparent);
+    border: 1px solid color-mix(in srgb, var(--silver) 14%, transparent);
+    border-radius: 4px;
+  }
+  .glass-row {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+  }
+  .glass-row:hover {
+    background: var(--surface-raised);
+    border-color: var(--ashen-line);
+  }
+  .glass-row:is(.on, .lit) {
+    background: var(--surface-lit);
+    border-color: var(--ashen-strong);
+  }
+
+  .tab-label {
+    background: transparent;
+    color: var(--role-text);
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  /* Underline-style top bar tabs */
+  .top-bar button {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+  .top-bar button:hover:not(.active) {
+    background: transparent;
+    color: var(--text);
+  }
+  .top-bar button.active {
+    background: transparent;
+    color: var(--text);
+    border-bottom-color: var(--silver);
+  }
+
+  /* Silver-cornered smaller bentos (Estimated Value card & primary Search button) */
+  :is(.estimate-card, button.primary) {
+    position: relative;
+    border: 1px solid var(--ashen-strong);
+    border-radius: 3px;
+  }
+  .estimate-card {
+    background: var(--surface-raised);
+  }
+  :is(.estimate-card, button.primary)::before,
+  :is(.estimate-card, button.primary)::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    width: 7px;
+    pointer-events: none;
+    border-top: 2px solid var(--silver);
+    border-bottom: 2px solid var(--silver);
+  }
+  :is(.estimate-card, button.primary)::before { left: -1px; border-left: 2px solid var(--silver); }
+  :is(.estimate-card, button.primary)::after { right: -1px; border-right: 2px solid var(--silver); }
+
+  select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
+    border-color: var(--ashen-line);
+    border-radius: 3px;
+  }
+  select:focus, textarea:focus, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]):focus {
+    border-color: var(--ashen-strong);
+  }
+
+  /* Listings table rows: keep td.score verdict colour intact */
+  .listings td:not(.score) {
+    background: color-mix(in srgb, var(--raised) 64%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--silver) 14%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--silver) 14%, transparent);
+  }
+  .listings tr > td:first-child:not(.score) { border-left: 1px solid color-mix(in srgb, var(--silver) 18%, transparent); border-radius: 4px 0 0 4px; }
+  .listings tr > td:last-child { border-right: 1px solid color-mix(in srgb, var(--silver) 18%, transparent); border-radius: 0 4px 4px 0; }
+  .listings tr.mine > td:not(.score) {
+    background: color-mix(in srgb, var(--plain-lit) 86%, transparent);
+    border-color: var(--ashen-strong);
+  }
+  .listings .listed {
+    background: var(--surface-raised);
+    border: 1px solid var(--ashen-line);
+    border-radius: 4px;
+  }
+}

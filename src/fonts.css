@@ -3,3 +3,7 @@
 @font-face { font-family: "Karla"; font-weight: 500; font-display: block; src: url("./assets/fonts/karla-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Karla"; font-weight: 600; font-display: block; src: url("./assets/fonts/karla-latin-600-normal.woff2") format("woff2"); }
 @font-face { font-family: "Karla"; font-weight: 700; font-display: block; src: url("./assets/fonts/karla-latin-700-normal.woff2") format("woff2"); }
+
+/* Crimson Pro, (c) The Crimson Pro Project Authors, SIL Open Font License 1.1 (public/crimson-pro-LICENSE.txt). */
+@font-face { font-family: "Crimson Pro"; font-weight: 200 900; font-style: normal; font-display: block; src: url("./assets/fonts/crimson-pro-wght.ttf") format("truetype"); }
+@font-face { font-family: "Crimson Pro"; font-weight: 200 900; font-style: italic; font-display: block; src: url("./assets/fonts/crimson-pro-italic-wght.ttf") format("truetype"); }

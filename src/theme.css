@@ -10,6 +10,13 @@
 
 :root {
   --font: "Karla", "Segoe UI", "Segoe UI Symbol", "Segoe UI Emoji", sans-serif;
+  --font-display: "Crimson Pro", Georgia, "Palatino Linotype", serif;
+  --silver: #bfc4c7;
+  --silver-hi: #e2e6e8;
+  --silver-dim: #6c7276;
+  --blood: #7a2929;
+  --blood-deep: #4e1717;
+  --blood-soft: #4e1717;
 
   /* Texts */
   --text: #ffffff;
@@ -139,4 +146,42 @@
   --good-pane: #133a27; --good-line: #92dfb0; --info-pane: #122145;
   --head-solid: #060b18; --head-art: none; --disc: #090f20;
   --current-mods: #c6d6f7; --current-mods-lit: #ffffff; --possible-mods: #c6d2e8; --can-roll: #92dfb0; --destructive: #f5a59c; --price-bars: #e0ae78;
+}
+
+/* Ashen Reliquary (default dark): warm charcoal-olive stone, bone-ivory text, antique silver & dried-blood filigree (ashen.css). */
+:root[data-theme="ashen"] {
+  --text: #ede9dd; --text2: #d5d1c3; --muted: #b2afa2; --accent: #d8c394;
+  --good: #96d1a4; --warn: #e6be73; --bad: #f09e96; --info: #96cfe0; --link: #cfd4dc; --heart: #eb969e; --rec: #e0584d;
+  --fractured: #e6cf98; --abyssal: #cfb8f2; --chaos: #e4aef0;
+  --silver: #bfc4c7; --silver-hi: #e2e6e8; --silver-dim: #6c7276; --blood: #7a2929; --blood-deep: #4e1717; --blood-soft: #4e1717;
+  --lead-solid: #0e0f0c; --pane-solid: #171815; --page: #131411; --raised: #21231e;
+  --edge: #8f9599; --line: #353832; --line2: #8b9094;
+  --field: #0f100d; --btn: #2b2e27; --btn-hover: #3c4037; --btn-off: #1c1e19;
+  --sel: #ded8c8; --sel-ink: #141511; --main1: #e6ddc6; --main2: #cfc19d; --main-ink: #151612; --focus: #ede9dd; --close: #8c2c2c;
+  --defence: #171815; --implicit: #171815; --prefix: #171815; --suffix: #171815; --plain: #171815;
+  --defence-lit: #353931; --implicit-lit: #353931; --prefix-lit: #353931; --suffix-lit: #353931; --plain-lit: #353931;
+  --defence-text: #e2cda0; --implicit-text: #a8d8b7; --prefix-text: #c4d2e6; --suffix-text: #dec0cf; --plain-text: #e4dfd2;
+  --warn-pane: #362a10; --warn-text: #f5e3be; --bad-pane: #4d171a; --bad-line: #d6726b; --bad-text: #fdeceb;
+  --good-pane: #183623; --good-line: #96d1a4; --info-pane: #1a2936;
+  --head-solid: #121310; --head-art: none; --disc: #1c1e19;
+  --current-mods: #c6d1e8; --current-mods-lit: #f5f3ec; --possible-mods: #d5d1c3; --can-roll: #96d1a4; --destructive: #f09e96; --price-bars: #d8c394;
+}
+
+/* Vellum & Silver (light variant): cool parchment-mist stone, deep ink text, tarnished pewter & oxblood filigree (vellum.css). */
+:root[data-theme="vellum"] {
+  --text: #1b1e1a; --text2: #2d312c; --muted: #4b5149; --accent: #664d1e;
+  --good: #1d5c30; --warn: #70470b; --bad: #872323; --info: #1a526e; --link: #2c466b; --heart: #8f2439; --rec: #9c221b;
+  --fractured: #6b4f18; --abyssal: #553385; --chaos: #782673;
+  --silver: #5e666d; --silver-hi: #858e96; --silver-dim: #929aa1; --blood: #7c2c2c; --blood-deep: #561a1a; --blood-soft: #e3c9c8;
+  --lead-solid: #d9dfd5; --pane-solid: #e8ebe4; --page: #e2e6de; --raised: #f2f4ef;
+  --edge: #5f676e; --line: #b9c0b5; --line2: #596066;
+  --field: #f6f8f4; --btn: #dce1d8; --btn-hover: #cdd4c8; --btn-off: #e4e8e0;
+  --sel: #2a2e29; --sel-ink: #f5f7f2; --main1: #2e322c; --main2: #3f443c; --main-ink: #f5f7f2; --focus: #1b1e1a; --close: #f0c4c2;
+  --defence: #e8ebe4; --implicit: #e8ebe4; --prefix: #e8ebe4; --suffix: #e8ebe4; --plain: #e8ebe4;
+  --defence-lit: #cfd6ca; --implicit-lit: #cfd6ca; --prefix-lit: #cfd6ca; --suffix-lit: #cfd6ca; --plain-lit: #cfd6ca;
+  --defence-text: #634918; --implicit-text: #1c5930; --prefix-text: #234673; --suffix-text: #6e294b; --plain-text: #262a25;
+  --warn-pane: #efe2c2; --warn-text: #593706; --bad-pane: #f2d6d4; --bad-line: #9c3131; --bad-text: #6e1717;
+  --good-pane: #d5e8d9; --good-line: #246637; --info-pane: #d7e4ed;
+  --head-solid: #dfe4dc; --head-art: none; --disc: #eef1eb;
+  --current-mods: #254370; --current-mods-lit: #162d52; --possible-mods: #2d312c; --can-roll: #1d5c30; --destructive: #872323; --price-bars: #664d1e;
 }
