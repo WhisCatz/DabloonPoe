@@ -5,7 +5,10 @@ import { debugState, watchDebugState } from "../debug";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import OptionsPanel from "../components/OptionsPanel.vue";
 import ItemView from "../components/ItemView.vue";
+import TradePanel from "../components/TradePanel.vue";
+import type { CoreMode } from "../components/CoreModeSwitch.vue";
 import { scoreSkipped } from "../item/item-rules";
+import { canPriceCheck } from "../item/gem-trade";
 import TitleBar from "../components/TitleBar.vue";
 import FrameOrnaments from "../components/FrameOrnaments.vue";
 import CrashDialog from "../components/CrashDialog.vue";
@@ -24,6 +27,9 @@ import { modData, modDataVersion, readItem } from "../mod-data";
 import { profileRules, saveProfileRules } from "../profiles";
 
 const item = ref<ParsedItem | null>(null);
+const coreMode = ref<CoreMode>("trade");
+const tradeable = computed(() => (item.value ? canPriceCheck(item.value) : false));
+watch(item, () => { coreMode.value = "trade"; });
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
   if (settings.value?.prices) refreshPrices(settings.value.prices);
@@ -199,6 +205,19 @@ onUnmounted(() => {
       :units="settings?.prices?.units"
       :league="prices.snapshot?.league ?? 'Standard'"
     />
+    <TradePanel
+      v-else-if="item && tradeable && coreMode === 'trade'"
+      :item="item"
+      :options="settings?.trade"
+      :league="prices.snapshot?.league ?? 'Standard'"
+      :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
+      :grade-rules="profileRules(settings)"
+      :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
+      :can-compare="settings?.itemCheck?.compare !== false"
+      @back="coreMode = 'comparison'"
+      @switch-mode="(m) => (coreMode = m)"
+    />
     <ItemView v-else-if="item" :item="item"
       :rules="profileRules(settings)"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
@@ -208,11 +227,14 @@ onUnmounted(() => {
       :active-profile-index="settings?.mapCheck?.active"
       :my-gear="settings?.myGear"
       :item-text="itemText"
+      :initial-mode="coreMode === 'gear' ? 'gear' : coreMode === 'comparison' ? 'comparison' : undefined"
+      :show-mode-switch="tradeable"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
-      @select-profile="selectProfile" />
+      @select-profile="selectProfile"
+      @switch-mode="(m) => (coreMode = m)" />
 
     <details class="pane debug">
       <summary>{{ t("Test without the game: paste item text") }}</summary>

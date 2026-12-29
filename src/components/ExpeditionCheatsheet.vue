@@ -92,25 +92,26 @@ onMounted(() => emit("layout"));
 </template>
 
 <style scoped>
-.expedition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45em; }
+.expedition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.5em; padding: 0.25em 0.45em; }
 .head {
   flex: 0 0 auto; min-height: 2.25em;
   display: flex; align-items: center; justify-content: space-between; gap: 0.6em;
-  padding: 0 var(--actions-room, 8.4rem) 0 0.55em;
+  padding: 0 0.1em 0.3em;
+  border-bottom: 1px solid var(--line);
 }
 .head h2 { margin: 0; padding-right: 0; font-size: calc(var(--u) * 1.15); font-weight: 600; color: var(--text); white-space: nowrap; }
-.tabs { display: inline-flex; align-items: center; gap: 0.2em; padding: 0.14em; border-radius: 6px; background: var(--pane); border: 1px solid var(--line); }
-.tabs button { padding: 0.22em 0.7em; border-radius: 4px; background: transparent; color: var(--text2); font-size: calc(var(--u) * 0.86); font-weight: 600; border: 0; }
-.tabs button:hover { color: var(--text); background: var(--raised); }
-.tabs button.active { background: var(--raised); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line2); }
+.tabs { display: inline-flex; align-items: center; gap: 0.75em; }
+.tabs button { padding: 0.2em 0.1em; border-radius: 0; background: transparent; color: var(--muted); font-size: calc(var(--u) * 0.86); font-weight: 500; border: 0; border-bottom: 2px solid transparent; }
+.tabs button:hover:not(.active) { color: var(--text); background: transparent; }
+.tabs button.active { background: transparent; color: var(--text); border-bottom-color: var(--silver); }
 
 .search-row { flex: 0 0 auto; display: flex; align-items: center; gap: 0.35em; }
 .search-row input { flex: 1; min-width: 0; padding: 0.32em 0.6em; font-size: calc(var(--u) * 0.88); }
 .search-row .clear { padding: 0.28em 0.55em; font-size: calc(var(--u) * 0.82); }
 
-.groups { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.38em; overflow-y: auto; }
-.group { padding: 0.45em 0.65em; }
-.group h3 { margin: 0 0 0.28em; font-size: calc(var(--u) * 0.8); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.groups { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45em; overflow-y: auto; }
+.group { padding: 0.5em 0.7em; }
+.group h3 { margin: 0 0 0.3em; font-family: var(--font-display); font-size: calc(var(--u) * 0.92); font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
 
 table { width: 100%; border-collapse: collapse; font-size: calc(var(--u) * 0.88); }
 th { text-align: left; font-weight: 600; color: var(--muted); font-size: calc(var(--u) * 0.78); padding: 0.15em 0.35em 0.28em; border-bottom: 1px solid var(--line); }

@@ -195,8 +195,8 @@ onUnmounted(() => {
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.65em;
-  padding-right: 0.85em;
+  gap: 0.6em;
+  padding: 0.25em 0.9em 0.5em 0.15em;
   border-right: 1px solid var(--line);
 }
 .search-box {
@@ -221,10 +221,12 @@ onUnmounted(() => {
   gap: 0.2em;
 }
 .nav-group {
-  font-size: calc(var(--u) * 0.78);
+  font-family: var(--font-display);
+  font-size: calc(var(--u) * 0.88);
   font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--muted);
-  padding: 0.75em 0.75em 0.25em;
+  padding: 0.7em 0.55em 0.2em;
 }
 .nav-group:first-child { padding-top: 0.1em; }
 .nav-item {
@@ -232,9 +234,9 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.55em;
   width: 100%;
-  padding: 0.45em 0.75em;
+  padding: 0.42em 0.6em;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text2);
   font-size: calc(var(--u) * 0.9);
@@ -266,10 +268,11 @@ onUnmounted(() => {
 .settings-content {
   display: flex;
   flex-direction: column;
+  gap: 0.75em;
   min-width: 0;
-  padding-bottom: 1.5em;
+  padding: 0.25em 0.45em 1.5em 0.2em;
 }
-.option-body :deep(> section) { margin-top: 0; }
+.option-body :deep(> section) { margin-top: 0; display: flex; flex-direction: column; gap: 0.6em; }
 .option-body :deep(> section > h2:first-child) { display: none; }
 .option-body :deep(.search-hit) { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 3px; }
 .option-body :deep(.search-current) { outline: 2px solid var(--accent); }
