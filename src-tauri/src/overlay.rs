@@ -305,8 +305,6 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     let game = anchor.game;
     let before = area_of(overlay_hwnd(&window).unwrap_or_default());
 
-    // The game's side panels (inventory/stash) are 370/600 of the game height wide.
-    let panel = game.height * 370 / 600;
     let width = ((content_width * scale).round() as i32).min(game.width).max(1);
     let height = ((content_height * scale).ceil() as i32).min(game.height).max(1);
     let (x, y) = match settings::current(&app).overlay.position {
@@ -315,9 +313,11 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
             (game.left + p.x).clamp(game.left, (game.left + game.width - width).max(game.left)),
             (game.top + p.y).clamp(game.top, (game.top + game.height - height).max(game.top)),
         ),
-        // Default: same side as the cursor, next to the game's side panel.
-        None if anchor.cursor.0 - game.left > game.width / 2 => (game.left + game.width - panel - width, game.top),
-        None => (game.left + panel, game.top),
+        // Default: dead-center of the game window.
+        None => (
+            game.left + ((game.width - width) / 2).max(0),
+            game.top + ((game.height - height) / 2).max(0),
+        ),
     };
     let (x, y) = beside_pinned(&app, &window, (x, y), width, height, game);
     let (x, y) = if how.in_place && already_shown {

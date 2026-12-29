@@ -1,11 +1,12 @@
 <!-- Lucide icons: ISC / Feather MIT; see public/lucide-LICENSE.txt. -->
 <script setup lang="ts">
-import AppIcon from "../components/AppIcon.vue";
+import TitleBar from "../components/TitleBar.vue";
+import FrameOrnaments from "../components/FrameOrnaments.vue";
 import { OverlayLifetime } from "../overlay-lifetime";
 import { OverlayKeyboard } from "../overlay-keyboard";
 import { WindowDrag } from "../window-drag";
 import { rememberItem } from "../item/item-work";
-import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, PhysicalPosition } from "@tauri-apps/api/window";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -155,29 +156,7 @@ const contentWidth = () =>
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
-/**
- * Room kept free for the buttons at the top right (their number varies: currencies, price check,
- * pin, close…), from the content's right edge to the first button, plus a gap. The item's name
- * and the price check's title wrap before it instead of running under the buttons.
- */
-const actions = ref<HTMLElement | null>(null);
-const actionsRoom = ref(0);
-const ACTIONS_GAP = 8;
-function measureActions() {
-  const first = actions.value?.firstElementChild;
-  const box = panel.value;
-  if (!first || !box) return;
-  const style = getComputedStyle(box);
-  const contentRight = box.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-  const room = Math.ceil(Math.max(0, contentRight - first.getBoundingClientRect().left)) + ACTIONS_GAP;
-  if (room !== actionsRoom.value) actionsRoom.value = room;
-}
-onUpdated(measureActions);
-onMounted(() => { measureActions(); window.addEventListener("resize", measureActions); });
-onUnmounted(() => window.removeEventListener("resize", measureActions));
-
 const panelStyle = computed(() => ({
-  ...(actionsRoom.value ? { "--actions-room": `${actionsRoom.value}px` } : {}),
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
   height: detached.value || isTradePanel.value || expeditionOpen.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
@@ -717,44 +696,20 @@ async function searchTrade() {
     @pointerup="onPointerUp"
     @pointercancel="onPointerUp"
   >
+    <FrameOrnaments />
     <span v-if="debugState.recording" class="recording" :title="t('Recording a problem')"></span>
-    <div ref="actions" class="actions">
-      <button
-        v-if="item && tradeable && !expeditionOpen"
-        class="icon trade"
-        :class="{ active: tradeMode }"
-        :title="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
-        :aria-label="t(tradeMode ? 'Search on the trade site (opens your browser)' : 'Price check')"
-        @click="onMagnifier"
-      >
-        <AppIcon name="search" style="width:18px;height:18px" />
-      </button>
-      <button
-        v-if="settings && !settings.trade?.account?.trim()"
-        class="icon account-notice"
-        :title="t('Set your PoE account name to highlight your own listings (YOU) — click to open settings')"
-        :aria-label="t('Set your PoE account name')"
-        @click="openOptions('PoE Account Name')"
-      >
-        <AppIcon name="user" style="width:18px;height:18px" />
-        <span class="notice-dot" aria-hidden="true"></span>
-      </button>
-      <button class="icon gear" :title="t('Options')" :aria-label="t('Options')" @click="openOptions()">
-        <AppIcon name="settings" style="width:18px;height:18px" />
-      </button>
-      <button
-        class="icon pin"
-        :class="{ active: pinned }"
-        :title="t(pinned ? 'Unpin (close automatically again)' : 'Pin: keep this window open')"
-        @click="togglePin"
-      >
-        <AppIcon :name="pinned ? 'pin-off' : 'pin'" style="width:18px;height:18px" />
-      </button>
-      <!-- In every view, pinned or not: closes this window only. -->
-      <button class="icon close" :title="t('Close')" :aria-label="t('Close')" @click="hide">
-        <AppIcon name="x" style="width:18px;height:18px" />
-      </button>
-    </div>
+    <TitleBar
+      overlay
+      :league="league"
+      :pinned="pinned"
+      :missing-account="!!settings && !settings.trade?.account?.trim()"
+      :show-trade-toggle="!!(item && tradeable && !expeditionOpen)"
+      :trade-active="tradeMode"
+      @toggle-trade="onMagnifier"
+      @toggle-pin="togglePin"
+      @toggle-options="openOptions()"
+      @close="hide"
+    />
     <p v-if="error" class="error">{{ error }}</p>
     <ExpeditionCheatsheet v-if="expeditionOpen" @layout="onLayout" />
     <ScreenReadView
@@ -836,26 +791,13 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel.detached { max-height: none; }
 .panel.trade { display: flex; flex-direction: column; overflow: hidden; }
 .panel.dragging { cursor: move; }
-.error { box-sizing: border-box; display: flex; align-items: center; min-height: 2.7em; margin: 0; padding: 0.4em var(--actions-room, 8.4rem) 0.4em 0.9em; background: var(--pane); border-radius: 12px 12px 5px 5px; color: var(--bad); }
-/* A narrow overlay: the tabs wrap before the buttons. */
-.tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 var(--actions-room, 8.4rem) 0.5rem 0; }
-.tabs { min-height: 2.3em; align-items: center; margin-bottom: 0.3em; padding-left: 0.3em; }
+.error { box-sizing: border-box; display: flex; align-items: center; min-height: 2.7em; margin: 0; padding: 0.4em 0.9em; background: var(--pane); border-radius: 6px; color: var(--bad); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.3em 0; min-height: 2.3em; align-items: center; padding-left: 0.3em; }
 .recording {
   position: absolute; top: 5px; left: 5px; z-index: 5; width: 9px; height: 9px; border-radius: 50%;
   background: var(--rec); box-shadow: 0 0 0 2px var(--lead-solid); pointer-events: none;
 }
-/* Titles stop before the buttons (measured, see actionsRoom); the item's header as a whole, so its
-   second line (base type, or the price check's league) does too. */
-.panel :deep(h2) { padding-right: var(--actions-room, 10.2rem); }
-.panel :deep(.item-head) { padding-right: var(--actions-room, 10.2rem); }
-.panel :deep(.item-head h2) { padding-right: 0; }
 .panel :deep(h2) { overflow-wrap: break-word; }
-/* Buttons stay at the top right while the overlay scrolls: a zero-height sticky row, first in the panel. */
-.actions {
-  /* Above the resize edges: a click on the corner of the last button never starts a resize. */
-  position: sticky; top: 0.4em; z-index: 11; height: 0;
-  margin: 0; padding-right: 0.45em; display: flex; justify-content: flex-end; gap: 0.42rem;
-}
 /* "Support DabloonPoe", kept at the bottom edge (sticky offsets count from inside the panel's padding). */
 .donate { position: sticky; bottom: 0; z-index: 2; margin-top: 0.25em; border-radius: 5px 5px 12px 12px; box-shadow: 0 0.4em 0 0.3em var(--cover); }
 .donate button { width: 100%; text-align: left; font-size: calc(var(--u) * 0.86); font-weight: 400; padding: 0.35em 1em; border-radius: 5px 5px 12px 12px; background: var(--pane-solid); }
@@ -866,26 +808,11 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
   position: sticky; top: calc(var(--head-h) + 0.3em); z-index: 1; align-self: flex-start;
   max-height: calc(100vh - var(--head-h) - 3.4em); overflow-y: auto; scrollbar-width: none;
 }
-/* The item's name and base stay at the top too, over what scrolls under them (its shadow hides the
-   strip of the panel's padding above and beside it). */
+/* The item's name and base stay at the top too, over what scrolls under them. */
 .panel :deep(.item-head) {
-  position: sticky; top: 0; z-index: 2; box-sizing: border-box; min-height: 2.7em; margin: 0 0 0.25em; padding-top: 0.35em; padding-bottom: 0.4em; padding-left: 0.95em;
-  display: flex; flex-direction: column; justify-content: center; border-radius: 12px 12px 5px 5px; box-shadow: 0 -0.4em 0 0.4em var(--cover);
+  position: sticky; top: 0; z-index: 2; box-sizing: border-box; min-height: 2.5em; margin: 0 0 0.25em; padding: 0.3em 0.95em 0.35em;
+  display: flex; flex-direction: column; justify-content: center; border-radius: 6px;
 }
-.icon {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  /* Smaller only in an overlay narrower than its default width, to leave room for the title. */
-  width: clamp(20px, 5.4vw, 28px); height: clamp(20px, 5.4vw, 28px); padding: 0; flex: none;
-  border-radius: 50%; box-shadow: 0 0 0 1px var(--line2);
-}
-.notice-dot {
-  position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--rec); box-shadow: 0 0 0 2px var(--lead-solid); pointer-events: none;
-}
-/* A solid disc with its own rim: the icon reads the same over any piece of the glass. */
-.icon:not(.active, :hover) { background: var(--disc); }
-/* Red like the main window's close button. */
-.actions .icon.close:hover { background: var(--close); color: var(--bad-text); }
 .resize { position: fixed; z-index: 10; }
 .North, .South { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
 .East, .West { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }

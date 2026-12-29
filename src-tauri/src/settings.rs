@@ -614,6 +614,9 @@ pub struct Settings {
     /// Slate and gold became DabloonPoe's default look in 0.3.45: applied once, after which any choice stays.
     #[serde(default)]
     pub slate_migrated: bool,
+    /// Ashen Reliquary became DabloonPoe's default look: applied once, after which any choice stays.
+    #[serde(default)]
+    pub ashen_migrated: bool,
     /// Important stats (defences, resistances, life, Total DPS, Elemental DPS) became ticked by default once, after which any choice stays.
     #[serde(default)]
     pub always_tick_migrated: bool,
@@ -680,11 +683,12 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "slate".into(),
+            theme: "ashen".into(),
             theme_migrated: true,
             glass_migrated: true,
             midnight_migrated: true,
             slate_migrated: true,
+            ashen_migrated: true,
             always_tick_migrated: true,
             always_tick_v2_migrated: true,
             shortcuts_v2_migrated: true,
@@ -821,18 +825,26 @@ impl Settings {
         migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
     }
 
-    /// True when something changed. Slate and gold becomes the default once; afterwards any choice stays.
+    /// True when something changed. Ashen Reliquary becomes the default once; afterwards any choice stays.
     fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "slate" | "midnight" | "minimal");
-        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated, self.midnight_migrated, self.slate_migrated);
-        if !self.theme_migrated || !known || !self.slate_migrated {
-            self.theme = "slate".into();
+        let known = matches!(self.theme.as_str(), "ashen" | "vellum" | "slate" | "midnight" | "minimal");
+        let before = (
+            self.theme.clone(),
+            self.theme_migrated,
+            self.glass_migrated,
+            self.midnight_migrated,
+            self.slate_migrated,
+            self.ashen_migrated,
+        );
+        if !self.theme_migrated || !known || !self.ashen_migrated {
+            self.theme = "ashen".into();
         }
         self.theme_migrated = true;
         self.glass_migrated = true;
         self.midnight_migrated = true;
         self.slate_migrated = true;
-        before != (self.theme.clone(), true, true, true, true)
+        self.ashen_migrated = true;
+        before != (self.theme.clone(), true, true, true, true, true)
     }
     /// True when something changed. Important stats (defences, resistances, life, Total DPS, Elemental DPS) become ticked by default once; afterwards any choice stays.
     fn migrate_always_tick(&mut self) -> bool {
@@ -1350,7 +1362,7 @@ mod update_tests {
         fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
         fs::write(&path, old).unwrap();
         let s = read_settings(&path).unwrap();
-        assert_eq!((s.theme.as_str(), s.language.as_str()), ("slate", "fr"));
+        assert_eq!((s.theme.as_str(), s.language.as_str()), ("ashen", "fr"));
         assert_eq!(fs::read_to_string(&path).unwrap(), old);
         // Written once it can be.
         fs::remove_dir(path.with_extension("json.tmp")).unwrap();
@@ -1395,36 +1407,36 @@ mod theme_tests {
         for old in ["original", "obsidian", "minimal", "future"] {
             let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"language":"en"})).unwrap();
             settings.migrate_theme();
-            assert_eq!(settings.theme, "slate");
-            assert!(settings.theme_migrated && settings.glass_migrated && settings.midnight_migrated && settings.slate_migrated);
+            assert_eq!(settings.theme, "ashen");
+            assert!(settings.theme_migrated && settings.glass_migrated && settings.midnight_migrated && settings.slate_migrated && settings.ashen_migrated);
             settings.theme = "minimal".into();
             let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
             saved.migrate_theme();
             assert_eq!(saved.theme, "minimal");
-            // Midnight Copper: kept like any other choice.
-            saved.theme = "midnight".into();
+            // Vellum & Silver: kept like any other choice.
+            saved.theme = "vellum".into();
             assert!(!saved.migrate_theme());
-            assert_eq!(saved.theme, "midnight");
+            assert_eq!(saved.theme, "vellum");
             saved.theme = "invalid".into();
             saved.migrate_theme();
-            assert_eq!(saved.theme, "slate");
+            assert_eq!(saved.theme, "ashen");
         }
     }
     #[test]
-    fn the_former_default_becomes_slate_once_and_every_choice_and_colour_stays() {
+    fn the_former_default_becomes_ashen_once_and_every_choice_and_colour_stays() {
         let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
-        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"textColors":colours})).unwrap() };
-        let mut settings = old("midnight");
+        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"slateMigrated":true,"textColors":colours})).unwrap() };
+        let mut settings = old("slate");
         assert!(settings.migrate_theme());
-        assert_eq!(settings.theme, "slate");
+        assert_eq!(settings.theme, "ashen");
         assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
         // Chosen again since: kept.
-        settings.theme = "midnight".into();
+        settings.theme = "slate".into();
         assert!(!settings.migrate_theme());
-        assert_eq!(settings.theme, "midnight");
+        assert_eq!(settings.theme, "slate");
         let mut minimal = old("minimal");
         assert!(minimal.migrate_theme());
-        assert_eq!(minimal.theme, "slate");
+        assert_eq!(minimal.theme, "ashen");
         minimal.theme = "minimal".into();
         assert!(!minimal.migrate_theme());
         assert_eq!(minimal.theme, "minimal");
@@ -1432,11 +1444,11 @@ mod theme_tests {
     #[test]
     fn theme_defaults_and_round_trips_without_losing_other_settings() {
         let mut settings: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(settings.theme, "slate");
-        settings.theme = "minimal".into();
+        assert_eq!(settings.theme, "ashen");
+        settings.theme = "vellum".into();
         let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
-        assert_eq!(restored.theme, "minimal");
-        // Future values remain readable; frontend normalization selects Original.
+        assert_eq!(restored.theme, "vellum");
+        // Future values remain readable; frontend normalization selects Ashen Reliquary.
         let unknown: Settings = serde_json::from_str(r#"{"theme":"future"}"#).unwrap();
         assert_eq!(unknown.theme, "future");
     }

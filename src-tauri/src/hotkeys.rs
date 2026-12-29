@@ -85,7 +85,7 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
         if in_game && overlay::is_visible(app) {
             active.push((shortcuts.close_overlay, Action::CloseOverlay));
         }
-        if in_game && shortcuts.show_window.is_set() && shortcuts.show_window.is_mouse() {
+        if in_game && shortcuts.show_window.is_set() {
             active.push((shortcuts.show_window, Action::ShowWindow));
         }
     }
@@ -263,7 +263,7 @@ pub fn watch_show_window_key(app: AppHandle) {
             let current = settings::current(&app);
             bindings = [current.shortcuts.show_window, current.alt_shortcuts.show_window]
                 .into_iter()
-                .filter(|b| b.is_set() && !b.is_mouse())
+                .filter(|b| b.is_set() && !b.is_mouse() && to_shortcut(b).is_none())
                 .collect();
             refreshed = Instant::now();
         }
