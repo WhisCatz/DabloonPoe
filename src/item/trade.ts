@@ -966,7 +966,6 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       continue;
     }
     let min: number;
-    let max: number | undefined;
     if (
       r.group === "socket" ||
       r.key === "t-pseudo_number_of_affix_mods" ||
@@ -987,20 +986,17 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
           else if (min < 0 && !r.negative) min = Math.min(min, floor);
           else min = Math.max(min, floor);
         }
-        // Discrete single-value tiers (e.g. +1/+2 to Level of all Spell Skills): keep tier value and cap max on non-T1 so higher tiers don't flood results.
+        // Discrete single-value tiers (e.g. +1/+2 to Level of all Spell Skills): keep exact tier value as min without auto-filling max.
         const modRow = isMod(r) ? r : singlePart && isMod(singlePart) && singlePart.value === r.value ? singlePart : undefined;
         const isDiscreteMod =
           !!modRow &&
           modRow.value > 0 &&
           !r.negative &&
           ((!!modRow.range && modRow.range[0] === modRow.range[1]) || (!modRow.range && Number.isInteger(modRow.value) && /\blevel of\b/i.test(modRow.label)));
-        if (isDiscreteMod) {
-          min = modRow.value;
-          if (modRow.tier !== undefined && modRow.tier > 1) max = modRow.value;
-        }
+        if (isDiscreteMod) min = modRow.value;
       }
     }
-    picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...(max !== undefined ? { max } : {}), ...originPick };
+    picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
   }
   // On Similar, don't double-filter Corruption Enchantments (e.g. +40 Life) already covered by a ticked Total/Defence row.
   if (preset === "similar" && (options.startTicks ?? "settings") === "settings") {

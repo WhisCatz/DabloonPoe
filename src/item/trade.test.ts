@@ -907,7 +907,7 @@ Item Level: 82
     expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 50 })[redKey]?.max).toBe(-20);
   });
 
-  it("caps discrete non-T1 +Level of Skills mods with max=min on Similar while leaving T1 and Exact open-ended", () => {
+  it("keeps exact tier min on discrete +Level of Skills mods without auto-filling max on Similar", () => {
     const magicWand = parseItem(`Item Class: Wands
 Rarity: Magic
 Mage's Galvanic Wand of Legerdemain
@@ -924,27 +924,23 @@ Item Level: 81
 
     const sim = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 });
     expect(sim[spellKey]?.min).toBe(1);
-    expect(sim[spellKey]?.max).toBe(1);
+    expect(sim[spellKey]?.max).toBeUndefined();
     expect(sim[castKey]?.min).toBe(22);
     expect(sim[castKey]?.max).toBeUndefined();
 
-    const exact = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
-    expect(exact[spellKey]?.min).toBe(1);
-    expect(exact[spellKey]?.max).toBeUndefined();
-
-    const t1Wand = parseItem(`Item Class: Wands
+    const t2Wand = parseItem(`Item Class: Wands
 Rarity: Magic
-Archmage's Galvanic Wand
+Enchanter's Galvanic Wand
 --------
-Item Level: 82
+Item Level: 81
 --------
-{ Prefix Modifier "Archmage's" (Tier: 1) — Caster, Gem }
-+5 to Level of all Spell Skills`)!;
-    const foundT1 = tradeRows(t1Wand, data);
-    const t1SpellKey = foundT1.rows.find((r) => r.group === "prefix" && r.label.includes("Level of all Spell Skills"))!.key;
-    const simT1 = presetPicks(foundT1, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 });
-    expect(simT1[t1SpellKey]?.min).toBe(5);
-    expect(simT1[t1SpellKey]?.max).toBeUndefined();
+{ Prefix Modifier "Enchanter's" (Tier: 2) — Caster, Gem }
++2 to Level of all Spell Skills`)!;
+    const foundT2 = tradeRows(t2Wand, data);
+    const t2SpellKey = foundT2.rows.find((r) => r.group === "prefix" && r.label.includes("Level of all Spell Skills"))!.key;
+    const simT2 = presetPicks(foundT2, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 });
+    expect(simT2[t2SpellKey]?.min).toBe(2);
+    expect(simT2[t2SpellKey]?.max).toBeUndefined();
   });
 });
 

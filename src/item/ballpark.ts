@@ -180,10 +180,10 @@ export function estimateBallpark(
     .filter((x) => x.l.amount !== undefined && x.l.amount > 0 && x.l.currency);
   if (!priced.length) return null;
 
-  // Exclude user's own account listings from the estimate so self-listed items don't anchor the price.
+  // Exclude user's own account listings from the estimate so self-listed items never self-echo.
   const ownAccount = scoreContext?.ownAccount?.trim();
-  const others = ownAccount ? priced.filter((x) => !isOwnAccount(x.l.account, ownAccount)) : priced;
-  const pool = others.length > 0 ? others : priced;
+  const pool = ownAccount ? priced.filter((x) => !isOwnAccount(x.l.account, ownAccount)) : priced;
+  if (!pool.length) return null;
 
   const ownScore = scoreContext?.ownScore;
   const scoredCount = ownScore !== undefined ? pool.filter((x) => x.score !== undefined).length : 0;
@@ -385,6 +385,11 @@ export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 5): Pic
       continue;
     }
     if (p.min !== undefined && Number.isFinite(p.min)) {
+      // Discrete integer +Level mods stay whole numbers on Relax (step down by 1, floor 1) instead of 0.1 decimals.
+      if (Number.isInteger(r.value) && r.value > 0 && /\blevel of\b/i.test(r.label)) {
+        next[r.key] = { checked: true, min: Math.max(1, Math.floor(p.min) - 1) };
+        continue;
+      }
       const relaxed = p.min > 0 ? p.min * factor : p.min / factor;
       let rounded = Math.abs(r.value) < 10 ? Math.floor(relaxed * 10) / 10 : Math.floor(relaxed);
       // Guarantee at least a 1-unit (or 0.1) step down on small positive values so clicking always moves.

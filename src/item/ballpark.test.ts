@@ -181,9 +181,8 @@ describe("estimateBallpark", () => {
     expect(est.count).toBe(3);
     expect(est.median).toBe("6 Chaos");
 
-    // Falls back to keeping own listings if no other listings exist.
-    const onlyMine = estimateBallpark([listings[0]!], snapshot, 1, { ownAccount: "WhisCatz" })!;
-    expect(onlyMine.median).toBe("100 Divine");
+    // Returns null instead of self-echoing when only the user's own listings exist.
+    expect(estimateBallpark([listings[0]!], snapshot, 1, { ownAccount: "WhisCatz" })).toBeNull();
   });
 
   it("down-weights stale multi-day listings relative to fresh listings", () => {
@@ -260,6 +259,22 @@ describe("relaxPicks", () => {
     const twice = relaxPicks(found, { ...once, "map-map_tier": { checked: true, min: 1 } }, 5);
     expect(twice["map-map_revives"]).toEqual({ checked: true, min: 0 });
     expect(twice["map-map_tier"]).toEqual({ checked: true, min: 1 });
+  });
+
+  it("keeps discrete integer +Level of Skills mods as whole numbers (never 0.9) and clears max", () => {
+    const found = {
+      rows: [
+        { key: "spell1", group: "prefix", label: "+1 to Level of all Spell Skills", target: { kind: "stat", id: "explicit.stat_1" }, value: 1 },
+        { key: "spell2", group: "prefix", label: "+2 to Level of all Spell Skills", target: { kind: "stat", id: "explicit.stat_2" }, value: 2 },
+      ],
+    } as unknown as TradeRows;
+    const picks: Picks = {
+      spell1: { checked: true, min: 1, max: 1 },
+      spell2: { checked: true, min: 2, max: 2 },
+    };
+    const relaxed = relaxPicks(found, picks, 8);
+    expect(relaxed.spell1).toEqual({ checked: true, min: 1 });
+    expect(relaxed.spell2).toEqual({ checked: true, min: 1 });
   });
 });
 

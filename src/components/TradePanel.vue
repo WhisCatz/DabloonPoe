@@ -9,7 +9,7 @@ import { readable } from "../readable-color";
 import { latestSearch } from "../item/latest-search";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
-import { toListing, type Listing } from "../item/trade-listing";
+import { isOwnAccount, toListing, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
 import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
 import { rankInfo, rankMeetsCutoff, rankOfRule, synergyAdjust, type AutoTickRank, type StatRank } from "../item/stat-ranking";
@@ -535,6 +535,15 @@ const ballpark = computed(() => {
         : undefined;
   return estimateBallpark(res.listings, prices.snapshot, res.total, scoreCtx);
 });
+/** Count of fetched listings from other accounts (excluding the user's configured account). */
+const otherSellerCount = computed(() => {
+  const res = results.value;
+  if (!res?.listings.length) return 0;
+  const own = opts.value.account?.trim();
+  return own ? res.listings.filter((l) => !isOwnAccount(l.account, own)).length : res.listings.length;
+});
+/** True when listings exist, but every one of them belongs to the user's own account. */
+const onlyOwnListings = computed(() => !!results.value?.listings.length && otherSellerCount.value === 0);
 /** Lowers every ticked numeric minimum by relaxStep% and re-searches to find comparable listings. */
 function relax() {
   picks.value = relaxPicks(found.value, picks.value, relaxStep.value);
@@ -936,6 +945,11 @@ const divineToChaos = computed(() => {
               </div>
             </template>
           </div>
+          <div v-else-if="onlyOwnListings && opts.showEstimate !== false" class="estimate-card">
+            <div class="est-head">{{ t("Estimated Value") }}</div>
+            <div class="est-note">{{ t("Only your own listing matched") }}</div>
+            <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+          </div>
           <p class="total">
             {{ t("{n} results", { n: results.total.toLocaleString() }) }}
             <span v-if="results.unpriced" class="sub"> · {{ t("{n} unpriced omitted", { n: results.unpriced }) }}</span>
@@ -943,21 +957,26 @@ const divineToChaos = computed(() => {
             <span v-if="stale" class="stale"> · {{ t("changed: search again") }}</span>
           </p>
           <div class="results-scroll">
-            <TradeListings
-              v-if="results.listings.length"
-              :listings="results.listings"
-              :league="league"
-              :query="currentQuery"
-              :rules="rules"
-              :item-class="item.itemClass"
-              :score-levels="scoreLevels"
-              :account="opts.account"
-              :compare-stats="itemStatKeys"
-              :compare-item="item"
-              :highlight-conversion="opts.highlightConversion"
-              @layout="emit('layout')"
-              @error="(text) => (priceError = text)"
-            />
+            <template v-if="results.listings.length">
+              <TradeListings
+                :listings="results.listings"
+                :league="league"
+                :query="currentQuery"
+                :rules="rules"
+                :item-class="item.itemClass"
+                :score-levels="scoreLevels"
+                :account="opts.account"
+                :compare-stats="itemStatKeys"
+                :compare-item="item"
+                :highlight-conversion="opts.highlightConversion"
+                @layout="emit('layout')"
+                @error="(text) => (priceError = text)"
+              />
+              <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && checkedCount" class="empty-box">
+                <p class="empty">{{ t("Few matching listings.") }}</p>
+                <button type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+              </div>
+            </template>
             <div v-else-if="!loading" class="empty-box">
               <p class="empty">{{ t("No matching listings.") }}</p>
               <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
