@@ -19,7 +19,6 @@ const COMMANDS: &[&str] = &[
     "price_overview",
     "price_unique_overview",
     "open_options",
-    "open_help",
     "back_to_overlay",
     "screen_reread",
     "overlay_keyboard",
