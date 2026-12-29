@@ -368,6 +368,7 @@ export function startFromPriceCheck(item: ParsedItem, found: TradeRows, picks: P
   const first = search.stats[0]!;
   for (const r of found.rows) {
     if (r.target.kind === "equipment") hints[`equipment_filters.${r.target.id}`] = r.value;
+    else if (r.target.kind === "map") hints[`map_filters.${r.target.id}`] = r.value;
     else if (!picks[r.key]?.checked && !item.gem) {
       first.rows.push({ id: r.target.id, disabled: true, ...(r.target.id.includes("|") ? {} : range(picks[r.key] ?? {})) });
     }
