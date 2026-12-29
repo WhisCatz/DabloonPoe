@@ -1,13 +1,25 @@
 # Manually refresh the bundled "Market Value (League Meta)" stat-ranking preset
-# from GGG's official PoE2 Trade2 API (run on Day 1–4 of a league or mid-league).
-# Opens a Pull Request with the diff to src/data/stat-presets.json so you can review and merge.
+# or capture a held-out Trade2 snapshot & offline algorithm benchmark.
+# Opens a Pull Request with the diff to src/data/stat-presets.json in `refresh` mode.
 name: Update League Meta Weights
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Workflow mode: refresh preset PR or capture snapshot + run offline benchmark"
+        type: choice
+        required: true
+        default: "refresh"
+        options:
+          - refresh
+          - benchmark-snapshot
       league:
         description: "PoE2 league name (leave blank to auto-detect current softcore league)"
+        required: false
+        default: ""
+      sample_size:
+        description: "Items per price band (default: 30 for refresh, 80 for benchmark-snapshot; max 100)"
         required: false
         default: ""
       high_min_exalt:
@@ -15,9 +27,9 @@ on:
         required: false
         default: "0"
       delay_ms:
-        description: "Delay between Trade2 API requests in ms (keep >= 2000 to respect GGG rate limits)"
+        description: "Fallback delay between Trade2 API requests in ms (adaptive rate-limit headers take precedence)"
         required: false
-        default: "2500"
+        default: "2000"
 
 permissions:
   contents: write
@@ -35,17 +47,40 @@ jobs:
       - run: npm ci
       - name: Sample Trade2 meta weights
         env:
+          INPUT_MODE: ${{ inputs.mode }}
           INPUT_LEAGUE: ${{ inputs.league }}
+          INPUT_SAMPLE_SIZE: ${{ inputs.sample_size }}
           INPUT_HIGH_MIN: ${{ inputs.high_min_exalt }}
           INPUT_DELAY: ${{ inputs.delay_ms }}
         run: |
-          args=(--delay-ms "${INPUT_DELAY:-2500}")
+          args=(--delay-ms "${INPUT_DELAY:-2000}")
           if [ -n "$INPUT_LEAGUE" ]; then args+=(--league "$INPUT_LEAGUE"); fi
           if [ -n "$INPUT_HIGH_MIN" ] && [ "$INPUT_HIGH_MIN" != "0" ]; then args+=(--high-min "$INPUT_HIGH_MIN"); fi
+          if [ "$INPUT_MODE" = "benchmark-snapshot" ]; then
+            args+=(--sample-size "${INPUT_SAMPLE_SIZE:-80}" --save-snapshot meta-snapshot.json --snapshot-only)
+          elif [ -n "$INPUT_SAMPLE_SIZE" ]; then
+            args+=(--sample-size "$INPUT_SAMPLE_SIZE")
+          fi
           node scripts/update-meta-weights.mjs "${args[@]}"
+      - name: Run offline benchmark report
+        if: ${{ inputs.mode == 'benchmark-snapshot' }}
+        run: |
+          node scripts/benchmark-meta-weights.mjs --snapshot meta-snapshot.json --markdown-out benchmark-report.md
+          cat benchmark-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload snapshot & benchmark artifacts
+        if: ${{ inputs.mode == 'benchmark-snapshot' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-weights-benchmark
+          path: |
+            meta-snapshot.json
+            benchmark-report.md
+          retention-days: 14
       - name: Run unit tests
+        if: ${{ inputs.mode != 'benchmark-snapshot' }}
         run: npm test
       - name: Open Pull Request if weights changed
+        if: ${{ inputs.mode != 'benchmark-snapshot' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
