@@ -67,7 +67,7 @@ jobs:
       - run: npm run build
 
   rust:
-    needs: changes
+    needs: [changes, frontend]
     if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
