@@ -1,8 +1,9 @@
 // Local statistical price estimate (Estimated Value, Range, Reliability) from live trade listings
 // + poe.ninja rates, plus a 90s in-memory search cache and configurable Relax helper.
 
-import type { Listing } from "./trade-listing";
+import { isOwnAccount, type Listing } from "./trade-listing";
 import { currencyName } from "./listing";
+import { ruleKey } from "./item-rules";
 import type { PriceUnit } from "../prices";
 import type { Picks, TradeRows } from "./trade";
 
@@ -19,10 +20,18 @@ export interface BallparkConversion {
 }
 
 export interface ScoreContext {
-  ownScore: number;
+  ownScore?: number;
   /** Gear score for each listing (parallel to `listings`), undefined when unavailable. */
-  listingScores: (number | undefined)[];
+  listingScores?: (number | undefined)[];
+  /** Best (lowest) tier number on each mod of the user's item, keyed by normalized `ruleKey`. */
+  ownModTiers?: Record<string, number>;
+  /** User's PoE account name ("Name" or "Name#1234"), excluded from estimate when other listings exist. */
+  ownAccount?: string;
+  /** Reference timestamp in ms for listing staleness weighting (defaults to Date.now()). */
+  nowMs?: number;
 }
+
+export type BallparkNote = "upper-bound" | "higher-tier";
 
 export interface Ballpark {
   /** Formatted typical range (P25–P75), e.g. "10–13 Divine". */
@@ -37,6 +46,8 @@ export interface Ballpark {
   conversions: BallparkConversion[];
   /** True when the estimate was weighted by gear score proximity to the user's item. */
   scoreWeighted?: boolean;
+  /** Context hint when results are skewed toward higher-tier listings or capped by cheaper equal/better listings. */
+  note?: BallparkNote;
   /** Number of priced listings used in the estimate. */
   count: number;
   /** True when fewer than 4 priced listings were available. */
@@ -130,6 +141,33 @@ export function convertPrice(amount: number, currency: string, snapshot?: RateSn
   return out;
 }
 
+/** Down-weights stale unsold listings (1.0 within 24h, decaying smoothly to a 0.35 floor). */
+function ageWeightOf(indexed: string, nowMs: number): number {
+  const ts = Date.parse(indexed);
+  if (!Number.isFinite(ts)) return 1;
+  const days = Math.max(0, (nowMs - ts) / 86_400_000);
+  return days <= 1 ? 1 : Math.max(0.35, 1 / (1 + (days - 1) / 4));
+}
+
+/** Penalizes listings that roll strictly better tiers than the user's item on matched mods. */
+function tierMismatchInfo(listing: Listing, ownModTiers: Record<string, number> | undefined): { penalty: number; hasBetterTier: boolean } {
+  if (!ownModTiers || !listing.item?.sections.length) return { penalty: 1, hasBetterTier: false };
+  let betterSteps = 0;
+  for (const s of listing.item.sections) {
+    if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated" && s.kind !== "crafted") continue;
+    for (let i = 0; i < s.lines.length; i++) {
+      const line = s.lines[i]!;
+      const tier = Number(/\d+/.exec(line.tier ?? "")?.[0]);
+      if (!tier) continue;
+      const next = s.lines[i + 1];
+      const hybridKey = next && !next.tier ? ruleKey(`${line.text}\n${next.text}`) : undefined;
+      const ownTier = (hybridKey !== undefined ? ownModTiers[hybridKey] : undefined) ?? ownModTiers[ruleKey(line.text)];
+      if (ownTier !== undefined && tier < ownTier) betterSteps += ownTier - tier;
+    }
+  }
+  return { penalty: betterSteps > 0 ? 0.45 ** Math.min(betterSteps, 6) : 1, hasBetterTier: betterSteps > 0 };
+}
+
 /** Computes Estimated Value (median), Range (P25–P75), and Reliability from fetched listings. */
 export function estimateBallpark(
   listings: Listing[],
@@ -138,40 +176,87 @@ export function estimateBallpark(
   scoreContext?: ScoreContext,
 ): Ballpark | null {
   const priced = listings
-    .map((l, idx) => ({ l, score: scoreContext?.listingScores[idx] }))
+    .map((l, idx) => ({ l, score: scoreContext?.listingScores?.[idx] }))
     .filter((x) => x.l.amount !== undefined && x.l.amount > 0 && x.l.currency);
   if (!priced.length) return null;
 
+  // Exclude user's own account listings from the estimate so self-listed items don't anchor the price.
+  const ownAccount = scoreContext?.ownAccount?.trim();
+  const others = ownAccount ? priced.filter((x) => !isOwnAccount(x.l.account, ownAccount)) : priced;
+  const pool = others.length > 0 ? others : priced;
+
   const ownScore = scoreContext?.ownScore;
-  const scoredCount = ownScore !== undefined ? priced.filter((x) => x.score !== undefined).length : 0;
+  const scoredCount = ownScore !== undefined ? pool.filter((x) => x.score !== undefined).length : 0;
   const useScores = ownScore !== undefined && scoredCount >= 3;
-  const weightOf = (score: number | undefined): number => {
-    if (!useScores || score === undefined || ownScore === undefined) return 1;
-    const diff = Math.abs(score - ownScore);
-    return 1 / (1 + (diff / 40) ** 2);
+
+  const nowMs = scoreContext?.nowMs ?? Date.now();
+  const validAges = pool
+    .map((x) => Date.parse(x.l.indexed))
+    .filter((ts) => Number.isFinite(ts))
+    .map((ts) => Math.max(0, (nowMs - ts) / 86_400_000));
+  const hasAgeSpread = validAges.length >= 2 && Math.max(...validAges) - Math.min(...validAges) >= 1 && Math.max(...validAges) >= 2;
+  const useWeights = useScores || hasAgeSpread;
+
+  const baseBw = ownScore !== undefined ? Math.max(20, Math.min(40, ownScore * 0.08)) : 40;
+  const weightInfo = (l: Listing, score: number | undefined): { w: number; hasBetterTier: boolean } => {
+    let w = hasAgeSpread ? ageWeightOf(l.indexed, nowMs) : 1;
+    let hasBetterTier = false;
+    if (useScores && score !== undefined && ownScore !== undefined) {
+      const diff = score - ownScore;
+      // Asymmetric bandwidth: strictly higher-score listings decay faster in min-only searches.
+      const bw = diff > 0 ? baseBw * 0.65 : baseBw;
+      w *= 1 / (1 + (diff / bw) ** 2);
+      const mismatch = tierMismatchInfo(l, scoreContext?.ownModTiers);
+      w *= mismatch.penalty;
+      hasBetterTier = mismatch.hasBetterTier;
+    }
+    return { w, hasBetterTier };
   };
 
-  const converted: { v: number; w: number }[] = [];
-  for (const { l, score } of priced) {
+  type Entry = { v: number; w: number; score?: number; hasBetterTier: boolean };
+  const converted: Entry[] = [];
+  for (const { l, score } of pool) {
     const r = rateOf(l.currency, snapshot);
-    if (r !== undefined) converted.push({ v: l.amount! * r, w: weightOf(score) });
+    if (r !== undefined) {
+      const info = weightInfo(l, score);
+      converted.push({ v: l.amount! * r, w: info.w, score, hasBetterTier: info.hasBetterTier });
+    }
   }
 
   // If most listings (>= 70%) share the same currency (e.g. all Regal, all Chaos, all Divine),
   // estimate directly in that currency instead of distorting into Exalted/Divine.
   const counts = new Map<string, number>();
-  for (const { l } of priced) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
+  for (const { l } of pool) counts.set(l.currency, (counts.get(l.currency) ?? 0) + 1);
   const [dominantCurrency, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
 
   let unitLabel: string;
   let unitId: string;
-  let pairs: { v: number; w: number }[];
+  let items: Entry[];
   let medPrimaryValue: number | undefined;
+  let note: BallparkNote | undefined;
 
-  if (converted.length >= Math.max(2, Math.ceil(priced.length * 0.6)) && snapshot) {
-    pairs = converted.sort((a, b) => a.v - b.v);
-    const trimmed = !useScores && pairs.length >= 5 ? pairs.slice(1, -1) : pairs;
-    const medPrimary = useScores ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
+  const applyDominanceCap = (sorted: Entry[]): Entry[] => {
+    if (!useScores || ownScore === undefined) return sorted;
+    const equalOrBetter = sorted.filter((x) => x.score !== undefined && x.score >= ownScore);
+    if (equalOrBetter.length < 2) return sorted;
+    // Use 2nd-cheapest equal-or-better listing as ceiling to ignore a single price-fixer outlier.
+    const ceiling = equalOrBetter[1]!.v;
+    const rawMed = weightedQuantile(sorted, 0.5);
+    if (ceiling > 0 && ceiling <= rawMed * 0.35) {
+      const anchored = sorted.filter((x) => x.v <= ceiling * 2);
+      if (anchored.length >= 2) {
+        note = "upper-bound";
+        return anchored;
+      }
+    }
+    return sorted;
+  };
+
+  if (converted.length >= Math.max(2, Math.ceil(pool.length * 0.6)) && snapshot) {
+    items = converted.sort((a, b) => a.v - b.v);
+    const active = applyDominanceCap(items);
+    const trimmed = !useWeights && active.length >= 5 ? active.slice(1, -1) : active;
+    const medPrimary = useWeights ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
     medPrimaryValue = medPrimary;
     const divRate = snapshot.units.divine;
     const chaosRate = snapshot.units.chaos;
@@ -179,7 +264,7 @@ export function estimateBallpark(
     const domRate = rateOf(dominantCurrency, snapshot);
 
     let divisor = 1;
-    if (dominantCount / priced.length >= 0.7 && domRate && domRate > 0) {
+    if (dominantCount / pool.length >= 0.7 && domRate && domRate > 0 && medPrimary / domRate >= 0.5) {
       divisor = domRate;
       unitId = dominantCurrency;
       unitLabel = currencyName(dominantCurrency);
@@ -204,20 +289,33 @@ export function estimateBallpark(
       unitId = divRate ? "divine" : dominantCurrency;
       unitLabel = divRate ? "Divine" : currencyName(dominantCurrency);
     }
-    pairs = pairs.map((x) => ({ v: x.v / divisor, w: x.w }));
+    items = active.map((x) => ({ ...x, v: x.v / divisor }));
   } else {
-    pairs = priced
+    const raw = pool
       .filter((x) => x.l.currency === dominantCurrency)
-      .map((x) => ({ v: x.l.amount!, w: weightOf(x.score) }))
+      .map((x) => {
+        const info = weightInfo(x.l, x.score);
+        return { v: x.l.amount!, w: info.w, score: x.score, hasBetterTier: info.hasBetterTier };
+      })
       .sort((a, b) => a.v - b.v);
+    items = applyDominanceCap(raw);
     unitId = dominantCurrency;
     unitLabel = currencyName(dominantCurrency);
   }
 
-  const trimmed = !useScores && pairs.length >= 5 ? pairs.slice(1, -1) : pairs;
-  const low = useScores ? weightedQuantile(trimmed, 0.25) : quantile(trimmed.map((x) => x.v), 0.25);
-  const med = useScores ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
-  const high = useScores ? weightedQuantile(trimmed, 0.75) : quantile(trimmed.map((x) => x.v), 0.75);
+  // Flag when most fetched listings are strictly higher-tier than the user's item.
+  if (!note && useScores && ownScore !== undefined) {
+    const scored = items.filter((x) => x.score !== undefined);
+    if (scored.length >= 3) {
+      const higherCount = scored.filter((x) => x.score! >= ownScore + baseBw || x.hasBetterTier).length;
+      if (higherCount / scored.length >= 0.65) note = "higher-tier";
+    }
+  }
+
+  const trimmed = !useWeights && items.length >= 5 ? items.slice(1, -1) : items;
+  const low = useWeights ? weightedQuantile(trimmed, 0.25) : quantile(trimmed.map((x) => x.v), 0.25);
+  const med = useWeights ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
+  const high = useWeights ? weightedQuantile(trimmed, 0.75) : quantile(trimmed.map((x) => x.v), 0.75);
 
   const lowStr = fmtPrice(low);
   const highStr = fmtPrice(high);
@@ -234,7 +332,7 @@ export function estimateBallpark(
       : convertPrice(med, unitId, snapshot);
 
   const spread = med > 0 ? (high - low) / med : Infinity;
-  const n = pairs.length;
+  const n = items.length;
   const reliability: Reliability =
     (n >= 6 || (n >= 5 && (totalMatches ?? 0) >= 10)) && spread <= 0.6
       ? "high"
@@ -249,6 +347,7 @@ export function estimateBallpark(
     medianCurrency: unitId,
     conversions,
     ...(useScores ? { scoreWeighted: true } : {}),
+    ...(note ? { note } : {}),
     count: n,
     lowSample: n < 4,
     reliability,
