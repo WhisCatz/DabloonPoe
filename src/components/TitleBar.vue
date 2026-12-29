@@ -71,8 +71,9 @@ const popularRates = computed(() => {
   const snap = prices.snapshot;
   if (!snap || (activeLeague.value && snap.league !== activeLeague.value)) return [];
   const u = snap.units;
-  const pairs: { from: string; to: string; value: string }[] = [];
-  const add = (from: string, to: string) => {
+  type UnitKey = keyof typeof u;
+  const pairs: { from: UnitKey; to: UnitKey; value: string }[] = [];
+  const add = (from: UnitKey, to: UnitKey) => {
     const a = u[from];
     const b = u[to];
     if (a && b && a > 0 && b > 0 && Number.isFinite(a / b)) {
@@ -82,7 +83,6 @@ const popularRates = computed(() => {
   add("divine", "chaos");
   add("divine", "exalted");
   add("chaos", "exalted");
-  add("annul", "chaos");
   return pairs;
 });
 
