@@ -889,7 +889,7 @@ Item Level: 82
     const simMagic = presetPicks(foundMagic, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
     const exactMagic = presetPicks(foundMagic, "exact", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
     const lifeKey = foundMagic.rows.find((r) => r.group === "prefix" && r.label.includes("maximum Life"))!.key;
-    const totalLifeKey = foundMagic.rows.find((r) => r.key === "t-pseudo_total_life")!.key;
+    const totalLifeKey = foundMagic.rows.find((r) => r.group === "total" && r.target.id === "pseudo.pseudo_total_life")!.key;
     const redKey = foundMagic.rows.find((r) => r.group === "suffix" && r.label.includes("reduced Attribute Requirements"))!.key;
     // Magic crafting base on Similar starts at tier minimum (110 / -20); Exact keeps rolled value (118 / -25).
     expect(simMagic[lifeKey]?.min).toBe(110);
