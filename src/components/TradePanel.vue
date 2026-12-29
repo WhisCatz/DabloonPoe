@@ -976,9 +976,9 @@ const reliabilityHint = computed(() => {
             <p class="wiki-meta">
               {{ item.itemClass }} · {{ t(item.rarity) }}<template v-if="item.requiredLevel"> · {{ t("Req. level {n}", { n: item.requiredLevel }) }}</template>
             </p>
-            <div v-if="item.implicits.length" class="wiki-section">
+            <div v-if="item.mods.some((m) => m.kind === 'implicit')" class="wiki-section">
               <div class="info-group-title">{{ t("Implicit") }}</div>
-              <p v-for="(imp, i) in item.implicits" :key="i" class="wiki-line">{{ imp.text }}</p>
+              <p v-for="(line, i) in item.mods.filter((m) => m.kind === 'implicit').flatMap((m) => m.lines)" :key="i" class="wiki-line">{{ line }}</p>
             </div>
           </div>
           <button type="button" class="primary wiki-open" @click="openUrl(wikiUrl)">
