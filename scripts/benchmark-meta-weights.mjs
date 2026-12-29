@@ -24,6 +24,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const MOD_DATA_PATH = path.join(ROOT, "src", "data", "mod-data.json");
+const PRESETS_PATH = path.join(ROOT, "src", "data", "stat-presets.json");
 
 function parseArgs(argv) {
   const args = { snapshot: "", markdownOut: "", seed: 42 };
@@ -42,8 +43,8 @@ const mean = (arr) => {
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
 };
 
-function runBenchmark(snapshot, modData, seed) {
-  const knownKeys = knownModKeys(modData);
+function runBenchmark(snapshot, modData, presets, seed) {
+  const knownKeys = knownModKeys(modData, presets);
   const rangeIndex = buildModRangeIndex(modData);
   const nowMs = snapshot.capturedAt ? Date.parse(snapshot.capturedAt) || Date.now() : Date.now();
 
@@ -130,7 +131,8 @@ function main() {
   }
   const snapshot = JSON.parse(fs.readFileSync(args.snapshot, "utf8"));
   const modData = JSON.parse(fs.readFileSync(MOD_DATA_PATH, "utf8"));
-  const report = runBenchmark(snapshot, modData, args.seed);
+  const presets = JSON.parse(fs.readFileSync(PRESETS_PATH, "utf8"));
+  const report = runBenchmark(snapshot, modData, presets, args.seed);
   const md = renderMarkdown(snapshot, report);
 
   console.log(md);
