@@ -7,6 +7,7 @@ import {
   computeGlobalRidgeRanks,
   computeModQuality,
   countExtraSockets,
+  createRateLimiter,
   deduplicateListings,
   evaluateAlgorithm,
   extractSnapshotEntry,
@@ -14,6 +15,7 @@ import {
   modLineText,
   normalizePriceEx,
   parseRateLimitDelay,
+  parseRateLimitPolicies,
   ruleKey,
   scoreBaseline,
   scoreEmpiricalBayes,
@@ -90,6 +92,60 @@ describe("meta-weights-lib", () => {
 
     const penalized = parseRateLimitDelay(headers("5:10:60", "5:10:12"), 2000);
     expect(penalized).toBe(13000);
+
+    // Must not cap long-window steady pace at fallbackMs (15:60 => 4200ms steady, not 2000ms).
+    const longWindow = parseRateLimitDelay(headers("5:10:60,15:60:120", "1:10:0,2:60:0"), 2000);
+    expect(longWindow).toBeGreaterThanOrEqual(4200);
+  });
+
+  it("parses all policies listed in x-rate-limit-rules", () => {
+    const headers = new Map([
+      ["x-rate-limit-rules", "Ip,Client"],
+      ["x-rate-limit-ip", "12:4:60"],
+      ["x-rate-limit-ip-state", "1:4:0"],
+      ["x-rate-limit-client", "6:30:120"],
+      ["x-rate-limit-client-state", "2:30:0"],
+    ]);
+    const policies = parseRateLimitPolicies(headers);
+    expect(policies).toHaveLength(2);
+    expect(policies.map((p) => p.policy)).toEqual(["ip", "client"]);
+    // Client policy (6:30 => 5200ms steady) must dominate Ip policy (12:4 => 534ms).
+    expect(parseRateLimitDelay(headers, 1500)).toBeGreaterThanOrEqual(5200);
+  });
+
+  it("tracks per-rule sliding windows, server state sync, and 429 backoff in createRateLimiter", () => {
+    const limiter = createRateLimiter({ fallbackDelayMs: 2000, minDelayMs: 350, safetyMarginMs: 250 });
+    const h = (rules, state, extra = {}) =>
+      new Map([
+        ["x-rate-limit-rules", "Ip"],
+        ["x-rate-limit-ip", rules],
+        ["x-rate-limit-ip-state", state],
+        ...Object.entries(extra),
+      ]);
+
+    // 4 rapid hits in a 5:10 window (effectiveMax = 4) should block until the 1st hit expires at t=10250.
+    let now = 0;
+    for (let i = 1; i <= 4; i++) {
+      limiter.recordRequest("search", now);
+      limiter.learnFromHeaders("search", h("5:10:60,15:60:120", `${i}:10:0,${i}:60:0`), now);
+      now += 400;
+    }
+    const waitAfter4 = limiter.getWaitMs("search", now);
+    expect(waitAfter4).toBe(10250 - now);
+
+    // Padding a longer window (10/15 in 60s) must NOT pollute the shorter 5:10 window (1/5 in 10s).
+    const sharedLimiter = createRateLimiter({ minDelayMs: 350, safetyMarginMs: 250 });
+    sharedLimiter.recordRequest("search", 1000);
+    sharedLimiter.learnFromHeaders("search", h("5:10:60,15:60:120", "1:10:0,10:60:0"), 1000);
+    expect(sharedLimiter.getWaitMs("search", 1400)).toBe(0);
+
+    // 429 with retry-after blocks for retry + 2s; 429 without headers uses exponential backoff.
+    expect(sharedLimiter.learnFromHeaders("search", new Map([["retry-after", "20"]]), 2000, { is429: true })).toBe(22000);
+    expect(sharedLimiter.getWaitMs("search", 2000)).toBe(22000);
+
+    const cfLimiter = createRateLimiter();
+    expect(cfLimiter.learnFromHeaders("fetch", new Map(), 0, { is429: true, retryAttempt: 0 })).toBe(15000);
+    expect(cfLimiter.learnFromHeaders("fetch", new Map(), 0, { is429: true, retryAttempt: 2 })).toBe(60000);
   });
 
   it("deduplicates repeat sellers per band and drops duplicate mod fingerprints", () => {

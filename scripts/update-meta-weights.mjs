@@ -26,9 +26,9 @@ import {
   RANK_ORDER,
   buildModRangeIndex,
   computeGlobalRidgeRanks,
+  createRateLimiter,
   extractSnapshotEntry,
   knownModKeys,
-  parseRateLimitDelay,
   scoreRidgeLogPrice,
 } from "./meta-weights-lib.mjs";
 import { GGG_USER_AGENT } from "./user-agent.mjs";
@@ -99,36 +99,80 @@ function parseArgs(argv) {
   return args;
 }
 
-const nextAllowedAt = new Map();
+const MAX_429_RETRIES = 6;
+const MAX_TRANSIENT_RETRIES = 2;
+const rateLimiter = createRateLimiter();
+const stats = { rateLimitHits: 0, transientRetries: 0 };
+let supportsIndexedDesc = true;
 
 async function fetchJson(url, options = {}, bucket = "default", fallbackDelayMs = 2000) {
-  const waitMs = (nextAllowedAt.get(bucket) || 0) - Date.now();
-  if (waitMs > 0) await sleep(waitMs);
+  let rateLimitAttempts = 0;
+  let transientAttempts = 0;
 
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      "User-Agent": GGG_USER_AGENT,
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
-  });
-  if (res.status === 429) {
-    const retry = Number(res.headers.get("retry-after") || "15");
-    console.warn(`Rate limited (429) on ${bucket}, sleeping ${retry + 2}s...`);
-    nextAllowedAt.set(bucket, Date.now() + (retry + 2) * 1000);
-    return fetchJson(url, options, bucket, fallbackDelayMs);
-  }
-  const adaptiveDelay = parseRateLimitDelay(res.headers, fallbackDelayMs);
-  nextAllowedAt.set(bucket, Date.now() + adaptiveDelay);
+  while (true) {
+    const waitMs = rateLimiter.getWaitMs(bucket);
+    if (waitMs > 0) await sleep(waitMs);
+    rateLimiter.recordRequest(bucket);
 
-  if (!res.ok) {
-    const err = new Error(`HTTP ${res.status} for ${url}`);
-    err.status = res.status;
-    throw err;
+    let res;
+    try {
+      res = await fetch(url, {
+        ...options,
+        headers: {
+          "User-Agent": GGG_USER_AGENT,
+          Accept: "application/json",
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers,
+        },
+      });
+    } catch (err) {
+      if (transientAttempts < MAX_TRANSIENT_RETRIES) {
+        const backoffMs = (transientAttempts + 1) * 2500;
+        transientAttempts += 1;
+        stats.transientRetries += 1;
+        console.warn(`Network error on ${bucket} (${err.message}), retrying in ${(backoffMs / 1000).toFixed(1)}s...`);
+        await sleep(backoffMs);
+        continue;
+      }
+      throw err;
+    }
+
+    if (res.status === 429) {
+      stats.rateLimitHits += 1;
+      const sleepMs = rateLimiter.learnFromHeaders(bucket, res.headers, Date.now(), {
+        is429: true,
+        retryAttempt: rateLimitAttempts,
+      });
+      if (rateLimitAttempts >= MAX_429_RETRIES) {
+        const err = new Error(`HTTP 429 on ${bucket} after ${MAX_429_RETRIES} retries for ${url}`);
+        err.status = 429;
+        throw err;
+      }
+      rateLimitAttempts += 1;
+      console.warn(
+        `Rate limited (429) on ${bucket} (attempt ${rateLimitAttempts}/${MAX_429_RETRIES}), sleeping ${Math.ceil(sleepMs / 1000)}s...`,
+      );
+      continue;
+    }
+
+    rateLimiter.learnFromHeaders(bucket, res.headers, Date.now(), { fallbackMs: fallbackDelayMs });
+
+    if (res.status >= 500 && res.status <= 504 && transientAttempts < MAX_TRANSIENT_RETRIES) {
+      const backoffMs = (transientAttempts + 1) * 2500;
+      transientAttempts += 1;
+      stats.transientRetries += 1;
+      console.warn(`HTTP ${res.status} on ${bucket}, retrying in ${(backoffMs / 1000).toFixed(1)}s...`);
+      await sleep(backoffMs);
+      continue;
+    }
+
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status} for ${url}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
   }
-  return res.json();
 }
 
 async function resolveLeague(explicit, delayMs) {
@@ -169,21 +213,27 @@ async function searchBand(league, tradeType, minPrice, maxPrice, currency, sort,
   );
 }
 
-async function sampleBand(league, cat, band, minPrice, maxPrice, currency, opts) {
+async function sampleBand(league, cat, band, minPrice, maxPrice, currency, opts, minRequired = 0) {
   let search;
-  try {
-    // Sample newest listings first to capture freshly posted high-value items before sniping.
-    search = await searchBand(league, cat.tradeType, minPrice, maxPrice, currency, { indexed: "desc" }, opts.delayMs);
-  } catch (err) {
-    if (err.status === 400) {
-      console.warn(`  indexed:desc rejected for ${cat.tradeType}, falling back to price:asc`);
-      search = await searchBand(league, cat.tradeType, minPrice, maxPrice, currency, { price: "asc" }, opts.delayMs);
-    } else {
-      throw err;
+  if (supportsIndexedDesc) {
+    try {
+      // Sample newest listings first to capture freshly posted high-value items before sniping.
+      search = await searchBand(league, cat.tradeType, minPrice, maxPrice, currency, { indexed: "desc" }, opts.delayMs);
+    } catch (err) {
+      if (err.status === 400) {
+        console.warn(`  indexed:desc rejected for ${cat.tradeType}, remembering fallback to price:asc`);
+        supportsIndexedDesc = false;
+        search = await searchBand(league, cat.tradeType, minPrice, maxPrice, currency, { price: "asc" }, opts.delayMs);
+      } else {
+        throw err;
+      }
     }
+  } else {
+    search = await searchBand(league, cat.tradeType, minPrice, maxPrice, currency, { price: "asc" }, opts.delayMs);
   }
   const ids = (search.result || []).slice(0, opts.sampleSize);
-  if (!ids.length) return [];
+  // Skip fetching when a fallback band is guaranteed to replace this sparse result.
+  if (!ids.length || ids.length < minRequired) return [];
 
   const entries = [];
   for (let i = 0; i < ids.length; i += 10) {
@@ -272,6 +322,7 @@ async function main() {
       `Loaded Trade2 snapshot from ${args.fromSnapshot} (league=${league}, slots=${Object.keys(snapshotCategories).length})...`,
     );
   } else {
+    const samplingStartedAt = Date.now();
     league = await resolveLeague(args.league, args.delayMs);
     console.log(
       `Sampling PoE2 league: ${league} (sample=${args.sampleSize}/band, delay=${args.delayMs}ms, divine=${args.divineRate}ex)...`,
@@ -285,9 +336,10 @@ async function main() {
           highItems = await sampleBand(league, cat, "high", args.highMin, null, "exalted", sampleOpts);
         } else {
           // Prefer >= 2 Divine to avoid noisy 1-Div floor listings, with graceful early-league fallbacks.
-          highItems = await sampleBand(league, cat, "high", 2, null, "divine", sampleOpts);
+          // Pass minRequired so sparse results don't burn fetch quota before being discarded by the fallback.
+          highItems = await sampleBand(league, cat, "high", 2, null, "divine", sampleOpts, MIN_BAND_ITEMS);
           if (highItems.length < MIN_BAND_ITEMS) {
-            highItems = await sampleBand(league, cat, "high", 1, null, "divine", sampleOpts);
+            highItems = await sampleBand(league, cat, "high", 1, null, "divine", sampleOpts, 5);
           }
           if (highItems.length < 5) {
             highItems = await sampleBand(league, cat, "high", 40, null, "exalted", sampleOpts);
@@ -302,6 +354,10 @@ async function main() {
         console.warn(`  Skipping ${cat.itemClass}: ${err.message}`);
       }
     }
+    const elapsedSec = Math.round((Date.now() - samplingStartedAt) / 1000);
+    console.log(
+      `Sampling finished in ${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s (429s: ${stats.rateLimitHits}, transient retries: ${stats.transientRetries}).`,
+    );
   }
 
   let totalHighItems = 0;
