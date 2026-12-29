@@ -13,6 +13,7 @@ import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
 import TradePanel from "../components/TradePanel.vue";
+import type { CoreMode } from "../components/CoreModeSwitch.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
 import { profileRules, saveProfileRules } from "../profiles";
@@ -665,9 +666,27 @@ async function refit() {
   else await show();
 }
 
+const itemStartMode = ref<"comparison" | "gear" | undefined>(undefined);
 /** Magnifier: the price check instead of the mods, and back. */
 async function toggleTrade() {
+  itemStartMode.value = undefined;
   tradeMode.value = !tradeMode.value;
+  await refit();
+}
+async function onSwitchMode(mode: CoreMode) {
+  if (mode === "trade") {
+    itemStartMode.value = undefined;
+    compareNow.value = false;
+    tradeMode.value = true;
+  } else if (mode === "comparison") {
+    itemStartMode.value = "comparison";
+    compareNow.value = true;
+    tradeMode.value = false;
+  } else {
+    itemStartMode.value = "gear";
+    compareNow.value = false;
+    tradeMode.value = false;
+  }
   await refit();
 }
 
@@ -738,9 +757,11 @@ async function searchTrade() {
       :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
       :grade-rules="profileRules(settings)"
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :can-compare="settings?.itemCheck?.compare !== false"
       @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @back="toggleTrade"
+      @switch-mode="onSwitchMode"
       @layout="onLayout"
     />
     <ItemView v-else-if="item" :item="item" :columns="columns"
@@ -754,12 +775,15 @@ async function searchTrade() {
       :my-gear="settings?.myGear"
       :item-text="itemText"
       :compare-now="compareNow"
+      :initial-mode="itemStartMode"
+      :show-mode-switch="!!tradeable"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
       @select-profile="selectProfile"
       @compare-active="onCompareActive"
+      @switch-mode="onSwitchMode"
       @frame="(c) => frame.set(ITEM_FRAME, c)"
       @open-option="openOptions"
       @layout="onLayout"

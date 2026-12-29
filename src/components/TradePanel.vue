@@ -51,6 +51,8 @@ import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
 import { estimateBallpark, formatUniqueNinjaEstimate, relaxPicks, tradeSearchCache } from "../item/ballpark";
 import { prices, uniqueNinjaUrl, uniqueQuote } from "../prices";
+import { poe2WikiUrl } from "../item/wiki";
+import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -64,8 +66,15 @@ const props = defineProps<{
   ownLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
   /** Verdicts the listings are coloured by (undefined: not coloured). */
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+  /** Whether the Comparison tab is available for this item. */
+  canCompare?: boolean;
 }>();
-const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
+const emit = defineEmits<{
+  back: [];
+  layout: [];
+  switchMode: [mode: CoreMode];
+  frame: [colours: { grade?: string; score?: string } | null];
+}>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view.
@@ -545,8 +554,6 @@ const uniqueNinjaLink = computed(() => (found.value.unique && props.item.name ? 
 
 /** Configurable relax step in percent (default 5 = -5%). */
 const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 10)));
-/** Whether the Estimated Value card is expanded (collapsible with ^). */
-const estimateOpen = ref(true);
 /** Local statistical estimate (Estimated Value, Range, Reliability) from live listings + poe.ninja rates, weighted by Gear Score when available. */
 const ballpark = computed(() => {
   const res = results.value;
@@ -687,18 +694,17 @@ watch([found, () => props.league], () => {
   }
 }, { immediate: true });
 
-/** Live Divine ↔ Chaos exchange rate from poe.ninja for the active league. */
-const divineToChaos = computed(() => {
-  const snap = prices.snapshot;
-  if (!snap || (props.league && snap.league !== props.league)) return null;
-  const div = snap.units.divine;
-  const chaos = snap.units.chaos;
-  if (!div || !chaos || div <= 0 || chaos <= 0) return null;
-  const ratio = div / chaos;
-  if (!Number.isFinite(ratio) || ratio <= 0) return null;
-  return ratio >= 100 ? String(Math.round(ratio)) : ratio >= 10 ? ratio.toFixed(1).replace(/\.0$/, "") : ratio.toFixed(2).replace(/\.?0+$/, "");
+const rightTab = ref<"info" | "trade" | "wiki">("trade");
+watch(() => props.item, () => {
+  rightTab.value = "trade";
 });
-
+const wikiUrl = computed(() => poe2WikiUrl(props.item));
+const reliabilityHint = computed(() => {
+  const rel = ballpark.value?.reliability;
+  if (rel === "high") return t("High reliability — tight listing cluster across multiple distinct sellers.");
+  if (rel === "medium") return t("Medium reliability — moderate price spread or smaller listing sample.");
+  return t("Low reliability — wide price spread or very few matching sellers.");
+});
 </script>
 
 <template>
@@ -706,6 +712,7 @@ const divineToChaos = computed(() => {
     <header class="head item-head">
       <div class="head-row">
         <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
+        <span v-if="item.name && (item.baseLabel ?? item.baseType)" class="base-sub">{{ item.baseLabel ?? item.baseType }}</span>
         <span
           v-if="ownScore"
           class="score-pill"
@@ -714,36 +721,22 @@ const divineToChaos = computed(() => {
         >
           <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
         </span>
-        <span
-          v-if="divineToChaos"
-          class="rate-badge"
-          :title="t('1 Divine Orb = {n} Chaos Orbs (poe.ninja)', { n: divineToChaos })"
-        >
-          <span>1 ×</span>
-          <img v-if="currencyIcon('divine')" :src="currencyIcon('divine')" :alt="t('Divine Orb')" />
-          <span v-else>{{ t("div") }}</span>
-          <span class="rate-arrow" aria-hidden="true">↔</span>
-          <span>{{ divineToChaos }} ×</span>
-          <img v-if="currencyIcon('chaos')" :src="currencyIcon('chaos')" :alt="t('Chaos Orb')" />
-          <span v-else>{{ t("c") }}</span>
-        </span>
+        <span v-if="item.corrupted" class="corrupted-tag">{{ t("Corrupted") }}</span>
       </div>
-      <p class="meta">{{ t("Price check") }} · <template v-if="league">{{ league }} · </template>{{ saleLabel }}</p>
     </header>
-
-    <div class="pane top-bar">
-      <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
-        {{ t("Similar") }}
-      </button>
-      <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>
-      <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base") }}</button>
-      <button class="sep" :title="t('Tick all')" @click="tickAll(true)">{{ t("All") }}</button>
-      <button :title="t('Untick all')" @click="tickAll(false)">{{ t("None") }}</button>
-      <button type="button" class="util" :title="t('Back to the mods')" @click="emit('back')">{{ t("Mods") }}</button>
-    </div>
 
     <div class="trade-body">
       <div class="trade-left">
+        <div class="pane top-bar">
+          <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
+            {{ t("Similar") }}
+          </button>
+          <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>
+          <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base") }}</button>
+          <button class="sep" :title="t('Tick all')" @click="tickAll(true)">{{ t("All") }}</button>
+          <button :title="t('Untick all')" @click="tickAll(false)">{{ t("None") }}</button>
+        </div>
+
         <div class="left-scroll">
           <div class="pane core-filters">
             <label v-if="!found.unique && found.category && found.resolved" class="check base">
@@ -854,11 +847,11 @@ const divineToChaos = computed(() => {
                   <span
                     v-if="rowRank(r.key)"
                     class="rank-pill"
-                    :class="[`rk-${rowRank(r.key)!.replace('+', 'p')}`, { covered: coveredByLabels(r).length > 0 }]"
+                    :class="[`rk-${rowRank(r.key)!.replace('+', 'p')}`, coveredByLabels(r).length > 0 ? 'covered' : 'standalone']"
                     :title="rowRankTitle(r, rowRank(r.key)!)"
                   >{{ rowRank(r.key) }}</span>
                   <span v-else-if="premiumKeys.has(r.key)" class="premium-star" :title="t('Premium stat from your build profile')">★</span>
-                  <span class="text">
+                  <span class="text" :title="rowTitle(r)">
                     <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
                     <template v-else>{{ r.label }}</template>
                     <span
@@ -889,7 +882,6 @@ const divineToChaos = computed(() => {
                       :title="t('Part of a single hybrid modifier (counted once in Gear Score; split here so each line can be filtered separately on Trade2)')"
                     >HYBRID</span>
                   </span>
-                  <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
                   <span v-if="!r.flag" class="bounds">
                     <input
                       class="min"
@@ -934,145 +926,217 @@ const divineToChaos = computed(() => {
       </div>
 
       <section class="pane trade-right">
-        <div v-if="priceError" class="error-box">
-          <p class="error note-bad">{{ priceError }}</p>
-          <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
-            <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
-          </button>
-        </div>
-        <p v-else-if="loading && !results" class="empty">{{ t("Searching…") }}</p>
-        <template v-if="results">
-          <div v-if="ballpark && opts.showEstimate !== false" class="estimate-card" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
-            <button type="button" class="est-head" :aria-expanded="estimateOpen" @click="estimateOpen = !estimateOpen">
-              <span>{{ t("Estimated Value") }}</span>
-              <AppIcon :name="estimateOpen ? 'chevron-up' : 'chevron-down'" />
+        <div class="right-head">
+          <div class="sub-tabs" role="tablist" :aria-label="t('Item details')">
+            <button type="button" role="tab" :aria-selected="rightTab === 'info'" :class="{ active: rightTab === 'info' }" @click="rightTab = 'info'">
+              {{ t("Item Info") }}
             </button>
-            <template v-if="estimateOpen">
-              <div class="est-value">≈ {{ ballpark.median }}</div>
-              <div class="est-meta">
-                <span>{{ t("Range:") }} <strong>{{ ballpark.range }}</strong></span>
-                <span class="est-rel">
-                  {{ t("Reliability:") }}
-                  <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
-                </span>
-              </div>
-              <div v-if="ballpark.note" class="est-note">
-                {{ t(ballpark.note === "upper-bound" ? "Anchored by cheaper equal/better listings" : "Mostly higher-tier listings") }}
-              </div>
-              <div v-if="ballpark.conversions.length" class="est-popover">
-                <div
-                  v-for="c in ballpark.conversions"
-                  :key="c.currency"
-                  class="est-conv-row"
-                  :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
-                >
-                  <span class="est-conv-side">
-                    <strong>{{ ballpark.medianAmount }}</strong>
-                    <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
-                    <span v-else>{{ currencyName(ballpark.medianCurrency) }}</span>
-                  </span>
-                  <span class="est-conv-arrow">⇄</span>
-                  <span class="est-conv-side">
-                    <strong>{{ c.amount }}</strong>
-                    <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
-                    <span v-else>{{ currencyName(c.currency) }}</span>
-                  </span>
-                </div>
-              </div>
-            </template>
+            <button type="button" role="tab" :aria-selected="rightTab === 'trade'" :class="{ active: rightTab === 'trade' }" @click="rightTab = 'trade'">
+              {{ t("Trade") }}
+            </button>
+            <button type="button" role="tab" :aria-selected="rightTab === 'wiki'" :class="{ active: rightTab === 'wiki' }" @click="rightTab = 'wiki'">
+              {{ t("Wiki") }}
+            </button>
           </div>
-          <div v-else-if="onlyOwnListings && opts.showEstimate !== false" class="estimate-card">
-            <div class="est-head">{{ t("Estimated Value") }}</div>
-            <div class="est-note">{{ t("Only your own listing matched") }}</div>
-            <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
-              <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-              <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+          <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" @select="emit('switchMode', $event)" />
+        </div>
+
+        <!-- TAB 1: ITEM INFO -->
+        <div v-if="rightTab === 'info'" class="info-tab">
+          <div class="info-meta">
+            <span>{{ item.itemClass }}</span>
+            <span>{{ t(item.rarity) }}</span>
+            <span v-if="item.itemLevel">ilvl {{ item.itemLevel }}</span>
+            <span v-if="item.quality">{{ t("Quality") }} +{{ item.quality }}%</span>
+          </div>
+          <div v-for="g in groups" :key="`info-${g.id}`" class="info-group">
+            <div class="info-group-title">{{ t(g.title) }}</div>
+            <div v-for="r in g.rows" :key="`info-row-${r.key}`" class="info-row" :title="rowTitle(r)">
+              <span class="info-text">
+                <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
+                <template v-else>{{ r.label }}</template>
+              </span>
+              <span class="info-badges">
+                <span v-for="tier in tiersOf(r)" :key="tier" class="tier" :class="tierClass(tier)">T{{ tier }}</span>
+                <span
+                  v-if="rowRank(r.key)"
+                  class="rank-pill"
+                  :class="[`rk-${rowRank(r.key)!.replace('+', 'p')}`, coveredByLabels(r).length > 0 ? 'covered' : 'standalone']"
+                  :title="rowRankTitle(r, rowRank(r.key)!)"
+                >{{ rowRank(r.key) }}</span>
+              </span>
             </div>
           </div>
-          <p class="total">
-            {{ t("{n} results", { n: results.total.toLocaleString() }) }}
-            <span v-if="results.unpriced" class="sub"> · {{ t("{n} unpriced omitted", { n: results.unpriced }) }}</span>
-            <span v-if="results.exclusions.length" class="sub"> · {{ t("{shown} shown ({hidden} hidden)", { shown: results.listings.length, hidden: results.currencyHidden }) }}</span>
-            <button v-if="activeFlexibleMods" type="button" class="flex-chip" :title="t('Flexible mod matching active — click to require all ticked mods')" @click="clearFlexible">{{ t("Flex ≥ {k}/{n}", { k: activeFlexibleMods.min, n: flexRows.length }) }} ×</button>
-            <span v-if="stale" class="stale"> · {{ t("changed: search again") }}</span>
-          </p>
-          <div class="results-scroll">
-            <template v-if="results.listings.length">
-              <TradeListings
-                :listings="results.listings"
-                :league="league"
-                :query="currentQuery"
-                :rules="rules"
-                :item-class="item.itemClass"
-                :score-levels="scoreLevels"
-                :account="opts.account"
-                :compare-stats="itemStatKeys"
-                :compare-item="item"
-                :highlight-conversion="opts.highlightConversion"
-                :lowball-ids="ballpark?.lowballIds"
-                @layout="emit('layout')"
-                @error="(text) => (priceError = text)"
-              />
-              <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && (checkedCount || canSuggestFlexible)" class="empty-box">
-                <p class="empty">{{ t("Few matching listings.") }}</p>
-                <div class="empty-actions">
+        </div>
+
+        <!-- TAB 2: WIKI -->
+        <div v-else-if="rightTab === 'wiki'" class="wiki-tab">
+          <div class="wiki-body">
+            <h3>{{ item.rarity === "Unique" && item.name ? item.name : (item.baseLabel ?? item.baseType) }}</h3>
+            <p class="wiki-meta">
+              {{ item.itemClass }} · {{ t(item.rarity) }}<template v-if="item.requiredLevel"> · {{ t("Req. level {n}", { n: item.requiredLevel }) }}</template>
+            </p>
+            <div v-if="item.implicits.length" class="wiki-section">
+              <div class="info-group-title">{{ t("Implicit") }}</div>
+              <p v-for="(imp, i) in item.implicits" :key="i" class="wiki-line">{{ imp.text }}</p>
+            </div>
+          </div>
+          <button type="button" class="primary wiki-open" @click="openUrl(wikiUrl)">
+            <span>{{ t("Open on PoE2Wiki") }}</span>
+            <AppIcon name="external-link" />
+          </button>
+        </div>
+
+        <!-- TAB 3: TRADE LISTINGS -->
+        <template v-else>
+          <div v-if="priceError" class="error-box">
+            <p class="error note-bad">{{ priceError }}</p>
+            <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
+              <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
+            </button>
+          </div>
+          <p v-else-if="loading && !results" class="empty">{{ t("Searching…") }}</p>
+          <template v-if="results">
+            <p class="total">
+              <span>{{ t("{n} results", { n: results.total.toLocaleString() }) }}</span>
+              <span v-if="results.unpriced" class="sub"> · {{ t("{n} unpriced omitted", { n: results.unpriced }) }}</span>
+              <span v-if="results.exclusions.length" class="sub"> · {{ t("{shown} shown ({hidden} hidden)", { shown: results.listings.length, hidden: results.currencyHidden }) }}</span>
+              <span class="sub sale-tag">{{ saleLabel }}</span>
+              <button v-if="activeFlexibleMods" type="button" class="flex-chip" :title="t('Flexible mod matching active — click to require all ticked mods')" @click="clearFlexible">{{ t("Flex ≥ {k}/{n}", { k: activeFlexibleMods.min, n: flexRows.length }) }} ×</button>
+              <span v-if="stale" class="stale"> · {{ t("changed: search again") }}</span>
+            </p>
+            <div class="results-scroll">
+              <template v-if="results.listings.length">
+                <TradeListings
+                  :listings="results.listings"
+                  :league="league"
+                  :query="currentQuery"
+                  :rules="rules"
+                  :item-class="item.itemClass"
+                  :score-levels="scoreLevels"
+                  :account="opts.account"
+                  :compare-stats="itemStatKeys"
+                  :compare-item="item"
+                  :highlight-conversion="opts.highlightConversion"
+                  :lowball-ids="ballpark?.lowballIds"
+                  @layout="emit('layout')"
+                  @error="(text) => (priceError = text)"
+                />
+                <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && (checkedCount || canSuggestFlexible)" class="empty-box">
+                  <p class="empty">{{ t("Few matching listings.") }}</p>
+                  <div class="empty-actions">
+                    <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                    <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+                  </div>
+                </div>
+              </template>
+              <div v-else-if="!loading" class="empty-box">
+                <p class="empty">{{ t("No matching listings.") }}</p>
+                <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
                   <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
                   <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
                 </div>
               </div>
-            </template>
-            <div v-else-if="!loading" class="empty-box">
-              <p class="empty">{{ t("No matching listings.") }}</p>
-              <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
-                <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-                <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
-              </div>
             </div>
-          </div>
-        </template>
-        <template v-else-if="!loading && !priceError">
-          <div v-if="uniqueNinja" class="estimate-card" :class="{ 'has-conv': uniqueNinja.conversions.length > 0 }">
-            <div class="est-head">
-              <span>{{ t("poe.ninja Estimate") }}<template v-if="uniqueNinja.usedCorrupted"> · {{ t("Corrupted") }}</template></span>
-              <button v-if="uniqueNinjaLink" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(uniqueNinjaLink)">
-                <AppIcon name="external-link" />
-              </button>
-            </div>
-            <div class="est-value">≈ {{ uniqueNinja.value }}</div>
-            <div class="est-meta">
-              <span v-if="uniqueNinja.listings">{{ t("{n} listings", { n: uniqueNinja.listings.toLocaleString() }) }}</span>
-              <span v-if="uniqueNinja.trendChange !== undefined" class="est-trend" :class="{ up: uniqueNinja.trendChange > 0, down: uniqueNinja.trendChange < 0 }">
-                {{ t("7d:") }} <strong>{{ uniqueNinja.trendChange > 0 ? `+${uniqueNinja.trendChange}%` : `${uniqueNinja.trendChange}%` }}</strong>
-              </span>
-            </div>
-            <p v-if="uniqueNinja.hasVariants" class="est-note">{{ t("Multiple variants · press Search for exact rolls") }}</p>
-            <div v-if="uniqueNinja.conversions.length" class="est-popover">
-              <div
-                v-for="c in uniqueNinja.conversions"
-                :key="c.currency"
-                class="est-conv-row"
-                :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
-              >
-                <span class="est-conv-side">
-                  <strong>{{ uniqueNinja.amount }}</strong>
-                  <img v-if="currencyIcon(uniqueNinja.currency)" :src="currencyIcon(uniqueNinja.currency)" :alt="currencyName(uniqueNinja.currency)" />
-                  <span v-else>{{ currencyName(uniqueNinja.currency) }}</span>
-                </span>
-                <span class="est-conv-arrow">⇄</span>
-                <span class="est-conv-side">
-                  <strong>{{ c.amount }}</strong>
-                  <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
-                  <span v-else>{{ currencyName(c.currency) }}</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          <p class="empty">
+          </template>
+          <p v-else-if="!loading && !priceError" class="empty">
             <template v-if="uniqueNinja">{{ t("Press Search for live player listings (0 trade API calls used).") }}</template>
             <template v-else>{{ t("Tick modifiers on the left and press Search.") }}</template>
           </p>
         </template>
-        <div v-if="rateLimit" class="rate-bar">
+
+        <!-- STICKY BOTTOM 3-ZONE ESTIMATED VALUE STRIP -->
+        <div v-if="results && ballpark && opts.showEstimate !== false" class="estimate-card est-strip" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
+          <div class="est-zone-val">
+            <span class="est-label">{{ t("Estimated Value") }}</span>
+            <span class="est-value">{{ ballpark.median }}</span>
+          </div>
+          <div class="est-zone-range">
+            <span class="est-range-val">{{ t("Range:") }} <strong>{{ ballpark.range }}</strong></span>
+            <span class="est-range-meta">
+              <template v-if="ballpark.note">{{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}</template>
+              <template v-else>{{ t("{n} matched", { n: results.total.toLocaleString() }) }}</template>
+              <span v-if="rateLimit" class="rate-inline" :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }">
+                <template v-if="rateLimit.blockedSecs > 0">{{ t("Wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
+                <template v-else>API {{ rateLimit.used }}/{{ rateLimit.max }}</template>
+              </span>
+            </span>
+          </div>
+          <div class="est-zone-rel" :title="reliabilityHint">
+            <span class="rel-dot" :class="ballpark.reliability" aria-hidden="true"></span>
+            <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
+          </div>
+          <div class="est-popover">
+            <div class="est-pop-hint">{{ reliabilityHint }}</div>
+            <div
+              v-for="c in ballpark.conversions"
+              :key="c.currency"
+              class="est-conv-row"
+              :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+            >
+              <span class="est-conv-side">
+                <strong>{{ ballpark.medianAmount }}</strong>
+                <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
+                <span v-else>{{ currencyName(ballpark.medianCurrency) }}</span>
+              </span>
+              <span class="est-conv-arrow">⇄</span>
+              <span class="est-conv-side">
+                <strong>{{ c.amount }}</strong>
+                <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                <span v-else>{{ currencyName(c.currency) }}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="results && onlyOwnListings && opts.showEstimate !== false" class="estimate-card est-own">
+          <div class="est-note">{{ t("Only your own listing matched") }}</div>
+          <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
+            <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+            <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+          </div>
+        </div>
+
+        <div v-else-if="!results && !loading && !priceError && uniqueNinja" class="estimate-card est-strip" :class="{ 'has-conv': uniqueNinja.conversions.length > 0 }">
+          <div class="est-zone-val">
+            <span class="est-label">{{ t("poe.ninja Estimate") }}</span>
+            <span class="est-value">{{ uniqueNinja.value }}</span>
+          </div>
+          <div class="est-zone-range">
+            <span v-if="uniqueNinja.listings" class="est-range-val">{{ t("{n} listings", { n: uniqueNinja.listings.toLocaleString() }) }}</span>
+            <span class="est-range-meta">
+              <span v-if="uniqueNinja.trendChange !== undefined" class="est-trend" :class="{ up: uniqueNinja.trendChange > 0, down: uniqueNinja.trendChange < 0 }">
+                {{ t("7d:") }} <strong>{{ uniqueNinja.trendChange > 0 ? `+${uniqueNinja.trendChange}%` : `${uniqueNinja.trendChange}%` }}</strong>
+              </span>
+              <span v-if="uniqueNinja.hasVariants">{{ t("Multiple variants") }}</span>
+            </span>
+          </div>
+          <button v-if="uniqueNinjaLink" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(uniqueNinjaLink)">
+            <AppIcon name="external-link" />
+          </button>
+          <div v-if="uniqueNinja.conversions.length" class="est-popover">
+            <div
+              v-for="c in uniqueNinja.conversions"
+              :key="c.currency"
+              class="est-conv-row"
+              :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+            >
+              <span class="est-conv-side">
+                <strong>{{ uniqueNinja.amount }}</strong>
+                <img v-if="currencyIcon(uniqueNinja.currency)" :src="currencyIcon(uniqueNinja.currency)" :alt="currencyName(uniqueNinja.currency)" />
+                <span v-else>{{ currencyName(uniqueNinja.currency) }}</span>
+              </span>
+              <span class="est-conv-arrow">⇄</span>
+              <span class="est-conv-side">
+                <strong>{{ c.amount }}</strong>
+                <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                <span v-else>{{ currencyName(c.currency) }}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="rateLimit" class="rate-bar">
           <span
             class="rate-pill"
             :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
@@ -1098,20 +1162,17 @@ const divineToChaos = computed(() => {
 <style scoped>
 .trade { display: flex; flex-direction: column; gap: 0.3em; height: 100%; min-height: 0; }
 .item-head { margin: 0; flex: none; }
-.head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55em; }
-h2 { font-size: calc(var(--u) * 1.15); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
+.head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; }
+h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
+.base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); }
+.corrupted-tag { margin-left: auto; padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; }
 p { margin: 0; }
-.meta { margin-top: 0.14em; font-size: calc(var(--u) * 0.82); font-weight: 400; line-height: 1.2; }
 .score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.65em; border-radius: 99px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .score-pill strong { font-weight: 700; }
-.rate-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.5em; border-radius: 6px; background: var(--field); border: 1px solid var(--line); color: var(--text2); font-size: calc(var(--u) * 0.82); font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rate-badge img { width: 1.2em; height: 1.2em; object-fit: contain; }
-.rate-arrow { color: var(--muted); font-size: calc(var(--u) * 0.78); }
-.top-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.24em; padding: 0.24em 0.45em; }
-.top-bar button { padding: 0.18em 0.55em; font-size: calc(var(--u) * 0.84); font-weight: 500; }
+.top-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; padding: 0.12em 0.4em; }
+.top-bar button { padding: 0.24em 0.45em; font-size: calc(var(--u) * 0.84); font-weight: 500; }
 .top-bar button.sep { margin-left: auto; }
-.top-bar button.util { display: inline-flex; align-items: center; gap: 0.25em; }
-.trade-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 0.4em; flex: 1; min-height: 0; }
+.trade-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 0.55em; flex: 1; min-height: 0; }
 .trade-left { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
 .core-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.75em; padding: 0.3em 0.55em; }
@@ -1121,23 +1182,23 @@ p { margin: 0; }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
 .group { display: flex; flex-direction: column; gap: 0.16em; }
-.group .tab-label { font-size: calc(var(--u) * 0.78); font-weight: 600; letter-spacing: 0.02em; padding: 0.1em 0.55em; }
-.group .group-toggle { display: inline-flex; align-items: center; gap: 0.3em; width: 100%; text-align: left; border-radius: 7px; padding: 0.2em 0.45em; }
+.group .tab-label { font-size: calc(var(--u) * 0.82); font-weight: 600; letter-spacing: 0.02em; padding: 0.1em 0.55em; }
+.group .group-toggle { display: inline-flex; align-items: center; gap: 0.3em; width: 100%; text-align: left; border-radius: 4px; padding: 0.2em 0.45em; }
 .group .group-toggle:hover { background: var(--raised); }
 .group .group-count { font-weight: 400; opacity: 0.75; }
 .group .group-toggle .badge { margin-left: auto; padding: 0.02em 0.42em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.72); font-weight: 600; }
 .group .tab-label + .row { margin-top: -0.14em; }
 .row { padding: 0.18em 0.4em 0.18em 0.5em; }
 .line { display: flex; align-items: center; gap: 0.35em; cursor: pointer; }
-.text { flex: 1; min-width: 0; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; line-height: 1.24; }
+.text { flex: 1; min-width: 0; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; line-height: 1.24; cursor: help; }
 .row.on .text { color: var(--current-mods-lit); font-weight: 500; }
 .text strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .row.covered { background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--lead-solid) 36%, transparent) 8px 10px), color-mix(in srgb, var(--role) var(--glass), transparent); }
 .row.premium { box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 10%, var(--pane)); }
 .premium-star { flex: none; color: var(--accent); font-size: calc(var(--u) * 0.86); line-height: 1; }
-.rank-pill { flex: none; min-width: 1.3em; text-align: center; padding: 0.01em 0.2em; border-radius: 3px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.60); font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
-.rank-pill { --rk-mix: 16%; }
-.rank-pill.covered { opacity: 0.55; border-style: dashed; }
+.rank-pill { flex: none; min-width: 1.35em; text-align: center; padding: 0.02em 0.18em 0.06em; border: none; border-bottom: 1.5px solid currentColor; background: transparent; color: var(--text2); font-size: calc(var(--u) * 0.72); font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; cursor: help; }
+.rank-pill.standalone { border-bottom-style: solid; }
+.rank-pill.covered { opacity: 0.72; border-bottom-style: dotted; }
 .row.hybrid-top { border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; border-left: 1px dotted var(--accent); }
 .row.hybrid-mid { margin-top: -0.14em; border-radius: 2px; border-left: 1px dotted var(--accent); }
 .row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 1px dotted var(--accent); }
@@ -1153,7 +1214,7 @@ p { margin: 0; }
 .origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
 .error-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
 .complex-open { align-self: flex-start; }
-.row .tier { height: 1.55em; min-width: 1.55em; font-size: calc(var(--u) * 0.76); font-weight: 700; }
+.tier { height: 1.45em; min-width: 1.45em; font-size: calc(var(--u) * 0.72); font-weight: 700; }
 .tier + .tier { margin-left: -0.1em; }
 .bounds { display: inline-flex; align-items: center; gap: 0.14em; flex: none; }
 .min { flex: none; width: 3.3em; padding: 0.08em 0.28em; text-align: right; font-size: calc(var(--u) * 0.85); font-variant-numeric: tabular-nums; }
@@ -1170,32 +1231,69 @@ p { margin: 0; }
 .actions { flex: none; display: flex; gap: 0.3em; }
 .actions button { padding: 0.38em 0.65em; font-weight: 500; }
 .actions .primary { flex: 1; font-size: calc(var(--u) * 0.94); font-weight: 600; }
-.trade-right { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; padding: 0.4em 0.5em; }
-.estimate-card { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 0.2em; padding: 0.4em 0.7em; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); text-align: center; }
-.estimate-card.has-conv { cursor: default; }
-.est-popover { display: none; position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; min-width: 12.5em; padding: 0.44em 0.56em; border-radius: 8px; background: var(--field); border: 1px solid var(--line2); box-shadow: 0 10px 28px var(--lead-solid); pointer-events: none; }
-.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.2em; }
-.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.22em 0.42em; border-radius: 5px; font-size: calc(var(--u) * 0.88); font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* Right pane: underline tabs + 3-way mode switch + scrollable body + sticky 3-zone estimate strip */
+.trade-right { display: flex; flex-direction: column; gap: 0.35em; min-height: 0; padding: 0.35em 0.55em; }
+.right-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45em; padding-bottom: 0.25em; border-bottom: 1px solid var(--line); flex: none; }
+.sub-tabs { display: flex; align-items: center; gap: 0.75em; }
+.sub-tabs button { padding: 0.22em 0.1em; background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: calc(var(--u) * 0.84); font-weight: 500; }
+.sub-tabs button:hover:not(.active) { color: var(--text); background: transparent; }
+.sub-tabs button.active { color: var(--text); border-bottom-color: var(--silver); background: transparent; }
+
+.info-tab, .wiki-tab { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5em; padding: 0.2em 0.1em; }
+.info-meta { display: flex; flex-wrap: wrap; gap: 0.45em; font-size: calc(var(--u) * 0.82); color: var(--muted); padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
+.info-group { display: flex; flex-direction: column; gap: 0.18em; }
+.info-group-title { font-family: var(--font-display); font-size: calc(var(--u) * 0.88); font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.info-row { display: flex; align-items: center; justify-content: space-between; gap: 0.45em; padding: 0.18em 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: calc(var(--u) * 0.84); }
+.info-text { color: var(--text2); min-width: 0; }
+.info-badges { display: inline-flex; align-items: center; gap: 0.25em; flex: none; }
+.wiki-body { flex: 1; display: flex; flex-direction: column; gap: 0.45em; }
+.wiki-body h3 { margin: 0; font-family: var(--font-display); font-size: calc(var(--u) * 1.15); color: var(--accent); }
+.wiki-meta { font-size: calc(var(--u) * 0.84); color: var(--muted); }
+.wiki-section { display: flex; flex-direction: column; gap: 0.2em; padding-top: 0.25em; border-top: 1px solid var(--line); }
+.wiki-line { font-size: calc(var(--u) * 0.86); color: var(--text2); }
+.wiki-open { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.4em 0.85em; font-size: calc(var(--u) * 0.88); font-weight: 600; }
+
+/* Sticky 3-zone Estimated Value footer strip */
+.estimate-card { position: relative; flex: none; margin-top: auto; padding: 0.45em 0.7em; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); }
+.est-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75em; text-align: left; }
+.est-own { display: flex; flex-direction: column; gap: 0.35em; align-items: flex-start; }
+.est-zone-val { display: flex; flex-direction: column; line-height: 1.1; }
+.est-label { font-size: calc(var(--u) * 0.72); color: var(--muted); }
+.est-value { font-family: var(--font-display); font-size: calc(var(--u) * 1.24); font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.est-zone-range { display: flex; flex-direction: column; gap: 0.12em; padding-left: 0.7em; border-left: 1px solid var(--line); min-width: 0; line-height: 1.2; }
+.est-range-val { font-size: calc(var(--u) * 0.8); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.est-range-val strong { color: var(--text); font-weight: 600; }
+.est-range-meta { display: flex; align-items: center; gap: 0.55em; font-size: calc(var(--u) * 0.74); color: var(--muted); font-variant-numeric: tabular-nums; }
+.rate-inline { font-family: var(--font); color: var(--muted); }
+.rate-inline.warn { color: var(--warn); }
+.rate-inline.bad { color: var(--bad); font-weight: 600; }
+.est-zone-rel { display: inline-flex; align-items: center; gap: 0.32em; font-size: calc(var(--u) * 0.8); cursor: help; white-space: nowrap; }
+.rel-dot { width: 0.62em; height: 0.62em; border-radius: 50%; border: 1px solid var(--silver); flex: none; }
+.rel-dot.high { background: var(--good); }
+.rel-dot.medium { background: var(--warn); }
+.rel-dot.low { background: var(--bad); }
+.est-zone-rel strong.high { color: var(--good); }
+.est-zone-rel strong.medium { color: var(--warn); }
+.est-zone-rel strong.low { color: var(--bad); }
+.est-popover { display: none; position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30; min-width: 14em; max-width: 19em; padding: 0.48em 0.62em; border-radius: 4px; background: var(--field); border: 1px solid var(--line2); box-shadow: 0 -8px 24px var(--lead-solid); pointer-events: none; }
+.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.25em; }
+.est-pop-hint { font-size: calc(var(--u) * 0.78); color: var(--text2); line-height: 1.3; }
+.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.22em 0.42em; border-radius: 4px; font-size: calc(var(--u) * 0.86); font-variant-numeric: tabular-nums; color: var(--text); }
 .est-conv-row + .est-conv-row { border-top: 1px solid var(--line); }
-.est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 22%, var(--field)); box-shadow: inset 2px 0 0 var(--accent); color: var(--accent); font-weight: 700; }
+.est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); font-weight: 700; }
 .est-conv-row.highlight strong { color: var(--accent); }
 .est-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
-.est-conv-side img { width: 1.35em; height: 1.35em; object-fit: contain; }
+.est-conv-side img { width: 1.3em; height: 1.3em; object-fit: contain; }
 .est-conv-arrow { color: var(--muted); font-size: 0.9em; }
-.est-head { display: inline-flex; align-items: center; gap: 0.25em; background: none; padding: 0; font-size: calc(var(--u) * 0.8); font-weight: 500; color: var(--text2); }
-.est-value { font-size: calc(var(--u) * 1.26); font-weight: 700; color: var(--text); line-height: 1.15; font-variant-numeric: tabular-nums; }
-.est-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2em 0.8em; font-size: calc(var(--u) * 0.8); font-weight: 400; color: var(--text2); font-variant-numeric: tabular-nums; }
-.est-meta strong { color: var(--text); font-weight: 600; }
-.est-rel strong.high { color: var(--good); }
-.est-rel strong.medium { color: var(--warn); }
-.est-rel strong.low { color: var(--bad); }
-.ninja-link { display: inline-flex; align-items: center; background: none; padding: 0.08em; color: var(--text2); border-radius: 4px; }
+.ninja-link { display: inline-flex; align-items: center; background: none; padding: 0.16em; color: var(--text2); border-radius: 4px; }
 .ninja-link:hover { color: var(--accent); }
 .est-trend.up strong { color: var(--good); }
 .est-trend.down strong { color: var(--bad); }
-.est-note { font-size: calc(var(--u) * 0.76); color: var(--muted); }
-.trade-right .total { flex: none; font-size: calc(var(--u) * 0.84); font-weight: 600; padding: 0 0.2em; font-variant-numeric: tabular-nums; }
-.trade-right .sub { font-weight: 400; color: var(--text2); font-size: calc(var(--u) * 0.8); }
+.est-note { font-size: calc(var(--u) * 0.78); color: var(--muted); }
+.trade-right .total { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em; font-size: calc(var(--u) * 0.82); font-weight: 600; padding: 0 0.1em; font-variant-numeric: tabular-nums; }
+.trade-right .sub { font-weight: 400; color: var(--muted); font-size: calc(var(--u) * 0.78); }
+.trade-right .sale-tag { margin-left: auto; }
 .trade-right .stale { color: var(--warn); font-weight: 500; }
 .results-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .empty-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.45em; padding: 0.65em 0.45em; }
@@ -1203,7 +1301,7 @@ p { margin: 0; }
 .flex-chip { margin-left: 0.4em; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--field)); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; vertical-align: 0.04em; }
 .empty { padding: 0.65em 0.45em; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; }
 .empty-box .empty { padding: 0; }
-.rate-bar { flex: none; display: flex; justify-content: flex-end; padding-top: 0.2em; border-top: 1px solid var(--line); }
+.rate-bar { flex: none; margin-top: auto; display: flex; justify-content: flex-end; padding-top: 0.25em; border-top: 1px solid var(--line); }
 .rate-pill { display: inline-flex; align-items: center; gap: 0.38em; font-size: calc(var(--u) * 0.76); font-weight: 400; color: var(--text2); font-variant-numeric: tabular-nums; }
 .rate-pill .dot { width: 0.52em; height: 0.52em; border-radius: 50%; background: var(--good); }
 .rate-pill.warn .dot { background: var(--warn); }

@@ -33,6 +33,9 @@
         },
         {
           "url": "https://poe.ninja/*"
+        },
+        {
+          "url": "https://www.poe2wiki.net/*"
         }
       ]
     },
@@ -50,6 +53,9 @@
     "allow-take-pending-crash",
     "allow-app-build-info",
     "allow-check-for-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-trade-search",
+    "allow-trade-fetch",
+    "allow-trade-rate-limit"
   ]
 }

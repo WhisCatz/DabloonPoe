@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import GameTerms from "./GameTerms.vue";
 import GearPaperDoll from "./GearPaperDoll.vue";
+import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import { tierClass } from "../glass";
 import { readable } from "../readable-color";
 import { computed, onUnmounted, ref, watch } from "vue";
@@ -52,6 +53,10 @@ const props = withDefaults(
     compare?: boolean;
     /** Opened by the compare shortcut: the comparison is shown at once. */
     compareNow?: boolean;
+    /** Requested initial sub-mode when switching from the 3-way Trade | Comparison | Gear bar. */
+    initialMode?: "comparison" | "gear";
+    /** Show the 3-way Trade | Comparison | Gear switch in the item header. */
+    showModeSwitch?: boolean;
   }>(),
   { columns: 1, hidden: () => [] },
 );
@@ -64,6 +69,7 @@ const emit = defineEmits<{
   resetGear: [];
   selectProfile: [index: number];
   compareActive: [active: boolean];
+  switchMode: [mode: CoreMode];
   frame: [colours: { grade?: string; score?: string } | null];
 }>();
 
@@ -160,19 +166,43 @@ function togglePaperDoll() {
 
 const noGearSaved = ref(false);
 watch(
-  () => [props.item, props.compareNow] as const,
-  ([, now]) => {
+  () => [props.item, props.compareNow, props.initialMode] as const,
+  ([, now, mode]) => {
     comparing.value = null;
+    showPaperDoll.value = mode === "gear";
     showModDiff.value = true;
     collapsedGroups.value = {};
     noGearSaved.value = false;
-    if (!now || !gearSlots.value.length) return;
+    if (mode === "gear") return;
+    if ((!now && mode !== "comparison") || !gearSlots.value.length) return;
     const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value);
     if (saved) comparing.value = saved;
     else noGearSaved.value = true;
   },
   { immediate: true },
 );
+function onCoreMode(mode: CoreMode) {
+  if (mode === "trade") {
+    emit("switchMode", "trade");
+    return;
+  }
+  if (mode === "gear") {
+    comparing.value = null;
+    showPaperDoll.value = true;
+    emit("layout");
+    return;
+  }
+  showPaperDoll.value = false;
+  const saved = gearSlots.value.find((s) => props.myGear?.[s] && s !== savedHere.value);
+  if (saved) {
+    comparing.value = saved;
+    noGearSaved.value = false;
+  } else {
+    comparing.value = null;
+    noGearSaved.value = true;
+  }
+  emit("layout");
+}
 const comparableSlots = computed(() =>
   gearSlots.value.filter((s) => s !== savedHere.value && props.myGear?.[s]),
 );
@@ -342,10 +372,19 @@ onUnmounted(() => headObserver.disconnect());
 <template>
   <div class="layout" :style="{ '--head-h': `${headHeight}px` }">
     <header ref="head" class="item-head">
-      <h2 v-if="item.name">{{ item.name }}</h2>
-      <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
-        {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
-      </h2>
+      <div class="head-bar">
+        <div class="head-titles">
+          <h2 v-if="item.name">{{ item.name }}</h2>
+          <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
+            {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
+          </h2>
+        </div>
+        <CoreModeSwitch
+          v-if="showModeSwitch"
+          :mode="showPaperDoll ? 'gear' : 'comparison'"
+          @select="onCoreMode"
+        />
+      </div>
     </header>
   <section class="item">
     <div class="pane facts">
@@ -667,6 +706,8 @@ onUnmounted(() => headObserver.disconnect());
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25em; align-items: start; }
 .item { min-width: 0; display: flex; flex-direction: column; gap: 0.25em; }
 .item-head { margin: 0; }
+.head-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6em; }
+.head-titles { min-width: 0; }
 h2 { font-size: calc(var(--u) * 1.3); }
 h2.base { font-size: calc(var(--u) * 1.13); font-weight: 700; }
 .facts { display: flex; flex-direction: column; gap: 0.25em; padding-block: 0.35em; }

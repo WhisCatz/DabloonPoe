@@ -25,6 +25,9 @@
         },
         {
           "url": "https://poe.ninja/*"
+        },
+        {
+          "url": "https://www.poe2wiki.net/*"
         }
       ]
     },
