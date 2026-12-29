@@ -825,9 +825,9 @@ impl Settings {
         migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
     }
 
-    /// True when something changed. Ashen Reliquary becomes the default once; afterwards any choice stays.
+    /// True when something changed. Only Ashen Reliquary and Vellum & Silver are supported; legacy or unknown themes become Ashen Reliquary.
     fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "ashen" | "vellum" | "slate" | "midnight" | "minimal");
+        let known = matches!(self.theme.as_str(), "ashen" | "vellum");
         let before = (
             self.theme.clone(),
             self.theme_migrated,
@@ -1403,43 +1403,32 @@ mod options_visibility_tests {
 mod theme_tests {
     use super::Settings;
     #[test]
-    fn migration_once_preserves_explicit_minimal_and_other_settings() {
-        for old in ["original", "obsidian", "minimal", "future"] {
+    fn migration_maps_legacy_themes_to_ashen_and_preserves_vellum() {
+        for old in ["original", "obsidian", "minimal", "slate", "midnight", "glass", "amethyst", "future"] {
             let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"language":"en"})).unwrap();
             settings.migrate_theme();
             assert_eq!(settings.theme, "ashen");
             assert!(settings.theme_migrated && settings.glass_migrated && settings.midnight_migrated && settings.slate_migrated && settings.ashen_migrated);
-            settings.theme = "minimal".into();
+            // Vellum & Silver: kept across reloads.
+            settings.theme = "vellum".into();
             let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
-            saved.migrate_theme();
-            assert_eq!(saved.theme, "minimal");
-            // Vellum & Silver: kept like any other choice.
-            saved.theme = "vellum".into();
             assert!(!saved.migrate_theme());
             assert_eq!(saved.theme, "vellum");
             saved.theme = "invalid".into();
-            saved.migrate_theme();
+            assert!(saved.migrate_theme());
             assert_eq!(saved.theme, "ashen");
         }
     }
     #[test]
-    fn the_former_default_becomes_ashen_once_and_every_choice_and_colour_stays() {
+    fn legacy_themes_migrate_to_ashen_without_losing_custom_colours() {
         let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
-        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"slateMigrated":true,"textColors":colours})).unwrap() };
-        let mut settings = old("slate");
-        assert!(settings.migrate_theme());
-        assert_eq!(settings.theme, "ashen");
-        assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
-        // Chosen again since: kept.
-        settings.theme = "slate".into();
-        assert!(!settings.migrate_theme());
-        assert_eq!(settings.theme, "slate");
-        let mut minimal = old("minimal");
-        assert!(minimal.migrate_theme());
-        assert_eq!(minimal.theme, "ashen");
-        minimal.theme = "minimal".into();
-        assert!(!minimal.migrate_theme());
-        assert_eq!(minimal.theme, "minimal");
+        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"slateMigrated":true,"ashenMigrated":true,"textColors":colours})).unwrap() };
+        for legacy in ["slate", "midnight", "minimal"] {
+            let mut settings = old(legacy);
+            assert!(settings.migrate_theme());
+            assert_eq!(settings.theme, "ashen");
+            assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
+        }
     }
     #[test]
     fn theme_defaults_and_round_trips_without_losing_other_settings() {

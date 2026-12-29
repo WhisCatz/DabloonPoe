@@ -253,9 +253,9 @@ function onConfirmReset() {
 </template>
 
 <style scoped>
-.paperdoll { display: flex; flex-direction: column; gap: 0.4em; padding: 0.5em 0.6em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); }
-.paperdoll.compact { padding: 0.42em 0.5em; gap: 0.35em; }
-.pd-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; flex-wrap: wrap; }
+.paperdoll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.45em; padding: 0.55em 0.65em; border-radius: 7px; background: var(--raised); border: 1px solid var(--line); }
+.paperdoll.compact { padding: 0.48em 0.58em; gap: 0.4em; }
+.pd-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.5em; flex-wrap: wrap; }
 .pd-title-wrap { display: flex; align-items: center; gap: 0.4em; }
 .back-btn { padding: 0.14em 0.52em; font-size: calc(var(--u) * 0.78); font-weight: 600; color: var(--text); background: var(--field); border: 1px solid var(--line2); border-radius: 5px; }
 .back-btn:hover { background: var(--btn-hover); border-color: var(--accent); }
@@ -267,19 +267,21 @@ function onConfirmReset() {
 .reset-btn:hover { background: color-mix(in srgb, var(--bad) 16%, var(--field)); }
 
 .pd-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 1.15fr);
-  grid-template-rows: 3.5em 3.1em 3.1em 3.1em;
+  grid-template-rows: repeat(4, minmax(3.5em, 1fr));
   grid-template-areas:
     "mh   .    helm .    oh"
     "mh   r3   body amul oh"
     "mh   r1   body r2   oh"
     "glv  glv  belt bts  bts";
-  gap: 0.3em;
+  gap: 0.35em;
 }
 .paperdoll.compact .pd-grid {
-  grid-template-rows: 3.15em 2.85em 2.85em 2.85em;
-  gap: 0.25em;
+  grid-template-rows: repeat(4, minmax(3.3em, 1fr));
+  gap: 0.32em;
 }
 
 .pd-slot {

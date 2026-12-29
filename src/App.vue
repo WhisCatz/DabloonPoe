@@ -4,8 +4,6 @@ import { followSettingsTheme } from "./theme-sync";
 import "./fonts.css";
 import "./theme.css";
 import "./glass.css";
-import "./slate.css";
-import "./midnight.css";
 import "./ashen.css";
 import "./vellum.css";
 import AppTooltip from "./components/AppTooltip.vue";

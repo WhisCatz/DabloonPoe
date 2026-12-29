@@ -57,6 +57,8 @@ const props = withDefaults(
     initialMode?: "comparison" | "gear";
     /** Show the 3-way Trade | Comparison | Gear switch in the item header. */
     showModeSwitch?: boolean;
+    /** Number of saved gear items, shown as a badge on the Gear tab. */
+    gearCount?: number;
   }>(),
   { columns: 1, hidden: () => [] },
 );
@@ -68,7 +70,6 @@ const emit = defineEmits<{
   saveGear: [slot: string, text: string | null];
   resetGear: [];
   selectProfile: [index: number];
-  compareActive: [active: boolean];
   switchMode: [mode: CoreMode];
   frame: [colours: { grade?: string; score?: string } | null];
 }>();
@@ -110,7 +111,6 @@ const mine = computed(() => {
   return text ? readItem(text) : null;
 });
 const isComparing = computed(() => Boolean(comparing.value && mine.value));
-watch(() => isComparing.value || showPaperDoll.value, (active) => emit("compareActive", active), { immediate: true });
 
 const allocated = computed(() => [...(props.item.allocations ?? []), ...props.item.enchants.filter((l) => l.startsWith("Allocates "))]);
 const effectRows = computed(() => (mine.value ? compareEffects(props.item, mine.value, modData) : []));
@@ -357,7 +357,6 @@ watch(
   { immediate: true, deep: true },
 );
 onUnmounted(() => emit("frame", null));
-onUnmounted(() => emit("compareActive", false));
 
 const head = ref<HTMLElement>();
 const headHeight = ref(0);
@@ -373,20 +372,22 @@ onUnmounted(() => headObserver.disconnect());
   <div class="layout" :style="{ '--head-h': `${headHeight}px` }">
     <header ref="head" class="item-head">
       <div class="head-bar">
-        <div class="head-titles">
-          <h2 v-if="item.name">{{ item.name }}</h2>
-          <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
+        <div class="head-row">
+          <h2>{{ item.name ?? item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}</h2>
+          <span v-if="item.name" class="base-sub" :class="{ hint: baseTooltip }" :title="baseTooltip">
             {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
-          </h2>
+          </span>
+          <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
         </div>
         <CoreModeSwitch
           v-if="showModeSwitch"
           :mode="showPaperDoll ? 'gear' : 'comparison'"
+          :gear-count="gearCount ?? totalSavedGear"
           @select="onCoreMode"
         />
       </div>
     </header>
-  <section class="item">
+  <section class="item" :class="{ 'gear-tab': showPaperDoll }">
     <div class="pane facts">
     <p class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
@@ -396,7 +397,7 @@ onUnmounted(() => headObserver.disconnect());
       <span v-if="score" class="meta-score" :style="{ color: readable(scoreVerdict?.color ?? 'var(--muted)') }">
         · <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
       </span>
-      <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
+      <span v-if="item.corrupted" class="warn"> · {{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
       <span v-if="item.unidentified" class="warn">
         · {{ item.unidentifiedTier ? t("Unidentified (Tier {tier})", { tier: item.unidentifiedTier }) : t("Unidentified") }}</span
       >
@@ -435,6 +436,7 @@ onUnmounted(() => headObserver.disconnect());
         </button>
       </template>
       <button
+        v-if="!showModeSwitch"
         type="button"
         class="gear-drawer-btn"
         :class="{ on: showPaperDoll }"
@@ -449,7 +451,8 @@ onUnmounted(() => headObserver.disconnect());
           {{ slotLabel(slot) }}<span v-if="myGear?.[slot]" class="replaces"> · {{ t("replaces {name}", { name: savedName(slot) }) }}</span>
         </button>
       </div>
-      <span v-if="noGearSaved" class="no-gear">{{ t("No gear saved for this slot yet: copy your own item in game, then click \"This is my gear\".") }}</span>
+      <span v-if="noGearSaved && savedHere" class="same-gear">{{ t("This is your currently saved {slot} — check another item to compare against it.", { slot: slotLabel(savedHere) }) }}</span>
+      <span v-else-if="noGearSaved" class="no-gear">{{ t("No gear saved for this slot yet: copy your own item in game, then click \"This is my gear\".") }}</span>
       <span v-if="!anySaved && !noGearSaved" class="manual">{{ t(MANUAL) }}</span>
     </div>
     </div>
@@ -457,7 +460,7 @@ onUnmounted(() => headObserver.disconnect());
     <GearPaperDoll
       v-if="showPaperDoll"
       compact
-      :back-label="isComparing ? t('Comparison') : t('Item')"
+      :back-label="showModeSwitch ? undefined : (isComparing ? t('Comparison') : t('Item'))"
       :my-gear="myGear"
       :rules="rules"
       :score-levels="scoreLevels"
@@ -703,14 +706,16 @@ onUnmounted(() => headObserver.disconnect());
 </template>
 
 <style scoped>
-.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25em; align-items: start; }
-.item { min-width: 0; display: flex; flex-direction: column; gap: 0.25em; }
-.item-head { margin: 0; }
-.head-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6em; }
-.head-titles { min-width: 0; }
-h2 { font-size: calc(var(--u) * 1.3); }
-h2.base { font-size: calc(var(--u) * 1.13); font-weight: 700; }
-.facts { display: flex; flex-direction: column; gap: 0.25em; padding-block: 0.35em; }
+.layout { display: flex; flex-direction: column; gap: 0.3em; height: 100%; min-height: 0; }
+.item { flex: 1; min-height: 0; overflow-y: auto; min-width: 0; display: flex; flex-direction: column; gap: 0.3em; padding-right: 0.15em; }
+.item.gear-tab { overflow-y: auto; }
+.item-head { margin: 0; flex: none; }
+.head-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
+.head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; min-width: 0; }
+h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
+.base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); }
+.corrupted-tag { padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; }
+.facts { flex: none; display: flex; flex-direction: column; gap: 0.25em; padding-block: 0.35em; }
 .facts p, .facts .current { margin: 0; }
 .meta { color: var(--text); font-size: calc(var(--u) * 0.88); line-height: 1.35; }
 .meta-score { white-space: nowrap; }
@@ -722,6 +727,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .my-gear { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; }
 .my-gear button { font-size: calc(var(--u) * 0.87); padding: 0.15em 0.6em; }
 .my-gear .gear-drawer-btn { margin-left: auto; }
+.my-gear .same-gear { flex-basis: 100%; color: var(--muted); font-size: 0.85em; }
 .my-gear .no-gear { flex-basis: 100%; color: var(--warn); font-size: 0.87em; }
 .my-gear .manual, .compare .manual { flex-basis: 100%; color: var(--muted); font-size: calc(var(--u) * 0.8); line-height: 1.25; }
 .my-gear .saved-here { color: var(--good); font-weight: 600; }

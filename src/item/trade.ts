@@ -112,18 +112,19 @@ export function startQuality(item: ParsedItem, found: TradeRows, startTicks?: St
 }
 
 /** What was done to an item for good, each a filter of the trade site ("misc_filters"). */
-export type ItemState = "corrupted" | "mirrored" | "sanctified" | "fractured_item";
+export type ItemState = "corrupted" | "twice_corrupted" | "mirrored" | "sanctified" | "fractured_item";
 export type StateChoice = "any" | "true" | "false";
 export type ItemStates = Record<ItemState, StateChoice>;
 export const ITEM_STATES: { id: ItemState; label: string }[] = [
   { id: "corrupted", label: "Corrupted" },
+  { id: "twice_corrupted", label: "Twice Corrupted" },
   { id: "mirrored", label: "Mirrored" },
   { id: "sanctified", label: "Sanctified" },
   { id: "fractured_item", label: "Fractured" },
 ];
 /** The states searched at first: no item is left out, whatever the state of the copied one. Only the
  *  user filters them. */
-export const startStates = (): ItemStates => ({ corrupted: "any", mirrored: "any", sanctified: "any", fractured_item: "any" });
+export const startStates = (): ItemStates => ({ corrupted: "any", twice_corrupted: "any", mirrored: "any", sanctified: "any", fractured_item: "any" });
 /** The states a gem can be filtered by. */
 export const GEM_STATES = ITEM_STATES.filter((s) => s.id === "corrupted");
 export type UniqueTicks = "rolled" | "all" | "none";

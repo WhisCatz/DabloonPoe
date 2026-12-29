@@ -6,6 +6,7 @@ export type CoreMode = "trade" | "comparison" | "gear";
 defineProps<{
   mode: CoreMode;
   disableComparison?: boolean;
+  gearCount?: number;
 }>();
 const emit = defineEmits<{ select: [mode: CoreMode] }>();
 </script>
@@ -38,7 +39,7 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
       :class="{ active: mode === 'gear' }"
       @click="emit('select', 'gear')"
     >
-      {{ t("Gear") }}
+      {{ t("Gear") }}<span v-if="gearCount" class="count">{{ gearCount }}</span>
     </button>
   </div>
 </template>
@@ -55,6 +56,9 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
   flex: none;
 }
 .mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
   padding: 0.16em 0.62em;
   border: none;
   border-radius: 3px;
@@ -75,5 +79,17 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
 .mode-switch button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+.count {
+  font-size: 0.86em;
+  padding: 0 0.36em;
+  border-radius: 99px;
+  background: var(--line);
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+.mode-switch button.active .count {
+  background: var(--sel);
+  color: var(--sel-ink);
 }
 </style>

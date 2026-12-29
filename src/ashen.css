@@ -43,7 +43,8 @@
     background-repeat: no-repeat;
     border: 1px solid var(--frame, var(--ashen-frame));
   }
-  .panel { border-radius: 4px; }
+  .panel { border-radius: 4px; padding: 0.65em 0.72em; }
+  .window { padding: 10px 12px; }
   .dialog { --relief-glass: var(--relief); border-radius: 4px; }
 
   /* Editorial serif display headings, Karla body */

@@ -30,9 +30,10 @@
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--silver-dim) 60%, var(--line)); border-color: var(--lead-solid); }
   ::-webkit-scrollbar-thumb:hover { background: var(--silver); }
 
-  /* Full-window debossed parchment canvas */
+  /* Full-window debossed parchment canvas (isolation keeps ::before behind without flattening child z-index) */
   :is(.panel, .window, .dialog) {
     position: relative;
+    isolation: isolate;
     background-color: var(--lead);
     border: 1px solid var(--frame, var(--vellum-frame));
   }
@@ -47,14 +48,23 @@
     mix-blend-mode: multiply;
     opacity: 0.24;
     pointer-events: none;
-    z-index: 0;
+    z-index: -1;
   }
-  :is(.panel, .window, .dialog) > * {
-    position: relative;
-    z-index: 1;
-  }
-  .panel { border-radius: 4px; }
+  .panel { border-radius: 4px; padding: 0.65em 0.72em; }
+  .window { padding: 10px 12px; }
   .dialog { border-radius: 4px; }
+
+  /* Light-theme contrast overrides for dark-default SVG icons & badges in glass.css */
+  input[type="checkbox"]:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.4l3.3 3.3L13 4.6' fill='none' stroke='%23f5f7f2' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3l3.5 4 3.5-4' fill='none' stroke='%231b1e1a' stroke-width='1.8'/%3E%3C/svg%3E");
+  }
+  input[type="search"]::-webkit-search-cancel-button { filter: none; }
+  .tier { color: var(--text); border-color: var(--line2); background: var(--field); }
+  .tier:is(.t1, .t2) { background: var(--sel); color: var(--sel-ink); border-color: var(--sel); }
+  button.tier:hover:not(:disabled) { background: var(--accent); color: var(--sel-ink); border-color: var(--accent); }
 
   :is(h1, h2, h3, .titlebar .title, .item-head h2) {
     font-family: var(--font-display);

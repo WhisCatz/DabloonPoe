@@ -497,7 +497,11 @@ Item Level: 82
 Twice Corrupted`)!;
 
     expect(tiara.corrupted).toBe(true);
+    expect(tiara.twiceCorrupted).toBe(true);
     expect(tiara.corruptedEnchants).toEqual(["+1 to Maximum Power Charges"]);
+    const singleCorrupted = parseItem(`Item Class: Helmets\nRarity: Rare\nGrim Visage\nAncestral Tiara\n--------\nItem Level: 82\n--------\nCorrupted`)!;
+    expect(singleCorrupted.corrupted).toBe(true);
+    expect(singleCorrupted.twiceCorrupted).toBeUndefined();
     const found = tradeRows(tiara, data);
     const corrRow = found.rows.find((r) => r.group === "enchant");
     expect(corrRow).toBeDefined();

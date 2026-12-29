@@ -17,17 +17,12 @@ const props = defineProps<{
   league?: string;
   pinned?: boolean;
   optionsOpen?: boolean;
-  helpOpen?: boolean;
   backOpen?: boolean;
   missingAccount?: boolean;
-  showTradeToggle?: boolean;
-  tradeActive?: boolean;
 }>();
 const emit = defineEmits<{
   toggleOptions: [];
-  toggleHelp: [];
   togglePin: [];
-  toggleTrade: [];
   back: [];
   closing: [];
   close: [];
@@ -147,7 +142,7 @@ onUnmounted(() => unlistenGame?.());
       </div>
     </div>
 
-    <div class="league" :data-tauri-drag-region="overlay ? undefined : true">
+    <div class="league" :title="activeLeague" :data-tauri-drag-region="overlay ? undefined : true">
       {{ activeLeague }}
     </div>
 
@@ -194,27 +189,6 @@ onUnmounted(() => unlistenGame?.());
           <AppIcon name="chevron-left" />
         </button>
         <button
-          v-if="showTradeToggle"
-          class="trade-btn"
-          :class="{ on: tradeActive }"
-          :title="t(tradeActive ? 'Open search on the trade site' : 'Price check')"
-          :aria-label="t('Price check')"
-          @click.stop="$emit('toggleTrade')"
-        >
-          <AppIcon name="search" class="big" />
-        </button>
-        <button
-          v-if="!overlay"
-          class="help"
-          :class="{ on: helpOpen }"
-          :title="t(helpOpen ? 'Back' : 'Help')"
-          :aria-label="t(helpOpen ? 'Back' : 'Help')"
-          @click.stop="$emit('toggleHelp')"
-        >
-          <AppIcon v-if="!helpOpen" name="circle-question-mark" class="big" />
-          <AppIcon v-else name="chevron-left" />
-        </button>
-        <button
           class="pin"
           :class="{ on: isPinned }"
           :title="t(isPinned ? 'Unpin' : 'Pin: keep this window above the game')"
@@ -245,9 +219,9 @@ onUnmounted(() => unlistenGame?.());
 <style scoped>
 .titlebar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.5em;
+  gap: 0.6em;
   min-height: 2.75em;
   flex: none;
   padding: 0.25em 0.65em 0.35em 0.75em;
@@ -281,6 +255,10 @@ onUnmounted(() => unlistenGame?.());
 .league {
   text-align: center;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  padding-inline: 0.35em;
   color: var(--muted);
   font-family: var(--font-display);
   font-size: calc(var(--u) * 0.96);
@@ -288,38 +266,45 @@ onUnmounted(() => unlistenGame?.());
   letter-spacing: 0.04em;
 }
 
-.right { display: flex; align-items: center; justify-content: flex-end; gap: 0.35em; min-width: 0; }
+.right { display: flex; align-items: center; justify-content: flex-end; gap: 0.4em; min-width: 0; flex: none; }
 
 .rate-hover {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0.15em 0.35em;
+  padding: 0.2em 0.48em;
+  border-radius: 4px;
   color: var(--text2);
-  font-size: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 0.92);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: default;
 }
-.rate-inline { display: inline-flex; align-items: center; gap: 0.22em; white-space: nowrap; }
-.rate-inline img, .rate-side img { width: 1.25em; height: 1.25em; object-fit: contain; }
-.rate-arrow { color: var(--muted); font-size: 0.88em; }
+.rate-hover:hover { background: var(--btn-hover); color: var(--text); }
+.rate-inline { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
+.rate-inline img { width: 1.42em; height: 1.42em; object-fit: contain; }
+.rate-arrow { color: var(--muted); font-size: 0.92em; }
 .rate-popover {
   display: none;
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 5px);
   right: 0;
   z-index: 30;
-  min-width: 11em;
-  padding: 0.45em 0.6em;
-  border-radius: 4px;
+  min-width: 13.5em;
+  padding: 0.58em 0.78em;
+  border-radius: 5px;
   background: var(--field);
   border: 1px solid var(--line2);
+  box-shadow: 0 8px 24px var(--lead-solid);
+  color: var(--text);
+  font-size: calc(var(--u) * 0.96);
   flex-direction: column;
-  gap: 0.3em;
+  gap: 0.38em;
 }
 .rate-hover:hover .rate-popover { display: flex; }
-.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 0.45em; white-space: nowrap; }
-.rate-side { display: inline-flex; align-items: center; gap: 0.2em; }
+.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; white-space: nowrap; }
+.rate-side { display: inline-flex; align-items: center; gap: 0.28em; }
+.rate-side img { width: 1.48em; height: 1.48em; object-fit: contain; }
 
 /* Seamless icon chrome (no heavy circular discs) */
 .buttons { display: flex; align-items: center; gap: 0.15em; }
