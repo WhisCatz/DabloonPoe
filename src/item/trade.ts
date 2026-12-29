@@ -65,6 +65,15 @@ export interface TradeOptions {
   autoOpenComplex?: boolean;
   /** Currency highlighted in the Estimated Value hover conversion popover ("chaos" by default, or "none"). */
   highlightConversion?: "chaos" | "exalted" | "annul" | "none";
+  /** Optional flexible rare mod matching (`count` group for non-pinned ticked mods, keeping pinned S+ mods in `and`). */
+  flexibleMods?: FlexibleMods;
+}
+
+export interface FlexibleMods {
+  /** Minimum number of flexible (non-pinned) mods required to match. */
+  min: number;
+  /** Row keys that remain strictly required (`and`), e.g. S+ chase stats. */
+  pinnedKeys?: string[];
 }
 
 export type TotalsMode = "total" | "mods" | "both";
@@ -1012,10 +1021,23 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
 
 // --- Search ------------------------------------------------------------------------------------
 
+/** Ticked modifier rows eligible for a Trade2 `count` group (excluding pinned S+ rows, weighted totals, and alt-stat rows). */
+export function flexibleModRows(found: TradeRows, picks: Picks, pinnedKeys?: ReadonlySet<string>): TradeRow[] {
+  return found.rows.filter((r) => {
+    if (!picks[r.key]?.checked) return false;
+    if (pinnedKeys?.has(r.key)) return false;
+    if (r.target.kind !== "stat" || r.target.weighted || r.target.alts) return false;
+    return isMod(r) || r.group === "total";
+  });
+}
+
 /** The trade site search for the ticked rows. `forSite`: true when opening in the browser (enables Weighted Sum). */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem, forSite = false): object {
   if(item.gem)return gemQuery(item,SALE_TYPES.some(s=>s.id===options.saleType)?options.saleType:DEFAULT_TRADE_OPTIONS.saleType,options.states?.corrupted);
   const filters: object[] = [];
+  const flexibleFilters: object[] = [];
+  const pinnedSet = new Set(options.flexibleMods?.pinnedKeys ?? []);
+  const useFlexible = !!options.flexibleMods && options.flexibleMods.min >= 1;
   /** A stat with a choice ("Allocates …") is asked by its option, not by a value. */
   const statFilter = (target: string, value: object) => {
     const [id, option] = target.split("|");
@@ -1060,7 +1082,14 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       }
     } else if (r.target.alts)
       either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => statFilter(resolveOrigin(id, r, p), value)) });
+    else if (useFlexible && (isMod(r) || r.group === "total") && !pinnedSet.has(r.key))
+      flexibleFilters.push(statFilter(resolveOrigin(r.target.id, r, p), value));
     else filters.push(statFilter(resolveOrigin(r.target.id, r, p), value));
+  }
+  if (useFlexible && flexibleFilters.length >= 2 && options.flexibleMods!.min < flexibleFilters.length) {
+    either.push({ type: "count", value: { min: options.flexibleMods!.min }, filters: flexibleFilters });
+  } else if (flexibleFilters.length) {
+    filters.push(...flexibleFilters);
   }
   const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : "nonunique";
   const typeFilters: Record<string, unknown> = { rarity: { option: rarity } };

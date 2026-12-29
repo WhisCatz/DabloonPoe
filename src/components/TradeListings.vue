@@ -35,6 +35,8 @@ const props = defineProps<{
   compareItem?: ParsedItem;
   /** Preferred currency to highlight in the hover conversion popover. */
   highlightConversion?: "chaos" | "exalted" | "annul" | "none";
+  /** Listing IDs flagged as possible bait lowballs (subtly dimmed with a warning badge). */
+  lowballIds?: string[];
 }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
 
@@ -92,6 +94,8 @@ const signedDiff = (n: number, unit = "") => `${n > 0 ? "+" : ""}${n}${unit}`;
 
 const compareSet = computed(() => new Set(props.compareStats ?? []));
 const isSimilarStat = (text: string) => compareSet.value.size > 0 && compareSet.value.has(statKey(text));
+const lowballSet = computed(() => new Set(props.lowballIds ?? []));
+const isLowball = (l: { id: string }) => lowballSet.value.has(l.id);
 
 const RARITY_SHORT: Record<ListingRarity, string> = { Normal: "N", Magic: "M", Rare: "R", Unique: "U" };
 const rarityClass = (r?: ListingRarity) => (r ? `rar-${r.toLowerCase()}` : "");
@@ -193,7 +197,7 @@ function toggleItem(l: Listing) {
 <template>
   <table class="listings">
     <template v-for="l in listings" :key="l.id">
-    <tr :class="{ open: opened[l.id], ...scoreClass(l) }" :style="scoreStyle(l)">
+    <tr :class="{ open: opened[l.id], lowball: isLowball(l), ...scoreClass(l) }" :style="scoreStyle(l)">
       <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
       <td
         class="amount price-cell"
@@ -211,7 +215,7 @@ function toggleItem(l: Listing) {
       </td>
       <td class="age">{{ age(l.indexed) }}</td>
       <td class="seller" :title="l.seller">
-        <span v-if="l.item?.rarity" class="rarity-pill mini" :class="rarityClass(l.item.rarity)" :title="t(l.item.rarity)">{{ RARITY_SHORT[l.item.rarity] }}</span><span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
+        <span v-if="l.item?.rarity" class="rarity-pill mini" :class="rarityClass(l.item.rarity)" :title="t(l.item.rarity)">{{ RARITY_SHORT[l.item.rarity] }}</span><span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="isLowball(l)" class="lowball-badge" :title="t('Possible bait lowball — excluded from estimate')">{{ t("Low?") }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
       </td>
       <td class="go">
         <button
@@ -311,11 +315,13 @@ tr > td:last-child { border-radius: 0 5px 5px 0; }
 .rarity-pill.rar-rare { color: var(--accent); border-color: var(--accent); }
 .rarity-pill.rar-unique { color: var(--warn); border-color: var(--warn); }
 .you-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; background: var(--accent); color: var(--main-ink); font-size: calc(var(--u) * 0.68); font-weight: 700; vertical-align: 0.06em; }
+.lowball-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); font-size: calc(var(--u) * 0.66); font-weight: 600; vertical-align: 0.06em; }
 .instant { margin-right: 0.15em; }
 .go { width: 2.3em; text-align: right; white-space: nowrap; }
 .go button { padding: 0.24em 0.45em; line-height: 1; vertical-align: middle; }
 /* The verdict's colour fills the score; a dimmed listing keeps a hollow one and readable greys. */
 tr > td.score { width: 2.7em; border-radius: 9px 3px 3px 9px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-weight: 700; text-align: center; }
+tr.lowball > td { opacity: 0.65; }
 tr.dim > td { background: color-mix(in srgb, var(--page) var(--glass), transparent); color: var(--muted); }
 tr.dim > td.amount { font-weight: 500; }
 tr.dim > td.score { background: var(--field); color: var(--verdict); box-shadow: inset 0 0 0 2px var(--verdict); }

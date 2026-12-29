@@ -948,6 +948,45 @@ Item Level: 81
     expect(simT2[t2SpellKey]?.min).toBe(2);
     expect(simT2[t2SpellKey]?.max).toBeUndefined();
   });
+
+  it("groups non-pinned rare mods into a Trade2 count filter while keeping pinned S+ mods required", async () => {
+    const { flexibleModRows } = await import("./trade");
+    const rareRing = parseItem(`Item Class: Rings
+Rarity: Rare
+Grim Coil
+Ruby Ring
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Vigorous" (Tier: 1) — Life }
++118(110-129) to maximum Life
+{ Prefix Modifier "Flaring" (Tier: 2) — Damage, Physical, Attack }
+Adds 12(10-15) to 24(20-26) Physical Damage to Attacks
+{ Suffix Modifier "of the Tempest" (Tier: 2) — Elemental, Lightning, Resistance }
++38(36-40)% to Lightning Resistance
+{ Suffix Modifier "of the Furnace" (Tier: 2) — Elemental, Fire, Resistance }
++37(36-40)% to Fire Resistance
+{ Suffix Modifier "of the Yeti" (Tier: 2) — Elemental, Cold, Resistance }
++36(36-40)% to Cold Resistance`)!;
+    const found = tradeRows(rareRing, data);
+    const picks = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, totals: "mods", alwaysTick: [], minPercent: 100 });
+    const lifeKey = found.rows.find((r) => r.group === "prefix" && r.label.includes("maximum Life"))!.key;
+    const pinned = new Set([lifeKey]);
+    const flex = flexibleModRows(found, picks, pinned);
+    expect(flex.length).toBe(4);
+
+    const q = tradeQuery(
+      found,
+      picks,
+      { ...DEFAULT_TRADE_OPTIONS, totals: "mods", flexibleMods: { min: 3, pinnedKeys: [lifeKey] } },
+      rareRing,
+    ) as { query: { stats: { type: string; value?: { min?: number }; filters: { id: string }[] }[] } };
+    const andGroup = q.query.stats.find((s) => s.type === "and")!;
+    const countGroup = q.query.stats.find((s) => s.type === "count" && s.value?.min === 3)!;
+    expect(andGroup.filters.length).toBe(1);
+    expect(countGroup).toBeDefined();
+    expect(countGroup.filters.length).toBe(4);
+  });
 });
 
 

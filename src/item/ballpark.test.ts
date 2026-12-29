@@ -194,6 +194,45 @@ describe("estimateBallpark", () => {
     expect(est.median).toBe("10 Chaos");
   });
 
+  it("flags same-seller lowball stacking and isolated extreme lowballs without flagging genuinely lower-tier gear", () => {
+    const mk = (id: string, amount: number, account: string): Listing => ({
+      ...listing(amount, "chaos"),
+      id,
+      account,
+      seller: account.replace(/#\d+$/, ""),
+    });
+    const stacked = [
+      mk("fix-1", 20, "Fixer#1"),
+      mk("fix-2", 25, "Fixer#1"),
+      mk("ok-1", 100, "A#1"),
+      mk("ok-2", 105, "B#2"),
+      mk("ok-3", 110, "C#3"),
+      mk("ok-4", 115, "D#4"),
+      mk("ok-5", 120, "E#5"),
+    ];
+    const estStacked = estimateBallpark(stacked, snapshot, 7)!;
+    expect(estStacked.lowballIds).toEqual(["fix-1", "fix-2"]);
+    expect(estStacked.median).toBe("110 Chaos");
+
+    const isolated = [
+      mk("bait-1", 10, "Bait#1"),
+      mk("ok-1", 100, "A#1"),
+      mk("ok-2", 105, "B#2"),
+      mk("ok-3", 110, "C#3"),
+      mk("ok-4", 115, "D#4"),
+      mk("ok-5", 120, "E#5"),
+    ];
+    const estIsolated = estimateBallpark(isolated, snapshot, 6)!;
+    expect(estIsolated.lowballIds).toEqual(["bait-1"]);
+
+    // Genuinely lower-scored item at a lower price must NOT be flagged as a bait lowball.
+    const lowerTier = estimateBallpark(isolated, snapshot, 6, {
+      ownScore: 320,
+      listingScores: [300, 380, 380, 380, 380, 380],
+    })!;
+    expect(lowerTier.lowballIds).toBeUndefined();
+  });
+
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });
