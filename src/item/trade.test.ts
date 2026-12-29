@@ -963,7 +963,7 @@ Adds 12(10-15) to 24(20-26) Physical Damage to Attacks
 { Suffix Modifier "of the Yeti" (Tier: 2) — Elemental, Cold, Resistance }
 +36(36-40)% to Cold Resistance`)!;
     const found = tradeRows(rareRing, data);
-    const picks = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, totals: "mods", minPercent: 100 });
+    const picks = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, totals: "mods", alwaysTick: [], minPercent: 100 });
     const lifeKey = found.rows.find((r) => r.group === "prefix" && r.label.includes("maximum Life"))!.key;
     const pinned = new Set([lifeKey]);
     const flex = flexibleModRows(found, picks, pinned);
