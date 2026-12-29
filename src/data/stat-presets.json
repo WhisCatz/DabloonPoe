@@ -1,8 +1,8 @@
 {
   "version": 1,
   "league": "Conquerors of Wraeclast",
-  "updatedAt": "2026-12-25T00:00:00Z",
-  "source": "curated-baseline",
+  "updatedAt": "2026-12-29T04:29:59.103Z",
+  "source": "trade2-sample",
   "global": {
     "# to level of all attack skills": "S+",
     "# to level of all melee skills": "S+",
