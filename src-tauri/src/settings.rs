@@ -574,7 +574,7 @@ pub struct TradeSettings {
     pub account: String,
     /// One-time first-run prompt for entering PoE Account Name has been dismissed or completed.
     pub account_prompt_dismissed: bool,
-    /// The rarity searched at first: "none" (every rarity but unique) or "item" (the item's own).
+    /// The rarity searched at first: "normal-magic" (Normal/Magic own rarity, Rare any), "none" (any), or "item" (own rarity).
     pub rarity_filter: String,
     /// Relax button step in percent (default 5 = -5%).
     pub relax_step: u32,
@@ -594,7 +594,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "none".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "normal-magic".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -614,7 +614,7 @@ pub struct Settings {
     /// Slate and gold became DabloonPoe's default look in 0.3.45: applied once, after which any choice stays.
     #[serde(default)]
     pub slate_migrated: bool,
-    /// Important stats (defences, Total DPS, Elemental DPS) became ticked by default once, after which any choice stays.
+    /// Important stats (defences, resistances, life, Total DPS, Elemental DPS) became ticked by default once, after which any choice stays.
     #[serde(default)]
     pub always_tick_migrated: bool,
     /// Resistances and life totals joined the default always-ticked stats in 0.3.47: applied once, after which any choice stays.
@@ -635,6 +635,9 @@ pub struct Settings {
     /// Settings overhaul v1: disables removed Hot corner and clears removed Keep overlay open shortcut once.
     #[serde(default)]
     pub settings_overhaul_v1_migrated: bool,
+    /// Crafting-base rarity filter ("normal-magic") became the default once; future manual choices stay.
+    #[serde(default)]
+    pub rarity_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -686,6 +689,7 @@ impl Default for Settings {
             auto_search_v1_migrated: true,
             expedition_shortcut_v1_migrated: true,
             settings_overhaul_v1_migrated: true,
+            rarity_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -915,6 +919,19 @@ impl Settings {
         self.settings_overhaul_v1_migrated = true;
         true
     }
+
+    /// True when something changed. Moves the former default rarity filter ("none") to
+    /// "normal-magic" once for existing users; preserves explicit "item" choices and future edits.
+    fn migrate_rarity(&mut self) -> bool {
+        if self.rarity_migrated {
+            return false;
+        }
+        if self.trade.rarity_filter == "none" || self.trade.rarity_filter.is_empty() {
+            self.trade.rarity_filter = "normal-magic".into();
+        }
+        self.rarity_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -955,11 +972,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let auto_search_changed = settings.migrate_auto_search_v1();
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
+                let rarity_changed = settings.migrate_rarity();
                 settings.item_check.migrate();
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1557,5 +1575,25 @@ mod shortcut_tests {
         assert!(!legacy.shortcuts.keep_open.is_set());
         assert!(legacy.settings_overhaul_v1_migrated);
         assert!(!legacy.migrate_settings_overhaul_v1());
+    }
+
+    #[test]
+    fn rarity_migrated_once_then_preserves_manual_choice() {
+        // Legacy user on old default ("none") moves once to "normal-magic".
+        let mut legacy: Settings = serde_json::from_str(r#"{"trade":{"rarityFilter":"none"}}"#).unwrap();
+        assert!(!legacy.rarity_migrated);
+        assert!(legacy.migrate_rarity());
+        assert_eq!(legacy.trade.rarity_filter, "normal-magic");
+        assert!(legacy.rarity_migrated);
+        // If user manually switches back to "none" later, migration must not overwrite it.
+        legacy.trade.rarity_filter = "none".into();
+        assert!(!legacy.migrate_rarity());
+        assert_eq!(legacy.trade.rarity_filter, "none");
+
+        // Legacy user who explicitly chose "item" keeps "item".
+        let mut explicit_item: Settings = serde_json::from_str(r#"{"trade":{"rarityFilter":"item"}}"#).unwrap();
+        assert!(explicit_item.migrate_rarity());
+        assert_eq!(explicit_item.trade.rarity_filter, "item");
+        assert!(explicit_item.rarity_migrated);
     }
 }

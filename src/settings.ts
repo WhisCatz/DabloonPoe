@@ -99,6 +99,8 @@ export interface Settings {
   themeMigrated: boolean;
   /** The former default look was moved to Stained Glass, once (settings.rs). */
   glassMigrated: boolean;
+  /** The former default rarity filter ("none") was moved to "normal-magic", once (settings.rs). */
+  rarityMigrated?: boolean;
   shortcuts: {
     modCheck: Binding;
     modCheckSticky: Binding;
