@@ -1362,7 +1362,7 @@ mod update_tests {
         fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
         fs::write(&path, old).unwrap();
         let s = read_settings(&path).unwrap();
-        assert_eq!((s.theme.as_str(), s.language.as_str()), ("slate", "fr"));
+        assert_eq!((s.theme.as_str(), s.language.as_str()), ("ashen", "fr"));
         assert_eq!(fs::read_to_string(&path).unwrap(), old);
         // Written once it can be.
         fs::remove_dir(path.with_extension("json.tmp")).unwrap();
