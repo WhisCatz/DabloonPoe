@@ -23,14 +23,14 @@ const search = (item: ParsedItem, options = {}) => {
 
 describe("relics", () => {
   it("searches the reported magic relic by category, with the relic stats", () => {
-    const { found, query } = search(read(magicRelic), { tickTier: 2, startTicks: "all" });
+    const { found, query } = search(read(magicRelic), { tickTier: 2, startTicks: "all", sameBase: false });
     expect(found).toMatchObject({ base: "Urn Relic", resolved: true, category: "sanctum.relic", unknown: [] });
     expect(query.type).toBeUndefined();
     expect(query.filters.type_filters.filters.category).toEqual({ option: "sanctum.relic" });
-    // The relics' movement speed, not the boots' one, and no gear total.
+    // The relics' movement speed, not the boots' one, and no gear total (Magic crafting base uses tier minimums).
     expect(query.stats[0].filters.map((f: any) => [f.id, f.value.min])).toEqual([
-      ["sanctum.stat_1416455556", 6],
-      ["sanctum.stat_231205265", 14],
+      ["sanctum.stat_1416455556", 5],
+      ["sanctum.stat_231205265", 11],
     ]);
     expect(found.rows.map((r) => [r.tier, r.range])).toEqual([[2, [5, 6]], [1, [11, 15]]]);
     expect(search(read(magicRelic), { sameBase: true }).query.type).toBe("Urn Relic");
@@ -62,7 +62,7 @@ describe("relics", () => {
 
   it("searches a reduced line as a negative increased one, at most", () => {
     const item = read(magicRelic.replace("Monsters have 14(11-15)% chance to drop double Sacred Water", "Monsters deal 8(7-9)% reduced Damage"));
-    expect(search(item, { startTicks: "all" }).query.stats[0].filters[1]).toMatchObject({ id: "sanctum.stat_1890519597", value: { max: -8 } });
+    expect(search(item, { startTicks: "all" }).query.stats[0].filters[1]).toMatchObject({ id: "sanctum.stat_1890519597", value: { max: -7 } });
   });
 
   it("is never compared, scored or ruled as gear", () => {

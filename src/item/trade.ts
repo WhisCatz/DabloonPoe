@@ -10,6 +10,7 @@ import { findBaseName, isRelic, type ModData, type TradeStatIds } from "./possib
 import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
 import { gemQuery } from "./gem-trade";
+import { isCraftingBase, normalQuality, normalSockets } from "./exceptional";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
 
@@ -21,7 +22,7 @@ export interface TradeOptions {
   rarity?: SearchRarity;
   /** Corrupted, Mirrored…: with, without, or either; set in the panel (all "any" at first). */
   states?: ItemStates;
-  /** The rarity searched at first: none (every rarity but unique) or the item's own. */
+  /** The rarity searched at first: see RarityFilter. */
   rarityFilter: RarityFilter;
   /** Only items needing at most this character level (levelling gear); set in the panel. */
   maxRequiredLevel?: number;
@@ -68,12 +69,38 @@ export interface TradeOptions {
 
 export type TotalsMode = "total" | "mods" | "both";
 export type SearchRarity = "any" | "normal" | "magic" | "rare";
-export type RarityFilter = "none" | "item";
+/** "normal-magic": the item's own when it is Normal or Magic, else no filter. "none": every rarity but
+ *  unique. "item": the item's own, Rare included. */
+export type RarityFilter = "normal-magic" | "none" | "item";
 /** The rarity searched at first, as the options say. */
-export const startRarity = (item: ParsedItem, filter: RarityFilter | undefined): SearchRarity => (filter === "item" ? itemRarity(item) : "any");
-/** The rarity searched at first: the item's own. */
+export function startRarity(item: ParsedItem, filter: RarityFilter | undefined): SearchRarity {
+  if (filter === "item") return itemRarity(item);
+  // Only for kinds of items that come in several rarities: currency, gems, keys, coins stay "any".
+  if (filter === "none" || !COPIED_CATEGORIES.has(item.itemClass)) return "any";
+  return item.rarity === "Normal" || item.rarity === "Magic" ? itemRarity(item) : "any";
+}
+/** The item's own rarity. */
 export const itemRarity = (item: ParsedItem): SearchRarity =>
   item.rarity === "Normal" ? "normal" : item.rarity === "Magic" ? "magic" : item.rarity === "Rare" ? "rare" : "any";
+
+/** Categories whose modifier pools depend on item level (jewels, waystones, tablets roll all mods from ilvl 1). */
+const LEVELLED_CATEGORY = /^(?:weapon|armour|accessory|flask)\.|^sanctum\.relic$/;
+
+/** Whether Same Base starts enabled: user setting, waystones, or resolved Normal/Magic crafting bases. */
+export const startSameBase = (found: TradeRows, sameBase: boolean): boolean =>
+  sameBase || found.category === "map.waystone" || (found.craftable && found.resolved && !found.unique && !!found.category);
+
+/** Minimum item level enabled at start: the item's own for craftable levelled bases. */
+export function startItemLevel(item: ParsedItem, startTicks?: StartTicks): number | undefined {
+  if (startTicks === "none" || !isCraftingBase(item) || !LEVELLED_CATEGORY.test(COPIED_CATEGORIES.get(item.itemClass) ?? "")) return undefined;
+  return item.itemLevel;
+}
+
+/** Minimum quality enabled at start: the item's own for craftable bases with exceptional (> normal cap) quality. */
+export function startQuality(item: ParsedItem, found: TradeRows, startTicks?: StartTicks): number | undefined {
+  if (startTicks === "none" || !found.craftable || found.exceptionalQuality === undefined) return undefined;
+  return item.quality;
+}
 
 /** What was done to an item for good, each a filter of the trade site ("misc_filters"). */
 export type ItemState = "corrupted" | "mirrored" | "sanctified" | "fractured_item";
@@ -121,7 +148,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   startTicks: "settings",
   account: "",
   bestTiers: 2,
-  rarityFilter: "none",
+  rarityFilter: "normal-magic",
   relaxStep: 5,
   showEstimate: true,
   autoSearch: false,
@@ -221,6 +248,8 @@ export interface TradeRow {
   note?: string;
   /** With "Q20": the value on the item as it is now (less quality). */
   now?: number;
+  /** Exceptional: what this kind of item normally stops at, the value being higher. */
+  usual?: number;
   /** No value to compare ("You are Immune to Bleeding"): searched as present or not. */
   flag?: boolean;
 }
@@ -247,6 +276,12 @@ export interface TradeRows {
   /** Trade category of the base, when known (searching "any item of its kind"). */
   category?: string;
   unique: boolean;
+  /** Normal or Magic and still to be crafted: what is Exceptional on it is ticked. */
+  craftable: boolean;
+  /** Item rarity ("Normal", "Magic", "Rare", "Unique", ...). */
+  rarity: ParsedItem["rarity"];
+  /** Usual quality cap (20, or 40 for Greatbow/Warbow) when item quality exceeds it. */
+  exceptionalQuality?: number;
 }
 
 // --- Values ------------------------------------------------------------------------------------
@@ -484,7 +519,10 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // A magic item's name line wraps its base ("Swift Urn Relic of Saturating"): never searched as a
   // base. On the others, that line is the base itself, even one the data doesn't know yet.
   const known = findBaseName(item, data) ?? tradeBaseName(item.baseType, data);
-  const plain = item.rarity !== "Magic" && item.language === "en" ? item.baseType.replace(/^Superior /, "") : "";
+  const plain =
+    item.rarity !== "Magic" && item.language === "en"
+      ? item.baseType.replace(item.rarity === "Normal" ? /^(?:Superior|Exceptional) / : /^Superior /, "")
+      : "";
   const base = known ?? (plain || item.baseType);
   const resolved = !!(known || plain);
   const relic = isRelic(item, data);
@@ -818,15 +856,29 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     }
   }
 
+  // Quality cap for exceptional detection (weapons and armours excluding quivers; ignores catalyst quality).
+  const qualityCap = /^(?:weapon|armour)\.(?!quiver)/.test(category ?? "") && item.quality && !item.qualityType ? normalQuality(item, base) : undefined;
+  const exceptionalQuality = qualityCap !== undefined && item.quality! > qualityCap ? qualityCap : undefined;
+  const craftable = isCraftingBase(item);
+
   // The copy counts the sockets without saying which hold a Socket-Bound augment: only the site's
-  // total counts those, so both filters are offered with the same number.
+  // total counts those, so both filters are offered with the same number. Open augmentable sockets
+  // are what a crafting base is bought for, so rune_sockets is marked and ticked when exceptional.
   if (item.augmentSockets) {
+    const usual = normalSockets(item, base, data);
     for (const [id, label] of [["total_augment_sockets", "Total Augment Sockets"], ["rune_sockets", "Augmentable Sockets"]] as const)
-      rows.push({ key: `s-${id}`, group: "socket", label, target: { kind: "equipment", id }, value: item.augmentSockets });
+      rows.push({
+        key: `s-${id}`,
+        group: "socket",
+        label,
+        target: { kind: "equipment", id },
+        value: item.augmentSockets,
+        ...(id === "rune_sockets" && usual !== undefined && item.augmentSockets > usual ? { usual } : {}),
+      });
   }
 
   rows.push(...modRows);
-  return { rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique };
+  return { rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, craftable, rarity: item.rarity, exceptionalQuality };
 }
 
 // --- Picks ------------------------------------------------------------------------------------
@@ -834,6 +886,13 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
 export type Preset = "similar" | "exact" | "base";
 
 const isMod = (r: TradeRow) => r.group === "prefix" || r.group === "suffix";
+
+/** The tier's minimum roll value in trade-site search units (handles positive, literal-negative, and reduced mods). */
+function tierMinimum(r: TradeRow): number {
+  const lo = Math.min(r.range![0], r.range![1]);
+  const raw = r.value < 0 && !r.negative ? -lo : lo;
+  return minimum(raw, 100, r.negative);
+}
 
 /** The tiers ticked by "similar": T`tickTierMin` to T`tickTier`, or the item's `bestTiers` best tiers when it has none of those. */
 export function tickedTiers(rows: TradeRow[], options: TradeOptions): Set<number> {
@@ -860,6 +919,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       return !!part && partTicked(part);
     });
   const isWaystone = found.category === "map.waystone";
+  const isNormalBase = found.craftable && found.rarity === "Normal";
   for (const r of found.rows) {
     let checked = false;
     if (preset !== "base" && found.unique) {
@@ -892,24 +952,42 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     }
     if (preset !== "base") {
       if (r.group === "enchant" || r.key === "t-pseudo_number_of_uses_remaining") checked = true;
-      if (alwaysTicked(r, options.alwaysTick ?? [])) checked = true;
+      // Normal white crafting bases are priced by base + ilvl + exceptional quality/sockets, not defence/DPS rolls.
+      if (!(isNormalBase && preset === "similar") && alwaysTicked(r, options.alwaysTick ?? [])) checked = true;
       // "All" or "none" overrides every other setting (Similar and Exact; Base only stays the base).
       if (options.startTicks === "all") checked = true;
       if (options.startTicks === "none") checked = false;
     }
-    // Sockets: always up to the user, whatever the preset and the options tick.
-    if (r.group === "socket") checked = false;
+    // Sockets: up to the user, except for exceptional augmentable sockets on a craftable base.
+    if (r.group === "socket") checked = found.craftable && r.usual !== undefined && preset !== "base" && options.startTicks !== "none";
     const originPick = r.origin ? { useOrigin: r.origin === "corrupted" } : {};
     if (r.flag) {
       picks[r.key] = { checked, ...originPick };
       continue;
     }
-    const min =
+    let min: number;
+    if (
+      r.group === "socket" ||
       r.key === "t-pseudo_number_of_affix_mods" ||
       r.key === "t-pseudo_number_of_uses_remaining" ||
       (r.group === "waystone" && (r.target.id === "map_tier" || r.target.id === "map_revives"))
-        ? r.value
-        : minimum(r.value, percent, r.negative);
+    ) {
+      // An Exceptional socket count lowered by a share would become an ordinary one.
+      min = r.value;
+    } else {
+      min = minimum(r.value, percent, r.negative);
+      // Tier-minimum floor: Magic crafting bases start at the tier's bottom roll; other items never drop below tier min on initial Similar search.
+      if (preset === "similar") {
+        const singlePart = found.craftable && found.rarity === "Magic" && r.group === "total" && r.parts?.length === 1 ? byKey.get(r.parts[0]!) : undefined;
+        const ranged = isMod(r) && r.range ? r : singlePart && isMod(singlePart) && singlePart.range && singlePart.value === r.value ? singlePart : undefined;
+        if (ranged) {
+          const floor = tierMinimum(ranged);
+          if (found.craftable && found.rarity === "Magic") min = floor;
+          else if (min < 0 && !r.negative) min = Math.min(min, floor);
+          else min = Math.max(min, floor);
+        }
+      }
+    }
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
   }
   // On Similar, don't double-filter Corruption Enchantments (e.g. +40 Life) already covered by a ticked Total/Defence row.
@@ -1005,9 +1083,12 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
 
 /** The search with the "similar" preset (Alt + F before the panel, tests). */
 export function tradeSearch(item: ParsedItem, data: ModData, options: Partial<TradeOptions> = {}): { query: object; found: TradeRows } {
+  const found = tradeRows(item, data);
   const opts = { ...DEFAULT_TRADE_OPTIONS, ...options };
   opts.rarity ??= startRarity(item, opts.rarityFilter);
-  const found = tradeRows(item, data);
+  if (!("sameBase" in options)) opts.sameBase = startSameBase(found, opts.sameBase);
+  if (!("minItemLevel" in options)) opts.minItemLevel = startItemLevel(item, opts.startTicks);
+  if (!("minQuality" in options)) opts.minQuality = startQuality(item, found, opts.startTicks);
   return { query: tradeQuery(found, presetPicks(found, "similar", opts), opts, item), found };
 }
 

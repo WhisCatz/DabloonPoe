@@ -38,7 +38,10 @@ import {
   type RowGroup,
   type TradeOptions,
   type TradeRow,
+  startItemLevel,
+  startQuality,
   startRarity,
+  startSameBase,
   startStates,
   type ItemStates,
   type SearchRarity,
@@ -324,11 +327,11 @@ function apply(p: Preset) {
 watch(
   found,
   () => {
-    sameBase.value = opts.value.sameBase || found.value.category === "map.waystone";
+    sameBase.value = startSameBase(found.value, opts.value.sameBase);
     maxRequiredLevel.value = false;
-    useItemLevel.value = false;
+    useItemLevel.value = startItemLevel(props.item, opts.value.startTicks) !== undefined;
     itemLevelInput.value = String(props.item.itemLevel ?? "");
-    useQuality.value = false;
+    useQuality.value = startQuality(props.item, found.value, opts.value.startTicks) !== undefined;
     qualityInput.value = String(props.item.quality ?? "");
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     states.value = startStates();
@@ -701,6 +704,11 @@ const divineToChaos = computed(() => {
               <input v-model="useQuality" type="checkbox" />
               {{ t("Quality") }}
               <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
+              <span
+                v-if="found.exceptionalQuality !== undefined"
+                class="note exceptional"
+                :title="t('Above the usual {usual}% quality cap', { usual: found.exceptionalQuality })"
+              >{{ t("exceptional") }}</span>
             </label>
             <p v-if="(useItemLevel && minimumItemLevel === undefined) || (useQuality && minimumQuality === undefined)" class="warn">{{ t("Enter 1–100.") }}</p>
           </div>
@@ -803,6 +811,11 @@ const divineToChaos = computed(() => {
                       class="note q20"
                       :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
                     >Q20</span>
+                    <span
+                      v-if="r.usual !== undefined"
+                      class="note exceptional"
+                      :title="t('Above the usual {usual} sockets for this item', { usual: r.usual })"
+                    >{{ t("exceptional") }}</span>
                   </span>
                   <span v-if="r.origin || isHybridRow(r)" class="tag-stack">
                     <button
@@ -1052,6 +1065,7 @@ p { margin: 0; }
 .tag-stack { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.14em; }
 .hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
 .note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
+.note.exceptional { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.66); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; opacity: 0.75; }
 .origin-tag.on { opacity: 1; }
 .origin-tag.fractured.on { border-color: var(--fractured); color: var(--fractured); }

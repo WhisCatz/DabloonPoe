@@ -338,11 +338,16 @@ describe("rarity filter", () => {
     expect(rarityOf("any")).toBe("nonunique");
     expect(rarityOf(undefined)).toBe("nonunique");
   });
-  it("starts with no rarity filter, or the item's own when the options say so", () => {
-    const magic = { ...rare, rarity: "Magic" as const };
+  it("starts with a Normal or Magic item's own rarity by default, or as the options say", () => {
     const option = (q: object) => (q as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters.type_filters.filters.rarity.option;
-    expect(option(tradeSearch(magic, modData as unknown as ModData).query)).toBe("nonunique");
-    expect(option(tradeSearch(magic, modData as unknown as ModData, { rarityFilter: "item" }).query)).toBe("magic");
+    const start = (rarity: "Normal" | "Magic" | "Rare", rarityFilter?: TradeOptions["rarityFilter"]) =>
+      option(tradeSearch({ ...rare, rarity }, modData as unknown as ModData, rarityFilter ? { rarityFilter } : {}).query);
+    for (const filter of [undefined, "normal-magic"] as const)
+      expect([start("Normal", filter), start("Magic", filter), start("Rare", filter)]).toEqual(["normal", "magic", "nonunique"]);
+    expect([start("Normal", "none"), start("Magic", "none"), start("Rare", "none")]).toEqual(["nonunique", "nonunique", "nonunique"]);
+    expect([start("Normal", "item"), start("Magic", "item"), start("Rare", "item")]).toEqual(["normal", "magic", "rare"]);
+    expect(option(tradeSearch(item, modData as unknown as ModData).query)).toBe("unique");
+    expect(option(tradeSearch({ ...rare, rarity: "Normal" }, modData as unknown as ModData, { rarity: "any" }).query)).toBe("nonunique");
   });
 });
 
@@ -363,7 +368,7 @@ Item Level: 81
     expect(79 >= q.filters.type_filters.filters.ilvl.min).toBe(false);
     expect(q.filters.req_filters).toBeUndefined();
     expect(query({ minItemLevel: 81, maxRequiredLevel: 73 }).filters.req_filters.filters.lvl).toEqual({ max: 73 });
-    expect(query({ maxRequiredLevel: 73 }).filters.type_filters.filters.ilvl).toBeUndefined();
+    expect(query({ minItemLevel: undefined, maxRequiredLevel: 73 }).filters.type_filters.filters.ilvl).toBeUndefined();
     expect(JSON.parse(new URL(tradeUrl({ query: q }, "Standard")).searchParams.get("q")!).query).toEqual(q);
   });
   it("omits disabled and invalid minimum levels", () => {
@@ -801,5 +806,107 @@ Has 2(1-2) Charm Slots (implicit)
     expect(catQ.query.filters.type_filters.filters.quality).toBeUndefined();
   });
 });
+
+describe("crafting bases, exceptional items, and tier-minimum floors", () => {
+  const exceptionalBody = parseItem(`Item Class: Body Armours
+Rarity: Normal
+Exceptional Umbral Garb
+--------
+Quality: +25% (augmented)
+Evasion Rating: 410 (augmented)
+Energy Shield: 150 (augmented)
+--------
+Requires: Level 65, 67 Dex, 67 Int
+--------
+Sockets: S S S 
+--------
+Item Level: 82`)!;
+
+  it("strips Exceptional prefix and auto-enables sameBase, rarity, ilvl, quality, and exceptional sockets on Normal crafting bases", () => {
+    const { found, query } = tradeSearch(exceptionalBody, data, { minPercent: 80 });
+    const q = (query as Query).query;
+    expect(found.base).toBe("Umbral Garb");
+    expect(found.craftable).toBe(true);
+    expect(found.exceptionalQuality).toBe(20);
+    expect(q.type).toBe("Umbral Garb");
+    expect(q.filters.type_filters.filters.rarity).toEqual({ option: "normal" });
+    expect(q.filters.type_filters.filters.ilvl).toEqual({ min: 82 });
+    expect(q.filters.type_filters.filters.quality).toEqual({ min: 25 });
+    // Exceptional sockets ticked at exact count (not scaled by minPercent); Normal base skips defence alwaysTick.
+    expect(q.filters.equipment_filters.filters).toEqual({ rune_sockets: { min: 3 } });
+    const runeRow = found.rows.find((r) => r.key === "s-rune_sockets");
+    expect(runeRow?.usual).toBe(2);
+    // Base preset unticks exceptional sockets; startTicks "none" suppresses ilvl/quality/sockets.
+    expect(presetPicks(found, "base", DEFAULT_TRADE_OPTIONS)["s-rune_sockets"]?.checked).toBe(false);
+    const noneQ = (tradeSearch(exceptionalBody, data, { startTicks: "none" }).query as Query).query;
+    expect(noneQ.filters.type_filters.filters.ilvl).toBeUndefined();
+    expect(noneQ.filters.type_filters.filters.quality).toBeUndefined();
+    expect(noneQ.filters.equipment_filters).toBeUndefined();
+  });
+
+  it("respects base quality caps (Warbow 40%), skips corrupted bases, and skips ilvl on Jewels/Waystones/Tablets", () => {
+    const warbow40 = parseItem(`Item Class: Bows
+Rarity: Normal
+Warbow
+--------
+Quality: +40% (augmented)
+Item Level: 82`)!;
+    expect(tradeRows(warbow40, data).exceptionalQuality).toBeUndefined();
+    const warbow41 = parseItem(`Item Class: Bows
+Rarity: Normal
+Warbow
+--------
+Quality: +41% (augmented)
+Item Level: 82`)!;
+    expect(tradeRows(warbow41, data).exceptionalQuality).toBe(40);
+
+    const corruptedBase = { ...exceptionalBody, corrupted: true };
+    const corrQ = (tradeSearch(corruptedBase, data).query as Query).query;
+    expect(corrQ.filters.type_filters.filters.ilvl).toBeUndefined();
+    expect(corrQ.filters.type_filters.filters.quality).toBeUndefined();
+    expect(corrQ.filters.equipment_filters?.filters?.rune_sockets).toBeUndefined();
+
+    const jewel = parseItem(`Item Class: Jewels
+Rarity: Magic
+Ruby
+--------
+Item Level: 82`)!;
+    expect((tradeSearch(jewel, data).query as Query).query.filters.type_filters.filters.ilvl).toBeUndefined();
+  });
+
+  it("uses tier-minimum floor on Magic crafting bases (Similar) and prevents minPercent from dropping below tier min on Rares", () => {
+    const magicRing = parseItem(`Item Class: Rings
+Rarity: Magic
+Ruby Ring
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Vigorous" (Tier: 1) — Life }
++118(110-129) to maximum Life
+{ Suffix Modifier "of Ease" (Tier: 1) }
+25(20-30)% reduced Attribute Requirements`)!;
+    const foundMagic = tradeRows(magicRing, data);
+    const simMagic = presetPicks(foundMagic, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
+    const exactMagic = presetPicks(foundMagic, "exact", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
+    const lifeKey = foundMagic.rows.find((r) => r.group === "prefix" && r.label.includes("maximum Life"))!.key;
+    const totalLifeKey = foundMagic.rows.find((r) => r.group === "total" && r.target.id === "pseudo.pseudo_total_life")!.key;
+    const redKey = foundMagic.rows.find((r) => r.group === "suffix" && r.label.includes("reduced Attribute Requirements"))!.key;
+    // Magic crafting base on Similar starts at tier minimum (110 / -20); Exact keeps rolled value (118 / -25).
+    expect(simMagic[lifeKey]?.min).toBe(110);
+    expect(simMagic[totalLifeKey]?.min).toBe(110);
+    expect(simMagic[redKey]?.max).toBe(-20);
+    expect(exactMagic[lifeKey]?.min).toBe(118);
+    expect(exactMagic[totalLifeKey]?.min).toBe(118);
+    expect(exactMagic[redKey]?.max).toBe(-25);
+
+    // Rare item: at 100% keeps exact rolled value; at 80% floors at tier minimum instead of dropping below tier.
+    const rareRing = { ...magicRing, rarity: "Rare" as const };
+    const foundRare = tradeRows(rareRing, data);
+    expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 })[lifeKey]?.min).toBe(118);
+    expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 })[lifeKey]?.min).toBe(110);
+    expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 50 })[redKey]?.max).toBe(-20);
+  });
+});
+
 
 
