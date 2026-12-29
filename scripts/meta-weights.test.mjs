@@ -155,7 +155,7 @@ describe("meta-weights-lib", () => {
       const hasMs = i % 2 === 0;
       const hasChaos = i % 3 === 0;
       const hasExtraSocket = i < 20;
-      const hasFiller = i % 4 === 0;
+      const hasFiller = i % 5 === 0;
       const mods = [];
       let logP = Math.log(10);
       if (hasMs) {
