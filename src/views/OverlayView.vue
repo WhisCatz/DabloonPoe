@@ -73,8 +73,6 @@ const frameAt = (spot: "title" | "border") => {
 };
 /** Opened with the compare shortcut: the comparison is shown at once. */
 const compareNow = ref(false);
-/** True while the inline 2-column gear comparison is open in ItemView. */
-const compareActive = ref(false);
 /** "This is my gear": the copied item saved in the settings, by hand only. */
 async function saveGear(slot: string, text: string | null) {
   settings.value = await saveSettings({ myGear: { [slot]: text || null } });
@@ -87,12 +85,9 @@ async function resetGear() {
 async function selectProfile(active: number) {
   settings.value = await saveSettings({ mapCheck: { active } });
 }
-async function onCompareActive(active: boolean) {
-  if (compareActive.value === active) return;
-  markAutoResize();
-  compareActive.value = active;
-  if (shown.value) await refit();
-}
+const savedGearCount = computed(() =>
+  Object.entries(settings.value?.myGear ?? {}).filter(([slot, text]) => Boolean(text) && slot !== "Weapon 2" && slot !== "Offhand 2").length,
+);
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
   if (settings.value?.prices) refreshPrices(settings.value.prices);
@@ -117,7 +112,7 @@ const detached = ref(false);
 /** Size of text and columns; saved when the user resizes the overlay (pinned or not). */
 const zoom = ref(1);
 const dragging = ref(false);
-/** The price check is shown instead of the mods (Alt + F, or the magnifier). */
+/** The price check is shown instead of the mods. */
 const tradeMode = ref(false);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
@@ -143,23 +138,20 @@ watch(league, (name) => {
   onLayout();
 });
 
-/** Compact Sidekick-style 2-column price check is active. */
-const isTradePanel = computed(() => !!item.value && tradeMode.value && !market.value && !screenRead.value && !expeditionOpen.value);
-/** 2-column gear comparison is active in ItemView. */
-const isComparePanel = computed(() => !!item.value && compareActive.value && !tradeMode.value && !market.value && !screenRead.value && !expeditionOpen.value);
+/** Trade, Comparison, and Gear all share one fixed workspace size so tab switching never resizes or flickers. */
+const isCoreWorkspace = computed(() => !!item.value && !market.value && !screenRead.value && !expeditionOpen.value);
 const TRADE_WIDTH = 780;
-const COMPARE_WIDTH = 820;
 const EXPEDITION_WIDTH = 580;
 
 /** Unscaled width of the content. */
 const contentWidth = () =>
-  expeditionOpen.value ? EXPEDITION_WIDTH : isTradePanel.value ? TRADE_WIDTH : isComparePanel.value ? COMPARE_WIDTH : COLUMN_WIDTH * columns.value;
+  expeditionOpen.value ? EXPEDITION_WIDTH : isCoreWorkspace.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value;
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
 const panelStyle = computed(() => ({
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
-  height: detached.value || isTradePanel.value || expeditionOpen.value ? "100vh" : undefined,
+  height: detached.value || isCoreWorkspace.value || expeditionOpen.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
   ...(frameAt("title") ? { "--head-tint": frameAt("title") } : {}),
   ...(frameAt("border") ? { "--frame": frameAt("border") } : {}),
@@ -220,7 +212,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   await nextTick();
   const maxHeight = await invoke<number>("overlay_max_height");
   if (!lifetime.current(ticket)) return;
-  if (isTradePanel.value) {
+  if (isCoreWorkspace.value) {
     const tradeHeight = Math.min(maxHeight, Math.max(460, Math.round(maxHeight * 0.62)));
     await fitWindow(contentWidth() * zoom.value, tradeHeight, how, ticket, ocrSession);
     return;
@@ -231,7 +223,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     return;
   }
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !expeditionOpen.value && !isComparePanel.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !expeditionOpen.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -395,13 +387,6 @@ const myLabel = (() => {
   }
 })();
 const forMe = (target?: string | null) => !target || target === myLabel;
-
-const tradePanel = ref<InstanceType<typeof TradePanel> | null>(null);
-/** Magnifier: opens the price check; once in it, searches the ticked rows on the trade site. */
-async function onMagnifier() {
-  if (tradeMode.value && tradePanel.value) return tradePanel.value.search();
-  await toggleTrade();
-}
 
 const unlisteners: UnlistenFn[] = [];
 onMounted(async () => {
@@ -659,21 +644,8 @@ function toggleExpedition() {
   show();
 }
 
-/** Their width differs from the other views'; pinned, the window stays the user's. */
-async function refit() {
-  await nextTick();
-  if (detached.value) await onLayout();
-  else await show();
-}
-
 const itemStartMode = ref<"comparison" | "gear" | undefined>(undefined);
-/** Magnifier: the price check instead of the mods, and back. */
-async function toggleTrade() {
-  itemStartMode.value = undefined;
-  tradeMode.value = !tradeMode.value;
-  await refit();
-}
-async function onSwitchMode(mode: CoreMode) {
+function onSwitchMode(mode: CoreMode) {
   if (mode === "trade") {
     itemStartMode.value = undefined;
     compareNow.value = false;
@@ -687,7 +659,6 @@ async function onSwitchMode(mode: CoreMode) {
     compareNow.value = false;
     tradeMode.value = false;
   }
-  await refit();
 }
 
 /** Opens the item's search on the official trade site with the usual ticks (Alt + T). */
@@ -708,7 +679,7 @@ async function searchTrade() {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging, trade: isTradePanel || expeditionOpen }"
+    :class="{ pinned, detached, dragging, trade: isCoreWorkspace || expeditionOpen }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -722,9 +693,6 @@ async function searchTrade() {
       :league="league"
       :pinned="pinned"
       :missing-account="!!settings && !settings.trade?.account?.trim()"
-      :show-trade-toggle="!!(item && tradeable && !expeditionOpen)"
-      :trade-active="tradeMode"
-      @toggle-trade="onMagnifier"
       @toggle-pin="togglePin"
       @toggle-options="openOptions()"
       @close="hide"
@@ -750,7 +718,6 @@ async function searchTrade() {
     />
     <TradePanel
       v-else-if="item && tradeMode"
-      ref="tradePanel"
       :item="item"
       :options="settings?.trade"
       :league="league"
@@ -758,9 +725,9 @@ async function searchTrade() {
       :grade-rules="profileRules(settings)"
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       :can-compare="settings?.itemCheck?.compare !== false"
+      :gear-count="savedGearCount"
       @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
-      @back="toggleTrade"
       @switch-mode="onSwitchMode"
       @layout="onLayout"
     />
@@ -777,12 +744,12 @@ async function searchTrade() {
       :compare-now="compareNow"
       :initial-mode="itemStartMode"
       :show-mode-switch="!!tradeable"
+      :gear-count="savedGearCount"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
       @select-profile="selectProfile"
-      @compare-active="onCompareActive"
       @switch-mode="onSwitchMode"
       @frame="(c) => frame.set(ITEM_FRAME, c)"
       @open-option="openOptions"

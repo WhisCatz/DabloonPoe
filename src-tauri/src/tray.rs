@@ -35,14 +35,6 @@ pub fn open_options(app: AppHandle, search: Option<String>) {
     }
 }
 
-/// "?" button of the overlay: the main window, on its Help view.
-#[tauri::command]
-pub fn open_help(app: AppHandle) {
-    let payload = from_overlay(&app);
-    show_main_window(&app);
-    let _ = app.emit_to(MAIN_LABEL, "open-help", payload);
-}
-
 /// Opened from the overlay: "Back" in the main window goes back to it, and hides the main window
 /// if it wasn't shown before.
 fn from_overlay(app: &AppHandle) -> serde_json::Value {

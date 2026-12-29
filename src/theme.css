@@ -77,7 +77,7 @@
 
   /* The header of a window */
   --head-solid: #0b1026;
-  --head-art: url("./assets/glass/fan.svg");
+  --head-art: none;
   --head-art-size: cover;
   --head-art-place: 100% 50%;
   --disc: #0a0a10;
@@ -89,63 +89,6 @@
   --can-roll: #9cecb4;
   --destructive: #ffb0a6;
   --price-bars: #ffd257;
-}
-
-/* The former look's colours on the same glass: gold on amethyst, with its rune in the headers. */
-:root[data-theme="amethyst"] {
-  --accent: #f0cf85; --link: #dccbff;
-  --lead-solid: #08060c; --pane-solid: #231d2e; --page: #15111c; --raised: #31293f;
-  --edge: #897343; --line: #453a56; --line2: #a08a5c;
-  --btn: #41364f; --btn-hover: #5a4b6d; --btn-off: #2b2436;
-  --sel: #f3ddab; --main1: #f3dba0; --main2: #dcb765; --focus: #ffe3a3;
-  --prefix: #20214a; --prefix-lit: #474bb0; --suffix: #38183a; --suffix-lit: #81337f;
-  --plain: #231d2e; --plain-lit: #51456a;
-  --head-solid: #100d14; --head-art: url("./assets/amethyst-rune-texture.png"); --head-art-size: 46em auto; --head-art-place: 100% 0;
-  --price-bars: #f0cf85;
-}
-
-/* No glass colours at all: grey panes; what a modifier is stays written, and in its label's colour. */
-:root[data-theme="minimal"] {
-  --lead-solid: #0b0c0f; --pane-solid: #1d1f25; --page: #14161a; --raised: #282b32;
-  --edge: #4b4f59; --btn: #343842; --btn-hover: #4a4f5c; --btn-off: #24272d;
-  --defence: #1d1f25; --implicit: #1d1f25; --prefix: #1d1f25; --suffix: #1d1f25; --plain: #1d1f25;
-  --defence-lit: #454a57; --implicit-lit: #454a57; --prefix-lit: #454a57; --suffix-lit: #454a57; --plain-lit: #454a57;
-  --info-pane: #23272f;
-  --head-solid: #1d1f25; --head-art: none;
-}
-
-/* Dark slate and thin gold lines; the only colours left are the fan of the headers and what a colour says.
-   These are its plain colours (small windows, menus, texts); the stone itself is slate.css. */
-:root[data-theme="slate"] {
-  --text: #f4f4f3; --text2: #dcdddd; --muted: #c5c7c9; --accent: #e9dcb4; --good: #a6d8a4; --warn: #f0c67c; --bad: #ffa59a; --info: #8ec5e8; --link: #e2e4e6; --heart: #ff9c8f;
-  --lead-solid: #0a0b0c; --pane-solid: #17191a; --page: #141617; --raised: #232527;
-  --edge: #c2b487; --line: #3c3f42; --line2: #83878c;
-  --field: #0c0d0e; --btn: #3a3c3f; --btn-hover: #505357; --btn-off: #202224;
-  --sel: #e9dcb4; --sel-ink: #141517; --main1: #f5edd3; --main2: #dccb9b; --main-ink: #17181a;
-  --defence: #17191a; --implicit: #17191a; --prefix: #17191a; --suffix: #17191a; --plain: #17191a;
-  --defence-lit: #505356; --implicit-lit: #505356; --prefix-lit: #505356; --suffix-lit: #505356; --plain-lit: #505356;
-  --defence-text: #efe3bf; --implicit-text: #efe3bf; --prefix-text: #efe3bf; --suffix-text: #efe3bf; --plain-text: #efe3bf;
-  --warn-pane: #3b2f12; --bad-pane: #4b1519; --bad-line: #d9706a; --bad-text: #ffecea; --good-pane: #1b3a26; --good-line: #a6d8a4; --info-pane: #17191a;
-  --head-solid: #141517; --disc: #232527;
-  --current-mods: #c3cbf7; --possible-mods: #dcdddd; --can-roll: #a6d8a4; --destructive: #ffb0a6; --price-bars: #c6cad0;
-}
-
-/* Deep night-mode midnight navy, warm ivory text, and grim-copper borders over PoE2-style relief (midnight.css). */
-:root[data-theme="midnight"] {
-  --text: #f3efe6; --text2: #c6d2e8; --muted: #9fb0cf; --accent: #e0ae78;
-  --good: #92dfb0; --warn: #f0c975; --bad: #f5a59c; --info: #9fd8f0; --link: #cdd8f5; --heart: #ff9ca8;
-  --fractured: #ebd299; --abyssal: #d4bcf7; --chaos: #eab0f5;
-  --lead-solid: #050914; --pane-solid: #0a1124; --page: #070d1c; --raised: #111b36;
-  --edge: #7d4b2e; --line: #2c1b12; --line2: #9c6440;
-  --field: #050914; --btn: #182547; --btn-hover: #243663; --btn-off: #0e162c;
-  --sel: #efe7d6; --sel-ink: #091024; --main1: #f4ede0; --main2: #dfd4be; --main-ink: #091024; --focus: #f3efe6; --close: #9c2d27;
-  --defence: #0a1124; --implicit: #0a1124; --prefix: #0a1124; --suffix: #0a1124; --plain: #0a1124;
-  --defence-lit: #1b2c57; --implicit-lit: #1b2c57; --prefix-lit: #1b2c57; --suffix-lit: #1b2c57; --plain-lit: #1b2c57;
-  --defence-text: #e6c39c; --implicit-text: #a6e0be; --prefix-text: #c4d6f8; --suffix-text: #e4c2dc; --plain-text: #e6dfcf;
-  --warn-pane: #36270c; --warn-text: #ffe7bd; --bad-pane: #54141d; --bad-line: #e88278; --bad-text: #ffecea;
-  --good-pane: #133a27; --good-line: #92dfb0; --info-pane: #122145;
-  --head-solid: #060b18; --head-art: none; --disc: #090f20;
-  --current-mods: #c6d6f7; --current-mods-lit: #ffffff; --possible-mods: #c6d2e8; --can-roll: #92dfb0; --destructive: #f5a59c; --price-bars: #e0ae78;
 }
 
 /* Ashen Reliquary (default dark): warm charcoal-olive stone, bone-ivory text, antique silver & dried-blood filigree (ashen.css). */

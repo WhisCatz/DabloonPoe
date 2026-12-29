@@ -1,11 +1,11 @@
-/** Ashen Reliquary is DabloonPoe's default look (ashen.css); Vellum & Silver (light), Slate, Midnight, and Minimal are alternatives. */
-export const THEMES = ["ashen", "vellum", "slate", "midnight", "minimal"] as const;
+/** Ashen Reliquary is DabloonPoe's default dark look (ashen.css); Vellum & Silver (vellum.css) is the light variant. */
+export const THEMES = ["ashen", "vellum"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Last theme read from the settings, shared by every window (same origin), read before the first render. */
 export const THEME_CACHE_KEY = "dabloonpoe.theme";
 
-/** Missing and unsupported settings use the main theme. */
+/** Missing, legacy, and unsupported settings use Ashen Reliquary. */
 export function normalizeTheme(value: unknown): Theme {
   return THEMES.find((theme) => theme === value) ?? "ashen";
 }

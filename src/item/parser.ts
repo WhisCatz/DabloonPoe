@@ -78,6 +78,8 @@ export interface ParsedItem {
   augmentSockets?: number;
   gem?: { kind: "skill" | "support"; level?: number; supportSockets?: number; kalguuran?:boolean; augmentedLevel?:boolean };
   corrupted: boolean;
+  /** True when the item shows "Twice Corrupted" (Vaal double corruption). */
+  twiceCorrupted?: boolean;
   /** Sanctified (Omen of Sanctification) or Mirrored: can't be modified any more. */
   sanctified?: boolean;
   mirrored?: boolean;
@@ -305,7 +307,11 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
     const sockets = /^(?:Sockets|Engarces|Ch[âa]sses)\s*:\s*(.*?)\s*$/.exec(line);
     if (sockets && /^(?:S\s*)*$/.test(sockets[1])) item.augmentSockets = (sockets[1].match(/S/g) ?? []).length;
-    if (line === labels.corrupted || line === "Twice Corrupted" || line === "Double Corruption" || line === "Doblemente corrupto") item.corrupted = true;
+    if (line === labels.corrupted) item.corrupted = true;
+    if (line === "Twice Corrupted" || line === "Double Corruption" || line === "Doblemente corrupto") {
+      item.corrupted = true;
+      item.twiceCorrupted = true;
+    }
     if (line === labels.sanctified) item.sanctified = true;
     if (line === labels.mirrored) item.mirrored = true;
     if (line === labels.unidentified || line.startsWith(`${labels.unidentified} (`)) {

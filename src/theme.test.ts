@@ -9,8 +9,6 @@ import { CALM_PANE, contrast, LIGHT_PANE, LIT_PANE, luminance, MIN_CONTRAST, RAI
 const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");
 const themeCss = read("./theme.css");
 const glassCss = read("./glass.css");
-const slateCss = read("./slate.css");
-const midnightCss = read("./midnight.css");
 const ashenCss = read("./ashen.css");
 const vellumCss = read("./vellum.css");
 const vues: string[] = ["./components/", "./views/"].flatMap((dir) => (readdirSync(new URL(dir, import.meta.url)) as string[]).filter((f) => f.endsWith(".vue")).map((f) => dir + f));
@@ -24,7 +22,7 @@ function colours(theme?: string): Record<string, string> {
   const list = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]]));
   return { ...list(block(":root")), ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
 }
-const DARK_THEMES = ["ashen", "midnight", "slate", "minimal"];
+const DARK_THEMES = ["ashen"];
 const LIGHT_THEMES = ["vellum"];
 const THEMES = [...DARK_THEMES, ...LIGHT_THEMES];
 const ROLES = ["defence", "implicit", "prefix", "suffix", "plain"];
@@ -34,17 +32,14 @@ describe("theme persistence", () => {
   it("switches repeatedly and maps removed or unknown themes to Ashen Reliquary", () => {
     const dataset: Record<string, string> = {};
     root(dataset);
-    for (const theme of ["ashen", "vellum", "midnight", "slate", "minimal", "ashen"]) {
+    for (const theme of ["ashen", "vellum", "ashen"]) {
       applyTheme(theme);
       expect(dataset).toEqual({ theme });
     }
-    applyTheme("glass");
-    expect(dataset).toEqual({ theme: "ashen" });
-    applyTheme("amethyst");
-    expect(dataset).toEqual({ theme: "ashen" });
-    applyTheme("minimal");
-    applyTheme("future");
-    expect(dataset).toEqual({ theme: "ashen" });
+    for (const removed of ["glass", "amethyst", "slate", "midnight", "minimal", "future"]) {
+      applyTheme(removed);
+      expect(dataset).toEqual({ theme: "ashen" });
+    }
   });
   it("paints a new window with the last saved theme before the settings load", () => {
     const dataset: Record<string, string> = {};
@@ -68,16 +63,18 @@ describe("theme persistence", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } });
     applyStartupTheme();
     expect(dataset).toEqual({ theme: "ashen" });
-    applyTheme("minimal");
-    expect(dataset.theme).toBe("minimal");
+    applyTheme("vellum");
+    expect(dataset.theme).toBe("vellum");
   });
   it("defaults missing and unknown values to Ashen Reliquary, and keeps the others", () => {
-    for (const value of [undefined, null, "", "future", "original", "obsidian", "glass", "amethyst"]) expect(normalizeTheme(value)).toBe("ashen");
-    expect(NAMES).toEqual(["ashen", "vellum", "slate", "midnight", "minimal"]);
+    for (const value of [undefined, null, "", "future", "original", "obsidian", "glass", "amethyst", "slate", "midnight", "minimal"]) {
+      expect(normalizeTheme(value)).toBe("ashen");
+    }
+    expect(NAMES).toEqual(["ashen", "vellum"]);
     for (const value of NAMES) expect(normalizeTheme(value)).toBe(value);
   });
   it("keeps the migration markers, notes and colours when the theme changes", () => {
-    const before = { theme: "minimal", themeMigrated: true, glassMigrated: true, noteDetails: [{ color: "#123456" }], textColors: { currentMods: "#abcdef" } };
+    const before = { theme: "ashen", themeMigrated: true, glassMigrated: true, noteDetails: [{ color: "#123456" }], textColors: { currentMods: "#abcdef" } };
     const saved = JSON.parse(JSON.stringify(applyChanges(before, { theme: "vellum" })));
     expect(saved).toEqual({ ...before, theme: "vellum" });
   });
@@ -85,11 +82,11 @@ describe("theme persistence", () => {
 
 describe("one shared style", () => {
   it("has no colour of its own in any window: only the variables of theme.css", () => {
-    expect(vues.length).toBeGreaterThan(30);
+    expect(vues.length).toBeGreaterThan(25);
     for (const file of vues) expect(styleOf(file).match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi), file).toBeNull();
   });
   it("only uses variables that exist", () => {
-    const known = new Set([...`${themeCss}${glassCss}${slateCss}${midnightCss}${ashenCss}${vellumCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
+    const known = new Set([...`${themeCss}${glassCss}${ashenCss}${vellumCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
     for (const file of vues) {
       const text = read(file);
       for (const m of text.matchAll(/["'\s{;]--([\w-]+)["']?:/g)) known.add(m[1]);
@@ -97,16 +94,8 @@ describe("one shared style", () => {
     }
   });
   it("only changes colours and the header's art in the other themes, never a shape or a place", () => {
-    const rest = themeCss.split(':root[data-theme="amethyst"] {')[1];
+    const rest = themeCss.split(':root[data-theme="ashen"] {')[1];
     for (const m of rest.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([\w-]+):\s/g)) expect(m[1]).toMatch(/^--/);
-  });
-  it("keeps the stone, and every rule about it, inside the slate theme", () => {
-    const bare = slateCss.replace(/\/\*[\s\S]*?\*\//g, "").trim();
-    expect(bare.startsWith(':root[data-theme="slate"] {')).toBe(true);
-    let depth = 0;
-    const closes = [...bare].flatMap((c, i) => (c === "{" ? (depth++, []) : c === "}" && --depth === 0 ? [i] : []));
-    expect(closes).toEqual([bare.length - 1]);
-    for (const css of [themeCss, glassCss, ...vues.map(styleOf)]) expect(css).not.toContain("assets/slate/");
   });
   it("keeps ashen and vellum theme rules scoped inside their own single root blocks", () => {
     for (const [id, css] of [["ashen", ashenCss], ["vellum", vellumCss]] as const) {
@@ -123,7 +112,7 @@ describe("one shared style", () => {
     expect(picker).not.toMatch(/<img|url\(/);
   });
   it("stays light: no blur, no endless animation, nothing loaded from the internet", () => {
-    const css = [themeCss, glassCss, slateCss, midnightCss, ashenCss, vellumCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
+    const css = [themeCss, glassCss, ashenCss, vellumCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
     expect(css).not.toMatch(/blur\(|infinite|url\(["']?https?:/);
   });
 });

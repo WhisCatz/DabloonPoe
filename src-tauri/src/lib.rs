@@ -329,7 +329,6 @@ pub fn run() {
             prices::price_overview,
             prices::price_unique_overview,
             tray::open_options,
-            tray::open_help,
             tray::back_to_overlay,
             screen_reread,
             overlay::overlay_keyboard,

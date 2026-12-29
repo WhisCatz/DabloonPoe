@@ -68,9 +68,10 @@ const props = defineProps<{
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
   /** Whether the Comparison tab is available for this item. */
   canCompare?: boolean;
+  /** Number of saved gear items, shown as a badge on the Gear tab. */
+  gearCount?: number;
 }>();
 const emit = defineEmits<{
-  back: [];
   layout: [];
   switchMode: [mode: CoreMode];
   frame: [colours: { grade?: string; score?: string } | null];
@@ -348,6 +349,7 @@ watch(
     rarity.value = startRarity(props.item, opts.value.rarityFilter);
     states.value = startStates();
     levelLimit.value = props.item.requiredLevel ?? 1;
+    showSecondary.value = false;
     apply("similar");
   },
   { immediate: true },
@@ -378,12 +380,30 @@ const groups = computed(() =>
     rows: found.value.rows.filter((r) => r.group === g.id && !(r.target.kind === "map" && r.target.id === "map_tier" && sameBase.value)),
   })).filter((g) => g.rows.length),
 );
+/** Sockets promoted inline under Item Level; Total Augment Sockets lives in Filters & Currency. */
+const socketRow = computed(() => found.value.rows.find((r) => r.key === "s-rune_sockets"));
+const totalSocketRow = computed(() => found.value.rows.find((r) => r.key === "s-total_augment_sockets"));
+/** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes stay always visible). */
+const SECONDARY_GROUPS = new Set<RowGroup>(["rune", "enchant", "skill"]);
+const showSecondary = ref(false);
+const secondaryGroups = computed(() => groups.value.filter((g) => SECONDARY_GROUPS.has(g.id)));
+const hiddenSecondaryGroups = computed(() =>
+  showSecondary.value ? [] : secondaryGroups.value.filter((g) => groupCheckedCount(g.rows) === 0),
+);
+const visibleGroups = computed(() =>
+  groups.value.filter((g) => {
+    if (g.id === "socket" && socketRow.value) return false;
+    if (!showSecondary.value && SECONDARY_GROUPS.has(g.id) && groupCheckedCount(g.rows) === 0) return false;
+    return true;
+  }),
+);
 /** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
 const activeSecondaryCount = computed(() => {
   let n = 0;
   if (!found.value.unique && rarity.value !== "any") n++;
   for (const s of props.item.gem ? GEM_STATES : ITEM_STATES) if (states.value[s.id] !== "any") n++;
+  if (totalSocketRow.value && picks.value[totalSocketRow.value.key]?.checked) n++;
   if (maxRequiredLevel.value) n++;
   if (priceCurrency.value) n++;
   if (excludedCurrencies.value.length) n++;
@@ -710,18 +730,21 @@ const reliabilityHint = computed(() => {
 <template>
   <section class="trade">
     <header class="head item-head">
-      <div class="head-row">
-        <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
-        <span v-if="item.name && (item.baseLabel ?? item.baseType)" class="base-sub">{{ item.baseLabel ?? item.baseType }}</span>
-        <span
-          v-if="ownScore"
-          class="score-pill"
-          :style="{ '--verdict': readable(ownScore.verdict?.color ?? 'var(--muted)') }"
-          :title="t('Gear score of your item, based on your build profile rules')"
-        >
-          <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
-        </span>
-        <span v-if="item.corrupted" class="corrupted-tag">{{ t("Corrupted") }}</span>
+      <div class="head-bar">
+        <div class="head-row">
+          <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
+          <span v-if="item.name && (item.baseLabel ?? item.baseType)" class="base-sub">{{ item.baseLabel ?? item.baseType }}</span>
+          <span
+            v-if="ownScore"
+            class="score-pill"
+            :style="{ '--verdict': readable(ownScore.verdict?.color ?? 'var(--muted)') }"
+            :title="t('Gear score of your item, based on your build profile rules')"
+          >
+            <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
+          </span>
+          <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
+        </div>
+        <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" :gear-count="gearCount" @select="emit('switchMode', $event)" />
       </div>
     </header>
 
@@ -733,6 +756,16 @@ const reliabilityHint = computed(() => {
           </button>
           <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>
           <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base") }}</button>
+          <button
+            v-if="hiddenSecondaryGroups.length || showSecondary"
+            type="button"
+            class="more-toggle"
+            :class="{ active: showSecondary }"
+            :title="showSecondary ? t('Hide unticked secondary groups (Runes, Enchantments, Granted skills)') : t('Show hidden groups: {names}', { names: hiddenSecondaryGroups.map((g) => t(g.title)).join(', ') })"
+            @click="showSecondary = !showSecondary"
+          >
+            {{ showSecondary ? t("Less") : `+${hiddenSecondaryGroups.length}` }}
+          </button>
           <button class="sep" :title="t('Tick all')" @click="tickAll(true)">{{ t("All") }}</button>
           <button :title="t('Untick all')" @click="tickAll(false)">{{ t("None") }}</button>
         </div>
@@ -756,6 +789,26 @@ const reliabilityHint = computed(() => {
                 v-if="found.exceptionalQuality !== undefined"
                 class="note exceptional"
                 :title="t('Above the usual {usual}% quality cap', { usual: found.exceptionalQuality })"
+              >{{ t("exceptional") }}</span>
+            </label>
+            <label v-if="socketRow" class="check base ilvl" :title="t('Augmentable Sockets (minimum)')">
+              <input type="checkbox" :checked="picks[socketRow.key]?.checked" @change="toggle(socketRow)" />
+              {{ t("Sockets") }}
+              <input
+                class="level"
+                type="number"
+                min="1"
+                max="6"
+                step="1"
+                :value="picks[socketRow.key]?.min ?? socketRow.value"
+                :aria-label="t('Sockets minimum')"
+                @change="setBound(socketRow, 'min', ($event.target as HTMLInputElement).value)"
+                @click.stop
+              />
+              <span
+                v-if="socketRow.usual !== undefined"
+                class="note exceptional"
+                :title="t('Above the usual {usual} sockets for this item', { usual: socketRow.usual })"
               >{{ t("exceptional") }}</span>
             </label>
             <p v-if="(useItemLevel && minimumItemLevel === undefined) || (useQuality && minimumQuality === undefined)" class="warn">{{ t("Enter 1–100.") }}</p>
@@ -785,6 +838,20 @@ const reliabilityHint = computed(() => {
                   <option value="true">{{ t("Yes") }}</option>
                   <option value="false">{{ t("No") }}</option>
                 </select>
+              </label>
+              <label v-if="totalSocketRow" class="check span-all" :title="t('Includes both open and socket-bound augment sockets')">
+                <input type="checkbox" :checked="picks[totalSocketRow.key]?.checked" @change="toggle(totalSocketRow)" />
+                {{ t("Total Augment Sockets ≥") }}
+                <input
+                  class="level"
+                  type="number"
+                  min="1"
+                  max="6"
+                  step="1"
+                  :value="picks[totalSocketRow.key]?.min ?? totalSocketRow.value"
+                  @change="setBound(totalSocketRow, 'min', ($event.target as HTMLInputElement).value)"
+                  @click.stop
+                />
               </label>
               <label v-if="item.requiredLevel" class="check span-all" :title="t('Only items your character can use at the same level: for levelling gear.')">
                 <input v-model="maxRequiredLevel" type="checkbox" />
@@ -817,7 +884,7 @@ const reliabilityHint = computed(() => {
             </div>
           </section>
 
-          <div v-for="g in groups" :key="g.id" class="group" :data-role="roleOf(g.id)">
+          <div v-for="g in visibleGroups" :key="g.id" class="group" :data-role="roleOf(g.id)">
             <button
               v-if="isCollapsible(g.id)"
               type="button"
@@ -938,7 +1005,6 @@ const reliabilityHint = computed(() => {
               {{ t("Wiki") }}
             </button>
           </div>
-          <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" @select="emit('switchMode', $event)" />
         </div>
 
         <!-- TAB 1: ITEM INFO -->
@@ -989,6 +1055,97 @@ const reliabilityHint = computed(() => {
 
         <!-- TAB 3: TRADE LISTINGS -->
         <template v-else>
+          <!-- TOP 3-ZONE ESTIMATED VALUE CAPSULE -->
+          <div v-if="results && ballpark && opts.showEstimate !== false" class="estimate-card est-strip" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
+            <div class="est-zone-val">
+              <span class="est-label">{{ t("Estimated Value") }}</span>
+              <span class="est-value">{{ ballpark.median }}</span>
+            </div>
+            <div class="est-zone-range">
+              <span class="est-range-val">{{ t("Range:") }} <strong>{{ ballpark.range }}</strong></span>
+              <span class="est-range-meta">
+                <template v-if="ballpark.note">{{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}</template>
+                <template v-else>{{ t("{n} matched", { n: results.total.toLocaleString() }) }}</template>
+                <span v-if="rateLimit" class="rate-inline" :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }">
+                  <template v-if="rateLimit.blockedSecs > 0">{{ t("Wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
+                  <template v-else>API {{ rateLimit.used }}/{{ rateLimit.max }}</template>
+                </span>
+              </span>
+            </div>
+            <div class="est-zone-rel" :title="reliabilityHint">
+              <span class="rel-dot" :class="ballpark.reliability" aria-hidden="true"></span>
+              <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
+            </div>
+            <div class="est-popover">
+              <div class="est-pop-hint">{{ reliabilityHint }}</div>
+              <div
+                v-for="c in ballpark.conversions"
+                :key="c.currency"
+                class="est-conv-row"
+                :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+              >
+                <span class="est-conv-side">
+                  <strong>{{ ballpark.medianAmount }}</strong>
+                  <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
+                  <span v-else>{{ currencyName(ballpark.medianCurrency) }}</span>
+                </span>
+                <span class="est-conv-arrow">⇄</span>
+                <span class="est-conv-side">
+                  <strong>{{ c.amount }}</strong>
+                  <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                  <span v-else>{{ currencyName(c.currency) }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div v-else-if="results && onlyOwnListings && opts.showEstimate !== false" class="estimate-card est-own">
+            <div class="est-note">{{ t("Only your own listing matched") }}</div>
+            <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
+              <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+              <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+            </div>
+          </div>
+
+          <div v-else-if="!results && !loading && !priceError && uniqueNinja" class="estimate-card est-strip" :class="{ 'has-conv': uniqueNinja.conversions.length > 0 }">
+            <div class="est-zone-val">
+              <span class="est-label">{{ t("poe.ninja Estimate") }}</span>
+              <span class="est-value">{{ uniqueNinja.value }}</span>
+            </div>
+            <div class="est-zone-range">
+              <span v-if="uniqueNinja.listings" class="est-range-val">{{ t("{n} listings", { n: uniqueNinja.listings.toLocaleString() }) }}</span>
+              <span class="est-range-meta">
+                <span v-if="uniqueNinja.trendChange !== undefined" class="est-trend" :class="{ up: uniqueNinja.trendChange > 0, down: uniqueNinja.trendChange < 0 }">
+                  {{ t("7d:") }} <strong>{{ uniqueNinja.trendChange > 0 ? `+${uniqueNinja.trendChange}%` : `${uniqueNinja.trendChange}%` }}</strong>
+                </span>
+                <span v-if="uniqueNinja.hasVariants">{{ t("Multiple variants") }}</span>
+              </span>
+            </div>
+            <button v-if="uniqueNinjaLink" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(uniqueNinjaLink)">
+              <AppIcon name="external-link" />
+            </button>
+            <div v-if="uniqueNinja.conversions.length" class="est-popover">
+              <div
+                v-for="c in uniqueNinja.conversions"
+                :key="c.currency"
+                class="est-conv-row"
+                :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
+              >
+                <span class="est-conv-side">
+                  <strong>{{ uniqueNinja.amount }}</strong>
+                  <img v-if="currencyIcon(uniqueNinja.currency)" :src="currencyIcon(uniqueNinja.currency)" :alt="currencyName(uniqueNinja.currency)" />
+                  <span v-else>{{ currencyName(uniqueNinja.currency) }}</span>
+                </span>
+                <span class="est-conv-arrow">⇄</span>
+                <span class="est-conv-side">
+                  <strong>{{ c.amount }}</strong>
+                  <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
+                  <span v-else>{{ currencyName(c.currency) }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div v-if="priceError" class="error-box">
             <p class="error note-bad">{{ priceError }}</p>
             <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
@@ -1043,117 +1200,26 @@ const reliabilityHint = computed(() => {
             <template v-if="uniqueNinja">{{ t("Press Search for live player listings (0 trade API calls used).") }}</template>
             <template v-else>{{ t("Tick modifiers on the left and press Search.") }}</template>
           </p>
+
+          <div v-if="rateLimit && !(results && ballpark && opts.showEstimate !== false)" class="rate-bar">
+            <span
+              class="rate-pill"
+              :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
+              :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
+            >
+              <span class="dot"></span>
+              <template v-if="rateLimit.blockedSecs > 0">
+                <template v-if="rateLimit.source === 'cloudflare'">{{ t("Cloudflare: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
+                <template v-else-if="rateLimit.source === 'ggg'">{{ t("GGG {bucket} limit: wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+                <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+              </template>
+              <template v-else>
+                {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
+                <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
+              </template>
+            </span>
+          </div>
         </template>
-
-        <!-- STICKY BOTTOM 3-ZONE ESTIMATED VALUE STRIP -->
-        <div v-if="results && ballpark && opts.showEstimate !== false" class="estimate-card est-strip" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
-          <div class="est-zone-val">
-            <span class="est-label">{{ t("Estimated Value") }}</span>
-            <span class="est-value">{{ ballpark.median }}</span>
-          </div>
-          <div class="est-zone-range">
-            <span class="est-range-val">{{ t("Range:") }} <strong>{{ ballpark.range }}</strong></span>
-            <span class="est-range-meta">
-              <template v-if="ballpark.note">{{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}</template>
-              <template v-else>{{ t("{n} matched", { n: results.total.toLocaleString() }) }}</template>
-              <span v-if="rateLimit" class="rate-inline" :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }">
-                <template v-if="rateLimit.blockedSecs > 0">{{ t("Wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
-                <template v-else>API {{ rateLimit.used }}/{{ rateLimit.max }}</template>
-              </span>
-            </span>
-          </div>
-          <div class="est-zone-rel" :title="reliabilityHint">
-            <span class="rel-dot" :class="ballpark.reliability" aria-hidden="true"></span>
-            <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
-          </div>
-          <div class="est-popover">
-            <div class="est-pop-hint">{{ reliabilityHint }}</div>
-            <div
-              v-for="c in ballpark.conversions"
-              :key="c.currency"
-              class="est-conv-row"
-              :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
-            >
-              <span class="est-conv-side">
-                <strong>{{ ballpark.medianAmount }}</strong>
-                <img v-if="currencyIcon(ballpark.medianCurrency)" :src="currencyIcon(ballpark.medianCurrency)" :alt="currencyName(ballpark.medianCurrency)" />
-                <span v-else>{{ currencyName(ballpark.medianCurrency) }}</span>
-              </span>
-              <span class="est-conv-arrow">⇄</span>
-              <span class="est-conv-side">
-                <strong>{{ c.amount }}</strong>
-                <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
-                <span v-else>{{ currencyName(c.currency) }}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="results && onlyOwnListings && opts.showEstimate !== false" class="estimate-card est-own">
-          <div class="est-note">{{ t("Only your own listing matched") }}</div>
-          <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
-            <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-            <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
-          </div>
-        </div>
-
-        <div v-else-if="!results && !loading && !priceError && uniqueNinja" class="estimate-card est-strip" :class="{ 'has-conv': uniqueNinja.conversions.length > 0 }">
-          <div class="est-zone-val">
-            <span class="est-label">{{ t("poe.ninja Estimate") }}</span>
-            <span class="est-value">{{ uniqueNinja.value }}</span>
-          </div>
-          <div class="est-zone-range">
-            <span v-if="uniqueNinja.listings" class="est-range-val">{{ t("{n} listings", { n: uniqueNinja.listings.toLocaleString() }) }}</span>
-            <span class="est-range-meta">
-              <span v-if="uniqueNinja.trendChange !== undefined" class="est-trend" :class="{ up: uniqueNinja.trendChange > 0, down: uniqueNinja.trendChange < 0 }">
-                {{ t("7d:") }} <strong>{{ uniqueNinja.trendChange > 0 ? `+${uniqueNinja.trendChange}%` : `${uniqueNinja.trendChange}%` }}</strong>
-              </span>
-              <span v-if="uniqueNinja.hasVariants">{{ t("Multiple variants") }}</span>
-            </span>
-          </div>
-          <button v-if="uniqueNinjaLink" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(uniqueNinjaLink)">
-            <AppIcon name="external-link" />
-          </button>
-          <div v-if="uniqueNinja.conversions.length" class="est-popover">
-            <div
-              v-for="c in uniqueNinja.conversions"
-              :key="c.currency"
-              class="est-conv-row"
-              :class="{ highlight: (opts.highlightConversion ?? 'chaos') === c.currency }"
-            >
-              <span class="est-conv-side">
-                <strong>{{ uniqueNinja.amount }}</strong>
-                <img v-if="currencyIcon(uniqueNinja.currency)" :src="currencyIcon(uniqueNinja.currency)" :alt="currencyName(uniqueNinja.currency)" />
-                <span v-else>{{ currencyName(uniqueNinja.currency) }}</span>
-              </span>
-              <span class="est-conv-arrow">⇄</span>
-              <span class="est-conv-side">
-                <strong>{{ c.amount }}</strong>
-                <img v-if="currencyIcon(c.currency)" :src="currencyIcon(c.currency)" :alt="currencyName(c.currency)" />
-                <span v-else>{{ currencyName(c.currency) }}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="rateLimit" class="rate-bar">
-          <span
-            class="rate-pill"
-            :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
-            :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
-          >
-            <span class="dot"></span>
-            <template v-if="rateLimit.blockedSecs > 0">
-              <template v-if="rateLimit.source === 'cloudflare'">{{ t("Cloudflare: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
-              <template v-else-if="rateLimit.source === 'ggg'">{{ t("GGG {bucket} limit: wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
-              <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
-            </template>
-            <template v-else>
-              {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
-              <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
-            </template>
-          </span>
-        </div>
       </section>
     </div>
   </section>
@@ -1162,23 +1228,26 @@ const reliabilityHint = computed(() => {
 <style scoped>
 .trade { display: flex; flex-direction: column; gap: 0.3em; height: 100%; min-height: 0; }
 .item-head { margin: 0; flex: none; }
-.head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; }
+.head-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
+.head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; min-width: 0; }
 h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
 .base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); }
-.corrupted-tag { margin-left: auto; padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; }
+.corrupted-tag { padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; }
 p { margin: 0; }
 .score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.65em; border-radius: 99px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .score-pill strong { font-weight: 700; }
 .top-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; padding: 0.12em 0.4em; }
 .top-bar button { padding: 0.24em 0.45em; font-size: calc(var(--u) * 0.84); font-weight: 500; }
+.top-bar button.more-toggle { color: var(--muted); font-size: calc(var(--u) * 0.78); }
+.top-bar button.more-toggle.active { color: var(--text); }
 .top-bar button.sep { margin-left: auto; }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 0.55em; flex: 1; min-height: 0; }
 .trade-left { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
-.core-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.75em; padding: 0.3em 0.55em; }
-.core-filters .ilvl { margin-left: auto; }
+.core-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.28em 0.75em; padding: 0.32em 0.55em; }
+.core-filters .ilvl { justify-self: end; }
 .core-filters .base-name { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; color: var(--text); }
-.core-filters .warn { width: 100%; color: var(--warn); font-size: calc(var(--u) * 0.82); }
+.core-filters .warn { grid-column: 1 / -1; color: var(--warn); font-size: calc(var(--u) * 0.82); }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
 .group { display: flex; flex-direction: column; gap: 0.16em; }
@@ -1232,7 +1301,7 @@ p { margin: 0; }
 .actions button { padding: 0.38em 0.65em; font-weight: 500; }
 .actions .primary { flex: 1; font-size: calc(var(--u) * 0.94); font-weight: 600; }
 
-/* Right pane: underline tabs + 3-way mode switch + scrollable body + sticky 3-zone estimate strip */
+/* Right pane: underline tabs + top 3-zone estimate strip + scrollable listings */
 .trade-right { display: flex; flex-direction: column; gap: 0.35em; min-height: 0; padding: 0.35em 0.55em; }
 .right-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45em; padding-bottom: 0.25em; border-bottom: 1px solid var(--line); flex: none; }
 .sub-tabs { display: flex; align-items: center; gap: 0.75em; }
@@ -1254,8 +1323,8 @@ p { margin: 0; }
 .wiki-line { font-size: calc(var(--u) * 0.86); color: var(--text2); }
 .wiki-open { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.4em 0.85em; font-size: calc(var(--u) * 0.88); font-weight: 600; }
 
-/* Sticky 3-zone Estimated Value footer strip */
-.estimate-card { position: relative; flex: none; margin-top: auto; padding: 0.45em 0.7em; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); }
+/* Top 3-zone Estimated Value capsule (above search listings) */
+.estimate-card { position: relative; z-index: 6; flex: none; padding: 0.45em 0.7em; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); }
 .est-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75em; text-align: left; }
 .est-own { display: flex; flex-direction: column; gap: 0.35em; align-items: flex-start; }
 .est-zone-val { display: flex; flex-direction: column; line-height: 1.1; }
@@ -1276,16 +1345,16 @@ p { margin: 0; }
 .est-zone-rel strong.high { color: var(--good); }
 .est-zone-rel strong.medium { color: var(--warn); }
 .est-zone-rel strong.low { color: var(--bad); }
-.est-popover { display: none; position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 30; min-width: 14em; max-width: 19em; padding: 0.48em 0.62em; border-radius: 4px; background: var(--field); border: 1px solid var(--line2); box-shadow: 0 -8px 24px var(--lead-solid); pointer-events: none; }
-.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.25em; }
-.est-pop-hint { font-size: calc(var(--u) * 0.78); color: var(--text2); line-height: 1.3; }
-.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.65em; padding: 0.22em 0.42em; border-radius: 4px; font-size: calc(var(--u) * 0.86); font-variant-numeric: tabular-nums; color: var(--text); }
+.est-popover { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; min-width: 15.5em; max-width: 21em; padding: 0.56em 0.74em; border-radius: 5px; background: var(--field); border: 1px solid var(--line2); box-shadow: 0 8px 24px var(--lead-solid); pointer-events: none; }
+.estimate-card:hover .est-popover { display: flex; flex-direction: column; gap: 0.32em; }
+.est-pop-hint { font-size: calc(var(--u) * 0.84); color: var(--text2); line-height: 1.32; }
+.est-conv-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75em; padding: 0.26em 0.48em; border-radius: 4px; font-size: calc(var(--u) * 0.95); font-variant-numeric: tabular-nums; color: var(--text); }
 .est-conv-row + .est-conv-row { border-top: 1px solid var(--line); }
 .est-conv-row.highlight { background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--accent); font-weight: 700; }
 .est-conv-row.highlight strong { color: var(--accent); }
-.est-conv-side { display: inline-flex; align-items: center; gap: 0.26em; white-space: nowrap; }
-.est-conv-side img { width: 1.3em; height: 1.3em; object-fit: contain; }
-.est-conv-arrow { color: var(--muted); font-size: 0.9em; }
+.est-conv-side { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
+.est-conv-side img { width: 1.48em; height: 1.48em; object-fit: contain; }
+.est-conv-arrow { color: var(--muted); font-size: 0.95em; }
 .ninja-link { display: inline-flex; align-items: center; background: none; padding: 0.16em; color: var(--text2); border-radius: 4px; }
 .ninja-link:hover { color: var(--accent); }
 .est-trend.up strong { color: var(--good); }
