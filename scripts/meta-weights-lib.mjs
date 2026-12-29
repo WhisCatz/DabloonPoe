@@ -144,31 +144,65 @@ export function computeModQuality(rawLine, key, rangeIndex) {
 }
 
 /**
- * Parses GGG's `x-rate-limit-ip` & `x-rate-limit-ip-state` headers and returns a safe
- * delay in milliseconds before the next request to the same bucket.
+ * Parses all active GGG rate-limit policies from response headers (`x-rate-limit-rules` +
+ * `x-rate-limit-<policy>` / `x-rate-limit-<policy>-state`), falling back to `ip` / `account` / `client`
+ * when `x-rate-limit-rules` is omitted.
+ */
+export function parseRateLimitPolicies(headers) {
+  if (!headers || typeof headers.get !== "function") return [];
+  const rulesHeader = headers.get("x-rate-limit-rules");
+  const policyNames = rulesHeader
+    ? rulesHeader
+        .split(",")
+        .map((p) => p.trim().toLowerCase())
+        .filter(Boolean)
+    : ["ip", "account", "client"];
+
+  const parsed = [];
+  const seen = new Set();
+  for (const policy of policyNames) {
+    if (seen.has(policy)) continue;
+    seen.add(policy);
+    const rulesRaw = headers.get(`x-rate-limit-${policy}`);
+    const stateRaw = headers.get(`x-rate-limit-${policy}-state`);
+    if (!rulesRaw || !stateRaw) continue;
+
+    const rules = rulesRaw.split(",").map((s) => s.trim().split(":").map(Number));
+    const states = stateRaw.split(",").map((s) => s.trim().split(":").map(Number));
+    if (!rules.length || rules.length !== states.length) continue;
+
+    for (let i = 0; i < rules.length; i++) {
+      const [maxHits, windowSec] = rules[i];
+      const [curHits, , penaltySec] = states[i];
+      if (!Number.isFinite(maxHits) || !Number.isFinite(windowSec) || maxHits <= 0 || windowSec <= 0) continue;
+      parsed.push({
+        policy,
+        maxHits,
+        windowSec,
+        curHits: Number.isFinite(curHits) ? curHits : 0,
+        penaltySec: Number.isFinite(penaltySec) ? penaltySec : 0,
+      });
+    }
+  }
+  return parsed;
+}
+
+/**
+ * Parses GGG's rate-limit headers across all policies and returns a safe delay in milliseconds
+ * before the next request to the same bucket.
  */
 export function parseRateLimitDelay(headers, fallbackMs = 1500, minDelayMs = 350) {
-  if (!headers || typeof headers.get !== "function") return fallbackMs;
-  const rulesRaw = headers.get("x-rate-limit-ip") || headers.get("x-rate-limit-account");
-  const stateRaw = headers.get("x-rate-limit-ip-state") || headers.get("x-rate-limit-account-state");
-  if (!rulesRaw || !stateRaw) return fallbackMs;
-
-  const rules = rulesRaw.split(",").map((s) => s.trim().split(":").map(Number));
-  const states = stateRaw.split(",").map((s) => s.trim().split(":").map(Number));
-  if (!rules.length || rules.length !== states.length) return fallbackMs;
+  const policies = parseRateLimitPolicies(headers);
+  if (!policies.length) return fallbackMs;
 
   let delayMs = minDelayMs;
-  for (let i = 0; i < rules.length; i++) {
-    const [maxHits, windowSec] = rules[i];
-    const [curHits, , penaltySec] = states[i];
-    if (!Number.isFinite(maxHits) || !Number.isFinite(windowSec) || maxHits <= 0) continue;
-
-    if (Number.isFinite(penaltySec) && penaltySec > 0) {
+  for (const { maxHits, windowSec, curHits, penaltySec } of policies) {
+    if (penaltySec > 0) {
       delayMs = Math.max(delayMs, (penaltySec + 1) * 1000);
       continue;
     }
 
-    const remaining = maxHits - (Number.isFinite(curHits) ? curHits : 0);
+    const remaining = maxHits - curHits;
     const steadyPaceMs = Math.ceil((windowSec / maxHits) * 1000) + 200;
     if (remaining <= 1) {
       // One hit from tripping the bucket — back off conservatively.
@@ -176,10 +210,117 @@ export function parseRateLimitDelay(headers, fallbackMs = 1500, minDelayMs = 350
     } else if (remaining <= 2) {
       delayMs = Math.max(delayMs, Math.ceil(steadyPaceMs * 1.35));
     } else {
-      delayMs = Math.max(delayMs, Math.min(fallbackMs, steadyPaceMs));
+      // Respect the strictest window's steady pace without capping below it via fallbackMs.
+      delayMs = Math.max(delayMs, steadyPaceMs);
     }
   }
   return Math.max(minDelayMs, delayMs);
+}
+
+/**
+ * Sliding-window multi-policy rate limiter for GGG Trade2 buckets (`search`, `fetch`, `meta`).
+ * Tracks exact request timestamps per bucket and syncs with server `curHits` to avoid tripping
+ * long-window 429 penalties (e.g. `15:60:120` or `180:1800:600`) while maximizing throughput.
+ */
+export function createRateLimiter({ fallbackDelayMs = 2000, minDelayMs = 350, safetyMarginMs = 250 } = {}) {
+  const buckets = new Map();
+
+  function getBucket(name) {
+    let b = buckets.get(name);
+    if (!b) {
+      b = { rules: new Map(), recentHits: [], blockedUntil: 0 };
+      buckets.set(name, b);
+    }
+    return b;
+  }
+
+  function pruneArray(arr, cutoff) {
+    let drop = 0;
+    while (drop < arr.length && arr[drop] < cutoff) drop++;
+    if (drop > 0) arr.splice(0, drop);
+  }
+
+  return {
+    getWaitMs(name, now = Date.now()) {
+      const b = getBucket(name);
+      let waitMs = Math.max(0, b.blockedUntil - now);
+
+      for (const rule of b.rules.values()) {
+        pruneArray(rule.hits, now - rule.windowMs);
+        // Reserve 1 slot when maxHits >= 3 so minor clock skew / shared IP drift won't trip a penalty.
+        const effectiveMax = rule.maxHits >= 3 ? rule.maxHits - 1 : rule.maxHits;
+        if (rule.hits.length >= effectiveMax) {
+          const expireIdx = rule.hits.length - effectiveMax;
+          const unlockAt = rule.hits[expireIdx] + rule.windowMs + safetyMarginMs;
+          waitMs = Math.max(waitMs, unlockAt - now);
+        }
+      }
+      return Math.max(0, Math.ceil(waitMs));
+    },
+
+    recordRequest(name, now = Date.now()) {
+      const b = getBucket(name);
+      b.recentHits.push(now);
+      if (b.recentHits.length > 256) b.recentHits.splice(0, b.recentHits.length - 256);
+      for (const rule of b.rules.values()) {
+        rule.hits.push(now);
+        pruneArray(rule.hits, now - rule.windowMs - safetyMarginMs);
+      }
+      b.blockedUntil = Math.max(b.blockedUntil, now + minDelayMs);
+    },
+
+    learnFromHeaders(name, headers, now = Date.now(), { is429 = false, fallbackMs, retryAttempt = 0 } = {}) {
+      const b = getBucket(name);
+      const policies = parseRateLimitPolicies(headers);
+
+      if (is429) {
+        const retryHeader = headers && typeof headers.get === "function" ? Number(headers.get("retry-after")) : NaN;
+        const maxPenalty = policies.reduce((m, p) => Math.max(m, p.penaltySec), 0);
+        const backoffSec =
+          Number.isFinite(retryHeader) && retryHeader > 0
+            ? retryHeader + 2
+            : maxPenalty > 0
+              ? maxPenalty + 2
+              : Math.min(120, 15 * 2 ** Math.min(retryAttempt, 3));
+        b.blockedUntil = Math.max(b.blockedUntil, now + backoffSec * 1000);
+        return backoffSec * 1000;
+      }
+
+      if (!policies.length) {
+        const delay = fallbackMs ?? fallbackDelayMs;
+        b.blockedUntil = Math.max(b.blockedUntil, now + delay);
+        return delay;
+      }
+
+      const activeKeys = new Set();
+      for (const { policy, maxHits, windowSec, curHits, penaltySec } of policies) {
+        const key = `${policy}:${maxHits}:${windowSec}`;
+        activeKeys.add(key);
+        const windowMs = windowSec * 1000;
+        if (penaltySec > 0) {
+          b.blockedUntil = Math.max(b.blockedUntil, now + (penaltySec + 1) * 1000);
+        }
+        let rule = b.rules.get(key);
+        if (!rule) {
+          rule = {
+            maxHits,
+            windowMs,
+            hits: b.recentHits.filter((t) => t >= now - windowMs),
+          };
+          b.rules.set(key, rule);
+        }
+        pruneArray(rule.hits, now - windowMs);
+        if (curHits > rule.hits.length) {
+          const missing = curHits - rule.hits.length;
+          for (let i = 0; i < missing; i++) rule.hits.push(now);
+        }
+      }
+      for (const key of b.rules.keys()) {
+        if (!activeKeys.has(key)) b.rules.delete(key);
+      }
+      return this.getWaitMs(name, now);
+    },
+  };
 }
 
 /** Normalizes a Trade2 `{ amount, currency }` listing price into Exalt-equivalent units. */
