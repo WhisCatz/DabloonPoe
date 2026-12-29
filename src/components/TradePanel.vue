@@ -516,13 +516,23 @@ const ballpark = computed(() => {
   const res = results.value;
   if (!res?.listings.length) return null;
   const rules = props.rules;
+  const ownModTiers: Record<string, number> = {};
+  for (const mod of props.item.mods) {
+    if ((mod.kind !== "prefix" && mod.kind !== "suffix") || !mod.tier) continue;
+    const key = ruleKey(mod.lines.join("\n"));
+    if (ownModTiers[key] === undefined || mod.tier < ownModTiers[key]!) ownModTiers[key] = mod.tier;
+  }
   const scoreCtx =
     ownScore.value && rules
       ? {
           ownScore: ownScore.value.total,
           listingScores: res.listings.map((l) => (l.item ? listingScore(l.item.sections, props.item.itemClass, rules) : undefined)),
+          ownModTiers,
+          ownAccount: opts.value.account,
         }
-      : undefined;
+      : opts.value.account
+        ? { ownAccount: opts.value.account }
+        : undefined;
   return estimateBallpark(res.listings, prices.snapshot, res.total, scoreCtx);
 });
 /** Lowers every ticked numeric minimum by relaxStep% and re-searches to find comparable listings. */
@@ -900,6 +910,9 @@ const divineToChaos = computed(() => {
                   {{ t("Reliability:") }}
                   <strong :class="ballpark.reliability">{{ t(ballpark.reliability === "high" ? "High" : ballpark.reliability === "medium" ? "Medium" : "Low") }}</strong>
                 </span>
+              </div>
+              <div v-if="ballpark.note" class="est-note">
+                {{ t(ballpark.note === "upper-bound" ? "Anchored by cheaper equal/better listings" : "Mostly higher-tier listings") }}
               </div>
               <div v-if="ballpark.conversions.length" class="est-popover">
                 <div

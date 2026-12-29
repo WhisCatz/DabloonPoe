@@ -103,6 +103,98 @@ describe("estimateBallpark", () => {
     expect(Number(weighted.medianAmount)).toBeLessThan(Number(unweighted.medianAmount));
   });
 
+  it("weights down higher-tier Divine clusters on matched mods and flags higher-tier skew", () => {
+    const cheap = (indexed: string): Listing => ({
+      ...listing(1, "chaos"),
+      indexed,
+      item: {
+        name: "",
+        base: "Galvanic Wand",
+        rarity: "Magic",
+        corrupted: false,
+        properties: [],
+        sections: [{ kind: "explicit", lines: [{ text: "+1 to Level of all Spell Skills", tier: "P3" }, { text: "26% increased Cast Speed", tier: "S2" }] }],
+      },
+    });
+    const better = (amount: number, indexed: string): Listing => ({
+      ...listing(amount, "divine"),
+      indexed,
+      item: {
+        name: "",
+        base: "Galvanic Wand",
+        rarity: "Magic",
+        corrupted: false,
+        properties: [],
+        sections: [{ kind: "explicit", lines: [{ text: "+2 to Level of all Spell Skills", tier: "P2" }, { text: "29% increased Cast Speed", tier: "S1" }] }],
+      },
+    });
+    const now = Date.parse("2026-12-29T00:00:00Z");
+    const listings = [
+      cheap("2026-12-28T12:00:00Z"),
+      cheap("2026-12-23T00:00:00Z"),
+      ...Array.from({ length: 10 }, (_, i) => better(i < 4 ? 1 : 2, "2026-12-26T00:00:00Z")),
+    ];
+    const scores = [340, 340, 380, 380, 380, 380, 360, 360, 360, 380, 380, 380];
+    const est = estimateBallpark(listings, snapshot, 18, {
+      ownScore: 320,
+      listingScores: scores,
+      ownModTiers: { "+# to level of all spell skills": 3, "#% increased cast speed": 3 },
+      nowMs: now,
+    })!;
+    expect(est.median).toBe("1 Chaos");
+    expect(est.note).toBe("higher-tier");
+  });
+
+  it("caps estimate at dominance ceiling when multiple equal/better listings sit far cheaper", () => {
+    const listings = [
+      listing(1, "chaos"),
+      listing(1, "chaos"),
+      ...Array.from({ length: 12 }, () => listing(2, "divine")),
+    ];
+    const scores = [340, 340, ...Array.from({ length: 12 }, () => 350)];
+    const est = estimateBallpark(listings, snapshot, 14, {
+      ownScore: 320,
+      listingScores: scores,
+    })!;
+    expect(est.median).toBe("1 Chaos");
+    expect(est.note).toBe("upper-bound");
+  });
+
+  it("flags higher-tier skew when most listings are strictly higher score/tier", () => {
+    const listings = [2, 2, 3, 3, 4].map((n) => listing(n, "divine"));
+    const est = estimateBallpark(listings, snapshot, 12, {
+      ownScore: 300,
+      listingScores: [360, 370, 380, 390, 400],
+    })!;
+    expect(est.note).toBe("higher-tier");
+  });
+
+  it("excludes user's own account listings from the estimate when other listings exist", () => {
+    const listings: Listing[] = [
+      { ...listing(100, "divine"), account: "WhisCatz#1234", seller: "WhisCatz" },
+      { ...listing(100, "divine"), account: "WhisCatz#1234", seller: "WhisCatz" },
+      listing(5, "chaos"),
+      listing(6, "chaos"),
+      listing(7, "chaos"),
+    ];
+    const est = estimateBallpark(listings, snapshot, 5, { ownAccount: "WhisCatz" })!;
+    expect(est.count).toBe(3);
+    expect(est.median).toBe("6 Chaos");
+
+    // Falls back to keeping own listings if no other listings exist.
+    const onlyMine = estimateBallpark([listings[0]!], snapshot, 1, { ownAccount: "WhisCatz" })!;
+    expect(onlyMine.median).toBe("100 Divine");
+  });
+
+  it("down-weights stale multi-day listings relative to fresh listings", () => {
+    const now = Date.parse("2026-12-29T00:00:00Z");
+    const fresh = (n: number): Listing => ({ ...listing(n, "chaos"), indexed: "2026-12-28T20:00:00Z" });
+    const stale = (n: number): Listing => ({ ...listing(n, "chaos"), indexed: "2026-12-15T00:00:00Z" });
+    const listings = [fresh(10), fresh(10), stale(50), stale(50), stale(50)];
+    const est = estimateBallpark(listings, snapshot, 5, { nowMs: now })!;
+    expect(est.median).toBe("10 Chaos");
+  });
+
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });

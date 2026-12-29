@@ -906,6 +906,46 @@ Item Level: 82
     expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 })[lifeKey]?.min).toBe(110);
     expect(presetPicks(foundRare, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 50 })[redKey]?.max).toBe(-20);
   });
+
+  it("caps discrete non-T1 +Level of Skills mods with max=min on Similar while leaving T1 and Exact open-ended", () => {
+    const magicWand = parseItem(`Item Class: Wands
+Rarity: Magic
+Mage's Galvanic Wand of Legerdemain
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Mage's" (Tier: 3) — Caster, Gem }
++1 to Level of all Spell Skills
+{ Suffix Modifier "of Legerdemain" (Tier: 3) — Caster, Speed }
+23(22-24)% increased Cast Speed`)!;
+    const found = tradeRows(magicWand, data);
+    const spellKey = found.rows.find((r) => r.group === "prefix" && r.label.includes("Level of all Spell Skills"))!.key;
+    const castKey = found.rows.find((r) => r.group === "suffix" && r.label.includes("Cast Speed"))!.key;
+
+    const sim = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 });
+    expect(sim[spellKey]?.min).toBe(1);
+    expect(sim[spellKey]?.max).toBe(1);
+    expect(sim[castKey]?.min).toBe(22);
+    expect(sim[castKey]?.max).toBeUndefined();
+
+    const exact = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, minPercent: 100 });
+    expect(exact[spellKey]?.min).toBe(1);
+    expect(exact[spellKey]?.max).toBeUndefined();
+
+    const t1Wand = parseItem(`Item Class: Wands
+Rarity: Magic
+Archmage's Galvanic Wand
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Archmage's" (Tier: 1) — Caster, Gem }
++5 to Level of all Spell Skills`)!;
+    const foundT1 = tradeRows(t1Wand, data);
+    const t1SpellKey = foundT1.rows.find((r) => r.group === "prefix" && r.label.includes("Level of all Spell Skills"))!.key;
+    const simT1 = presetPicks(foundT1, "similar", { ...DEFAULT_TRADE_OPTIONS, minPercent: 80 });
+    expect(simT1[t1SpellKey]?.min).toBe(5);
+    expect(simT1[t1SpellKey]?.max).toBeUndefined();
+  });
 });
 
 
