@@ -320,8 +320,8 @@ onUnmounted(() => unlisten?.());
             min="1"
             max="50"
             :aria-label="t('Relax button step')"
-            :value="trade().relaxStep ?? 5"
-            @change="update({ relaxStep: Math.max(1, Math.min(50, Math.round(Number(($event.target as HTMLInputElement).value) || 5))) })"
+            :value="trade().relaxStep ?? 10"
+            @change="update({ relaxStep: Math.max(1, Math.min(50, Math.round(Number(($event.target as HTMLInputElement).value) || 10))) })"
           />
           <span class="sep">%</span>
         </div>

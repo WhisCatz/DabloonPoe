@@ -277,7 +277,7 @@ const itemStatKeys = computed(() => {
 });
 
 /** Collapsible groups: Waystone stats, Prefixes & Suffixes start open; others start open whenever any stat inside is checked. */
-const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["waystone", "weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix"];
+const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["waystone", "weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix", "skill"];
 const groupOpen = ref<Record<string, boolean>>({});
 const isCollapsible = (id: RowGroup) => COLLAPSIBLE_GROUPS.includes(id);
 const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
@@ -394,6 +394,7 @@ const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
 function untickedReason(r: TradeRow): string {
   if (picks.value[r.key]?.checked || isComputed(r)) return "";
+  if (r.group === "skill") return t("Not auto-ticked: granted skill (tick to filter by this skill and minimum level).");
   if (coveredByLabels(r).length > 0) return "";
   const synergy = rowRankMeta.value.reasons.get(r.key);
   if (synergy) return `Not auto-ticked: ${synergy}`;
@@ -417,7 +418,7 @@ function rowTitle(r: TradeRow): string {
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
-const step = (r: TradeRow) => (r.group === "socket" || r.group === "waystone" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
+const step = (r: TradeRow) => (r.group === "socket" || r.group === "waystone" || r.group === "skill" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -508,7 +509,7 @@ const uniqueNinja = computed(() => {
 const uniqueNinjaLink = computed(() => (found.value.unique && props.item.name ? uniqueNinjaUrl(props.item.name) : undefined));
 
 /** Configurable relax step in percent (default 5 = -5%). */
-const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 5)));
+const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 10)));
 /** Whether the Estimated Value card is expanded (collapsible with ^). */
 const estimateOpen = ref(true);
 /** Local statistical estimate (Estimated Value, Range, Reliability) from live listings + poe.ninja rates, weighted by Gear Score when available. */

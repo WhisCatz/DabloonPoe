@@ -219,6 +219,12 @@ describe("unique with runes and a granted skill", () => {
     expect(ticked({ totals: "both" })).toEqual(expect.arrayContaining(["Evasion Rating", "Energy Shield", "total to Chaos Resistance"]));
     expect(ticked({ totals: "both" })).not.toContain("total maximum Life");
   });
+
+  it("keeps granted skill min at its exact integer level even when minPercent < 100", () => {
+    const skillRow = row("Grants Skill");
+    const picks = presetPicks(found, "similar", { ...OPTIONS, minPercent: 85 });
+    expect(picks[skillRow.key]).toEqual({ checked: false, min: 17 });
+  });
 });
 
 describe("always ticked rows", () => {

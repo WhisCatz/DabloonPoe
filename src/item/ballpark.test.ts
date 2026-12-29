@@ -220,7 +220,7 @@ describe("convertPrice", () => {
 });
 
 describe("relaxPicks", () => {
-  it("lowers ticked numeric min bounds by 5% by default and supports custom step %", () => {
+  it("lowers ticked numeric min bounds by 10% by default and supports custom step %", () => {
     const found = {
       rows: [
         { key: "dps", group: "weapon", label: "Total DPS", target: { kind: "equipment", id: "dps" }, value: 500 },
@@ -233,7 +233,7 @@ describe("relaxPicks", () => {
       s: { checked: true, min: 2 },
       unticked: { checked: false, min: 100 },
     };
-    expect(relaxPicks(found, picks).dps).toEqual({ checked: true, min: 475 });
+    expect(relaxPicks(found, picks).dps).toEqual({ checked: true, min: 450 });
     expect(relaxPicks(found, picks, 15).dps).toEqual({ checked: true, min: 425 });
     expect(relaxPicks(found, picks).s).toEqual({ checked: true, min: 2 });
     expect(relaxPicks(found, picks).unticked).toEqual({ checked: false, min: 100 });
@@ -275,6 +275,28 @@ describe("relaxPicks", () => {
     const relaxed = relaxPicks(found, picks, 8);
     expect(relaxed.spell1).toEqual({ checked: true, min: 1 });
     expect(relaxed.spell2).toEqual({ checked: true, min: 1 });
+  });
+
+  it("steps granted skills down by 1 integer level (floor 1, no decimals) and leaves flag allocations untouched", () => {
+    const found = {
+      rows: [
+        { key: "skill0", group: "skill", label: "Grants Skill: Level 19 Malice", target: { kind: "stat", id: "skill.malice" }, value: 19 },
+        { key: "skill1", group: "skill", label: "Grants Skill: Level 8 Firebolt", target: { kind: "stat", id: "skill.firebolt" }, value: 8 },
+        { key: "skill2", group: "skill", label: "Grants Skill: Level 1 Raise Shield", target: { kind: "stat", id: "skill.shield_block" }, value: 1 },
+        { key: "alloc0", group: "skill", label: "Allocates Heartstopping", target: { kind: "stat", id: "explicit.stat_1|123" }, value: 0, flag: true },
+      ],
+    } as unknown as TradeRows;
+    const picks: Picks = {
+      skill0: { checked: true, min: 19, max: 20 },
+      skill1: { checked: true, min: 8 },
+      skill2: { checked: true, min: 1 },
+      alloc0: { checked: true },
+    };
+    const relaxed = relaxPicks(found, picks, 10);
+    expect(relaxed.skill0).toEqual({ checked: true, min: 18 });
+    expect(relaxed.skill1).toEqual({ checked: true, min: 7 });
+    expect(relaxed.skill2).toEqual({ checked: true, min: 1 });
+    expect(relaxed.alloc0).toEqual({ checked: true });
   });
 });
 

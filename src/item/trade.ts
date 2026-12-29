@@ -51,7 +51,7 @@ export interface TradeOptions {
   startTicks: StartTicks;
   /** The user's account ("Name#1234"): highlighted in the price check results. */
   account: string;
-  /** Relax button step in percent (default 5 = -5%). */
+  /** Relax button step in percent (default 10 = -10%). */
   relaxStep?: number;
   /** Show the Estimated Value / Range / Reliability card above results. */
   showEstimate?: boolean;
@@ -149,7 +149,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   account: "",
   bestTiers: 2,
   rarityFilter: "normal-magic",
-  relaxStep: 5,
+  relaxStep: 10,
   showEstimate: true,
   autoSearch: false,
   autoOpenComplex: false,
@@ -968,11 +968,12 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     let min: number;
     if (
       r.group === "socket" ||
+      r.group === "skill" ||
       r.key === "t-pseudo_number_of_affix_mods" ||
       r.key === "t-pseudo_number_of_uses_remaining" ||
       (r.group === "waystone" && (r.target.id === "map_tier" || r.target.id === "map_revives"))
     ) {
-      // An Exceptional socket count lowered by a share would become an ordinary one.
+      // Discrete counts & granted skill levels keep their exact integer value on initial search.
       min = r.value;
     } else {
       min = minimum(r.value, percent, r.negative);

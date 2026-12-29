@@ -576,7 +576,7 @@ pub struct TradeSettings {
     pub account_prompt_dismissed: bool,
     /// The rarity searched at first: "normal-magic" (Normal/Magic own rarity, Rare any), "none" (any), or "item" (own rarity).
     pub rarity_filter: String,
-    /// Relax button step in percent (default 5 = -5%).
+    /// Relax button step in percent (default 10 = -10%).
     pub relax_step: u32,
     /// Show the Estimated Value / Range / Reliability card above price check results.
     pub show_estimate: bool,
@@ -594,7 +594,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "normal-magic".into(), relax_step: 5, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "normal-magic".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -638,6 +638,9 @@ pub struct Settings {
     /// Crafting-base rarity filter ("normal-magic") became the default once; future manual choices stay.
     #[serde(default)]
     pub rarity_migrated: bool,
+    /// Relax button step default moved from 5% to 10% once; future manual choices stay.
+    #[serde(default)]
+    pub relax_step_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -690,6 +693,7 @@ impl Default for Settings {
             expedition_shortcut_v1_migrated: true,
             settings_overhaul_v1_migrated: true,
             rarity_migrated: true,
+            relax_step_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -932,6 +936,19 @@ impl Settings {
         self.rarity_migrated = true;
         true
     }
+
+    /// True when something changed. Moves the former default relax step (5%) to 10%
+    /// once for existing users; preserves explicit custom steps and future edits.
+    fn migrate_relax_step_v1(&mut self) -> bool {
+        if self.relax_step_v1_migrated {
+            return false;
+        }
+        if self.trade.relax_step == 5 || self.trade.relax_step == 0 {
+            self.trade.relax_step = 10;
+        }
+        self.relax_step_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -973,11 +990,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 let rarity_changed = settings.migrate_rarity();
+                let relax_step_changed = settings.migrate_relax_step_v1();
                 settings.item_check.migrate();
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1595,5 +1613,25 @@ mod shortcut_tests {
         assert!(explicit_item.migrate_rarity());
         assert_eq!(explicit_item.trade.rarity_filter, "item");
         assert!(explicit_item.rarity_migrated);
+    }
+
+    #[test]
+    fn relax_step_v1_migrated_once_then_preserves_manual_choice() {
+        // Legacy user on old default (5%) moves once to 10%.
+        let mut legacy: Settings = serde_json::from_str(r#"{"trade":{"relaxStep":5}}"#).unwrap();
+        assert!(!legacy.relax_step_v1_migrated);
+        assert!(legacy.migrate_relax_step_v1());
+        assert_eq!(legacy.trade.relax_step, 10);
+        assert!(legacy.relax_step_v1_migrated);
+        // If user manually switches back to 5% later, migration must not overwrite it.
+        legacy.trade.relax_step = 5;
+        assert!(!legacy.migrate_relax_step_v1());
+        assert_eq!(legacy.trade.relax_step, 5);
+
+        // Legacy user who explicitly chose 15% keeps 15%.
+        let mut custom: Settings = serde_json::from_str(r#"{"trade":{"relaxStep":15}}"#).unwrap();
+        assert!(custom.migrate_relax_step_v1());
+        assert_eq!(custom.trade.relax_step, 15);
+        assert!(custom.relax_step_v1_migrated);
     }
 }

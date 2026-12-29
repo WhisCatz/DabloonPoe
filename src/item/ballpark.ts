@@ -355,10 +355,10 @@ export function estimateBallpark(
 }
 
 /**
- * Relaxes every ticked numeric minimum bound by `stepPercent` (default 5 = -5%) and clears max
+ * Relaxes every ticked numeric minimum bound by `stepPercent` (default 10 = -10%) and clears max
  * bounds so a strict search finds comparable listings.
  */
-export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 5): Picks {
+export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 10): Picks {
   const step = Math.min(50, Math.max(1, stepPercent));
   const factor = (100 - step) / 100;
   const next: Picks = {};
@@ -385,8 +385,8 @@ export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 5): Pic
       continue;
     }
     if (p.min !== undefined && Number.isFinite(p.min)) {
-      // Discrete integer +Level mods stay whole numbers on Relax (step down by 1, floor 1) instead of 0.1 decimals.
-      if (Number.isInteger(r.value) && r.value > 0 && /\blevel of\b/i.test(r.label)) {
+      // Discrete integer +Level mods and granted skill levels stay whole numbers on Relax (step down by 1, floor 1) instead of 0.1 decimals.
+      if (r.group === "skill" || (Number.isInteger(r.value) && r.value > 0 && /\blevel of\b/i.test(r.label))) {
         next[r.key] = { checked: true, min: Math.max(1, Math.floor(p.min) - 1) };
         continue;
       }
