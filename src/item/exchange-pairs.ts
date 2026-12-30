@@ -10,6 +10,12 @@ export interface ExchangeDigest {
   rates: Record<string, [number, number, number]>;
   /** Metadata ID -> [items_traded_vs_exalted, items_traded_vs_chaos, items_traded_vs_divine]. */
   volumes?: Record<string, [number, number, number]>;
+  /** Metadata ID -> [exalted_traded, chaos_traded, divine_traded] on each pair. */
+  unit_volumes?: Record<string, [number, number, number]>;
+  /** Metadata ID -> resting currency stock observed on each pair (0 = No Stock). */
+  unit_stocks?: Record<string, [number, number, number]>;
+  /** Metadata ID -> resting item stock observed on each pair (0 = No Stock). */
+  item_stocks?: Record<string, [number, number, number]>;
   /** Client fetch timestamp (ms) for hourly caching. */
   fetchedAt?: number;
 }

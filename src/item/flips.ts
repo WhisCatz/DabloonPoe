@@ -1,5 +1,5 @@
 // Read-only cross-currency flip finder powered by GGG's hourly PoE2 Currency Exchange digest.
-// Finds the highest-profit routes into Divine or Chaos Orbs and builds integer Faustus playbooks.
+// Finds fillable, highest-profit routes into Divine or Chaos Orbs and builds integer Ange/Faustus playbooks.
 import exchangeIdsRaw from "../data/exchange-ids.json";
 import {
   formatExchangeRate,
@@ -10,6 +10,7 @@ import {
 
 export type FlipTarget = "all" | "divine" | "chaos";
 export type FlipLiquidity = "high" | "medium" | "low";
+export type FlipFillRisk = "low" | "medium" | "high";
 
 interface UnitMeta {
   id: ExchangeUnitId;
@@ -28,6 +29,13 @@ const UNITS: readonly UnitMeta[] = [
 ];
 
 const REFERENCE_META_IDS = new Set<string>(UNITS.map((u) => u.meta));
+
+/** Minimum hourly sell-side currency volume so 1-trade outliers are rejected. */
+const MIN_SELL_CURRENCY_VOL: Record<ExchangeUnitId, number> = {
+  exalted: 200,
+  chaos: 150,
+  divine: 10,
+};
 
 /** Reverse lookup: GGG Metadata ID -> canonical English item name. */
 const META_TO_NAME: Map<string, string> = (() => {
@@ -49,7 +57,7 @@ export interface FlipPlaybook {
   costInSellUnit: number;
   /** Net gain per cycle in sellUnit (sellQty - costInSellUnit). */
   netProfitInSellUnit: number;
-  /** Realized profit % after integer rounding at Faustus. */
+  /** Realized profit % after integer rounding at Ange/Faustus. */
   realizedProfitPct: number;
   /** Formatted net profit label with currency name (e.g. "+1.3 Divine", "+42 Chaos"). */
   netProfitText: string;
@@ -88,6 +96,13 @@ export interface CurrencyFlip {
   sellVolume: number;
   /** Bottleneck hourly item volume: min(buyVolume, sellVolume). */
   lowestLegVolume: number;
+  /** Hourly currency volume traded on the sell leg (e.g. Divines/hr or Chaos/hr). */
+  sellUnitVolume: number;
+  /** Share of hourly sell-leg currency volume required by 1 cycle (1–100%). */
+  fillRiskPct: number;
+  fillRisk: FlipFillRisk;
+  /** Formatted Fill Risk label (e.g. "Low (4%)", "Med (15%)"). */
+  fillRiskText: string;
   liquidity: FlipLiquidity;
   playbook: FlipPlaybook;
 }
@@ -100,6 +115,12 @@ export interface FlipScanOptions {
   minVolume?: number;
   /** Minimum profit % to include (default: 5). */
   minProfitPct?: number;
+  /** Maximum plausible profit % to filter out fat-finger/RMT spikes (default: 300). */
+  maxProfitPct?: number;
+  /** Maximum fill risk % (sellQty / sellLegCurrencyVol * 100) allowed (default: 25). */
+  maxFillRiskPct?: number;
+  /** Maximum items per cycle (proxy for Ange/Faustus gold cost; default: 250). */
+  maxItemsPerCycle?: number;
   /** Maximum number of flips to return (default: 10). */
   limit?: number;
 }
@@ -112,6 +133,8 @@ export interface FlipScanResult {
   totalMatches: number;
   /** Whether the cached digest includes hourly volume data. */
   hasVolumes: boolean;
+  /** Whether the cached digest includes resting orderbook stock data. */
+  hasStocks: boolean;
   flips: CurrencyFlip[];
 }
 
@@ -125,6 +148,13 @@ function liquidityOf(vol: number): FlipLiquidity {
   return "low";
 }
 
+function fillRiskOf(pct: number): { level: FlipFillRisk; text: string } {
+  const rounded = Math.max(1, Math.round(pct));
+  if (rounded <= 10) return { level: "low", text: `Low (${rounded}%)` };
+  if (rounded <= 20) return { level: "medium", text: `Med (${rounded}%)` };
+  return { level: "high", text: `High (${rounded}%)` };
+}
+
 function formatCompactAmount(v: number): string {
   if (!Number.isFinite(v)) return "0";
   const abs = Math.abs(v);
@@ -134,7 +164,7 @@ function formatCompactAmount(v: number): string {
 }
 
 /**
- * Computes a clean whole-number 2-step Faustus trade playbook that minimizes rounding loss.
+ * Computes a clean whole-number 2-step Ange/Faustus trade playbook that minimizes rounding loss.
  * Prefers compact 1–5 Divine cycles (or 20–100 Chaos cycles) so ratios are immediately usable.
  */
 export function buildFlipPlaybook(
@@ -225,8 +255,9 @@ export function buildFlipPlaybook(
 }
 
 /**
- * Scans GGG's hourly Currency Exchange digest for top cross-currency flips.
- * Evaluates routes ending in Divine and/or Chaos, picks the single best route per item,
+ * Scans GGG's hourly Currency Exchange digest for top fillable cross-currency flips.
+ * Evaluates routes ending in Divine and/or Chaos, filters out No-Stock ghost pairs,
+ * low currency-side volume, high Fill Risk, fat-finger outliers, and gold-trap stacks,
  * and returns the top-N sorted by realized profit %.
  */
 export function findCurrencyFlips(
@@ -239,8 +270,12 @@ export function findCurrencyFlips(
   const target: FlipTarget = options.target ?? "all";
   const minVolume = options.minVolume ?? 50;
   const minProfitPct = options.minProfitPct ?? 5;
+  const maxProfitPct = options.maxProfitPct ?? 300;
+  const maxFillRiskPct = options.maxFillRiskPct ?? 25;
+  const maxItemsPerCycle = options.maxItemsPerCycle ?? 250;
   const limit = options.limit ?? 10;
   const hasVolumes = !!digest.volumes && Object.keys(digest.volumes).length > 0;
+  const hasStocks = !!digest.unit_stocks && Object.keys(digest.unit_stocks).length > 0;
 
   // Hourly reference cross-rates in Exalted Orbs.
   const chaosInEx = positive(digest.rates[UNITS[1]!.meta]?.[0]);
@@ -264,6 +299,9 @@ export function findCurrencyFlips(
     if (!itemName) continue;
 
     const vols = digest.volumes?.[metaId];
+    const uvols = digest.unit_volumes?.[metaId];
+    const ustocks = digest.unit_stocks?.[metaId];
+    const istocks = digest.item_stocks?.[metaId];
     let bestForItem: CurrencyFlip | null = null;
 
     for (const sellUnit of allowedSellUnits) {
@@ -271,14 +309,23 @@ export function findCurrencyFlips(
       const sellToEx = unitToEx[sellUnit.idx];
       if (!sellRate || !sellToEx) continue;
 
+      // Require live resting currency stock on the sell leg when stock data is available.
+      if (hasStocks && (ustocks?.[sellUnit.idx] ?? 0) <= 0) continue;
+
+      const sellVol = vols?.[sellUnit.idx] ?? 0;
+      const sellUnitVol = uvols?.[sellUnit.idx] ?? Math.round(sellVol * sellRate);
+      if (hasVolumes && sellUnitVol < MIN_SELL_CURRENCY_VOL[sellUnit.id]) continue;
+
       for (const buyUnit of UNITS) {
         if (buyUnit.id === sellUnit.id) continue;
         const buyRate = positive(rates[buyUnit.idx]);
         const buyToEx = unitToEx[buyUnit.idx];
         if (!buyRate || !buyToEx) continue;
 
+        // Require live resting item stock on the buy leg when stock data is available.
+        if (hasStocks && (istocks?.[buyUnit.idx] ?? 0) <= 0) continue;
+
         const buyVol = vols?.[buyUnit.idx] ?? 0;
-        const sellVol = vols?.[sellUnit.idx] ?? 0;
         const lowestLegVolume = hasVolumes ? Math.min(buyVol, sellVol) : 0;
         if (hasVolumes && lowestLegVolume < minVolume) continue;
 
@@ -287,10 +334,15 @@ export function findCurrencyFlips(
         if (sellRevenueEx <= buyCostEx) continue;
 
         const profitPct = ((sellRevenueEx - buyCostEx) / buyCostEx) * 100;
-        if (profitPct < minProfitPct) continue;
+        if (profitPct < minProfitPct || profitPct > maxProfitPct) continue;
 
         const playbook = buildFlipPlaybook(itemName, buyUnit, sellUnit, buyRate, sellRate, buyToEx, sellToEx);
-        if (!playbook || playbook.realizedProfitPct < minProfitPct) continue;
+        if (!playbook || playbook.realizedProfitPct < minProfitPct || playbook.realizedProfitPct > maxProfitPct) continue;
+        if (playbook.itemQty > maxItemsPerCycle) continue;
+
+        const rawFillRisk = sellUnitVol > 0 ? (playbook.sellQty / sellUnitVol) * 100 : 100;
+        if (hasVolumes && rawFillRisk > maxFillRiskPct) continue;
+        const fill = fillRiskOf(rawFillRisk);
 
         if (!bestForItem || playbook.realizedProfitPct > bestForItem.playbook.realizedProfitPct) {
           const crossUnitsPerSell = sellToEx / buyToEx;
@@ -318,6 +370,10 @@ export function findCurrencyFlips(
             buyVolume: buyVol,
             sellVolume: sellVol,
             lowestLegVolume,
+            sellUnitVolume: sellUnitVol,
+            fillRiskPct: Math.max(1, Math.round(rawFillRisk)),
+            fillRisk: fill.level,
+            fillRiskText: fill.text,
             liquidity: liquidityOf(lowestLegVolume),
             playbook,
           };
@@ -340,6 +396,7 @@ export function findCurrencyFlips(
     windowLabel: formatHourWindow(digest.hour),
     totalMatches: allMatches.length,
     hasVolumes,
+    hasStocks,
     flips: allMatches.slice(0, limit),
   };
 }

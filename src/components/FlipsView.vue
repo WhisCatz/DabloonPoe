@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "../i18n";
 import { ninjaUrl, prices, refreshPrices } from "../prices";
@@ -28,6 +28,8 @@ const pinnedMetaId = ref<string | null>(null);
 const hoveredFlip = ref<CurrencyFlip | null>(null);
 const tooltipPos = ref<{ top: number; left: number }>({ top: 0, left: 0 });
 const refreshing = ref(false);
+const copiedMetaId = ref<string | null>(null);
+let copyTimer: number | undefined;
 
 const MIN_VOLUME_OPTIONS = [10, 50, 100] as const;
 const TARGET_OPTIONS: { id: FlipTarget; label: string }[] = [
@@ -56,6 +58,19 @@ function openExternal(url: string | undefined) {
   void openUrl(url).catch(() => {});
 }
 
+async function copyItemName(flip: CurrencyFlip) {
+  try {
+    await navigator.clipboard.writeText(flip.itemName);
+    copiedMetaId.value = flip.metaId;
+    if (copyTimer) window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => {
+      if (copiedMetaId.value === flip.metaId) copiedMetaId.value = null;
+    }, 1400);
+  } catch {
+    // Ignore clipboard write failures in non-secure dev contexts.
+  }
+}
+
 function togglePin(flip: CurrencyFlip) {
   if (pinnedMetaId.value === flip.metaId) {
     pinnedMetaId.value = null;
@@ -74,8 +89,8 @@ function onRowEnter(flip: CurrencyFlip, event: MouseEvent) {
   const el = event.currentTarget as HTMLElement | null;
   if (!el) return;
   const rect = el.getBoundingClientRect();
-  const cardWidth = 360;
-  const cardHeight = 205;
+  const cardWidth = 370;
+  const cardHeight = 220;
   const margin = 10;
   const left = Math.max(margin, Math.min(window.innerWidth - cardWidth - margin, rect.left + rect.width * 0.28));
   const spaceBelow = window.innerHeight - rect.bottom;
@@ -110,6 +125,10 @@ function formatVol(n: number): string {
 onMounted(() => {
   if (props.settings?.prices) void refreshPrices(props.settings.prices);
   nextTick(() => emit("layout"));
+});
+
+onUnmounted(() => {
+  if (copyTimer) window.clearTimeout(copyTimer);
 });
 </script>
 
@@ -181,15 +200,15 @@ onMounted(() => {
         </p>
       </div>
 
-      <div v-else-if="!scan.hasVolumes" class="pane empty-state">
-        <p class="empty-title">{{ t("Updating hourly volume data…") }}</p>
+      <div v-else-if="!scan.hasVolumes || !scan.hasStocks" class="pane empty-state">
+        <p class="empty-title">{{ t("Updating hourly stock & volume data…") }}</p>
         <p class="empty-sub">
-          {{ t("Click Refresh to pull the latest hourly Currency Exchange volumes.") }}
+          {{ t("Click Refresh to pull the latest hourly Currency Exchange stock and volumes.") }}
         </p>
       </div>
 
       <div v-else-if="!scan.flips.length" class="pane empty-state">
-        <p class="empty-title">{{ t("No profitable flips match these filters") }}</p>
+        <p class="empty-title">{{ t("No fillable flips match these filters") }}</p>
         <p class="empty-sub">
           {{ t("Try lowering Min vol/hr or switching Target to Div + Chaos.") }}
         </p>
@@ -230,7 +249,7 @@ onMounted(() => {
                 <span class="item-name">{{ flip.itemName }}</span>
               </span>
 
-              <span class="col-route">
+              <span class="col-route route-cell">
                 <span class="route-pill" :class="flip.sellUnit">{{ flip.routeLabel }}</span>
               </span>
 
@@ -239,7 +258,7 @@ onMounted(() => {
                 <span class="profit-net">{{ flip.playbook.netProfitText }}</span>
               </span>
 
-              <span class="col-vol vol-cell" :title="t('Lowest leg: {vol}/hr (Buy {buy}/hr, Sell {sell}/hr)', { vol: flip.lowestLegVolume, buy: flip.buyVolume, sell: flip.sellVolume })">
+              <span class="col-vol vol-cell" :title="t('Lowest leg: {vol}/hr (Buy {buy}/hr, Sell {sell}/hr) · Fill risk: {risk}', { vol: flip.lowestLegVolume, buy: flip.buyVolume, sell: flip.sellVolume, risk: flip.fillRiskText })">
                 <span class="vol-num">{{ formatVol(flip.lowestLegVolume) }}</span>
                 <span class="liq-dot" :class="flip.liquidity"></span>
               </span>
@@ -265,10 +284,20 @@ onMounted(() => {
               </span>
             </div>
 
-            <!-- Inline pinned Trade Playbook (stays visible while trading at Faustus) -->
+            <!-- Inline pinned Trade Playbook (stays visible while trading at Ange) -->
             <div v-if="pinnedMetaId === flip.metaId" class="playbook-inline">
               <div class="pb-header">
-                <span class="pb-title">{{ t("Trade Playbook") }}</span>
+                <div class="pb-head-left">
+                  <span class="pb-title">{{ t("Trade Playbook") }}</span>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    :title="t('Copy item name to paste into Currency Exchange search')"
+                    @click.stop="copyItemName(flip)"
+                  >
+                    {{ copiedMetaId === flip.metaId ? t("Copied!") : t("Copy name") }}
+                  </button>
+                </div>
                 <span class="pb-rates">
                   {{ flip.buyRateText }} · {{ flip.sellRateText }} · {{ flip.crossRateText }}
                 </span>
@@ -291,7 +320,10 @@ onMounted(() => {
               </div>
               <div class="pb-summary">
                 <span class="pb-pnl">{{ flip.playbook.summaryText }}</span>
-                <span class="pb-vol-note">{{ t("Lowest leg: {vol}/hr", { vol: flip.lowestLegVolume.toLocaleString("en-US") }) }}</span>
+                <span class="pb-exec">
+                  <span class="pb-vol-note">{{ t("Lowest leg: {vol}/hr", { vol: flip.lowestLegVolume.toLocaleString("en-US") }) }}</span>
+                  <span class="pb-risk" :class="flip.fillRisk">{{ t("Fill risk: {risk}", { risk: flip.fillRiskText }) }}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -329,7 +361,10 @@ onMounted(() => {
         </div>
       </div>
       <div class="tt-summary">{{ hoveredFlip.playbook.summaryText }}</div>
-      <div class="tt-hint">{{ t("Click row to pin playbook") }}</div>
+      <div class="tt-foot">
+        <span class="tt-risk" :class="hoveredFlip.fillRisk">{{ t("Fill risk: {risk}", { risk: hoveredFlip.fillRiskText }) }}</span>
+        <span class="tt-hint">{{ t("Click row to pin") }}</span>
+      </div>
     </div>
   </section>
 </template>
@@ -452,13 +487,19 @@ onMounted(() => {
   padding: 0;
   overflow: hidden;
 }
+/* Use --u (not em) so .table-head (0.74u) and .flip-row (0.88u) share identical pixel tracks. */
 .table-head,
 .flip-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) 6.2em 9.8em 4.8em 3.6em;
+  grid-template-columns:
+    minmax(0, 1fr)
+    calc(var(--u) * 5.8)
+    calc(var(--u) * 9.8)
+    calc(var(--u) * 4.8)
+    calc(var(--u) * 3.4);
   align-items: center;
-  gap: 0.5em;
-  padding: 0.42em 0.7em;
+  gap: calc(var(--u) * 0.55);
+  padding: calc(var(--u) * 0.38) calc(var(--u) * 0.65);
 }
 .table-head {
   font-size: calc(var(--u) * 0.74);
@@ -468,9 +509,16 @@ onMounted(() => {
   border-bottom: 1px solid var(--line);
   background: var(--raised);
 }
+.table-head .col-route {
+  text-align: center;
+}
 .table-head .col-profit,
 .table-head .col-vol {
   text-align: right;
+}
+.table-head .col-vol,
+.vol-cell {
+  padding-right: calc(var(--u) * 0.35);
 }
 
 .flip-entry {
@@ -508,6 +556,10 @@ onMounted(() => {
   color: var(--text);
 }
 
+.route-cell {
+  display: flex;
+  justify-content: center;
+}
 .route-pill {
   display: inline-block;
   font-size: calc(var(--u) * 0.76);
@@ -603,10 +655,15 @@ onMounted(() => {
 }
 .pb-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.3em 0.8em;
+}
+.pb-head-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
 }
 .pb-title {
   font-size: calc(var(--u) * 0.74);
@@ -614,6 +671,19 @@ onMounted(() => {
   letter-spacing: 0.05em;
   color: var(--accent);
   font-weight: 600;
+}
+.copy-btn {
+  font-size: calc(var(--u) * 0.73);
+  padding: 0.1em 0.5em;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text2);
+  line-height: 1.3;
+}
+.copy-btn:hover {
+  background: var(--btn-hover);
+  color: var(--text);
 }
 .pb-rates {
   font-size: calc(var(--u) * 0.78);
@@ -668,10 +738,27 @@ onMounted(() => {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.pb-vol-note {
+.pb-exec {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
   font-size: calc(var(--u) * 0.76);
-  color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.pb-vol-note {
+  color: var(--muted);
+}
+.pb-risk.low,
+.tt-risk.low {
+  color: var(--good);
+}
+.pb-risk.medium,
+.tt-risk.medium {
+  color: var(--warn);
+}
+.pb-risk.high,
+.tt-risk.high {
+  color: var(--bad);
 }
 
 .table-foot {
@@ -691,7 +778,7 @@ onMounted(() => {
 .playbook-tooltip {
   position: fixed;
   z-index: 60;
-  width: 360px;
+  width: 370px;
   max-width: calc(100vw - 20px);
   padding: 0.6em 0.75em;
   border-radius: 6px;
@@ -765,8 +852,14 @@ onMounted(() => {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.tt-hint {
+.tt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
   font-size: calc(var(--u) * 0.72);
+}
+.tt-hint {
   color: var(--muted);
 }
 </style>
