@@ -66,8 +66,10 @@ describe("currency formatting with names", () => {
 });
 
 describe("tab valuation and dust filtering", () => {
-  it("computes totals including hidden dust items and sorts descending", async () => {
+  it("computes totals including hidden dust items, hides unnamed slots by default, and reveals them on show all", async () => {
+    const seqBefore = stashState.lastScanSeq;
     await recordStashScan("Standard", makeScan(), 1000);
+    expect(stashState.lastScanSeq).toBe(seqBefore + 1);
     const snap = stashState.store.leagues.Standard!.currency!;
     const evalTab = evaluateTab(snap, stashState.store.learned, PRICES, 1);
 
@@ -75,7 +77,19 @@ describe("tab valuation and dust filtering", () => {
     expect(evalTab.totalPrimary).toBeCloseTo(7.005, 5);
     expect(evalTab.unnamedCount).toBe(1);
     expect(evalTab.hiddenCount).toBe(1); // Scroll of Wisdom stack (0.1 Chaos < 1 Chaos)
-    expect(evalTab.visibleRows.map((r) => r.name)).toEqual(["Divine Orb", "Chaos Orb", null]);
+    expect(evalTab.visibleRows.map((r) => r.name)).toEqual(["Divine Orb", "Chaos Orb"]);
+
+    // Show all reveals both low-value items and unnamed slots.
+    const evalAll = evaluateTab(snap, stashState.store.learned, PRICES, 0, true);
+    expect(evalAll.visibleRows.map((r) => r.name)).toEqual(["Divine Orb", "Chaos Orb", "Scroll of Wisdom", null]);
+  });
+
+  it("increments lastScanSeq when rescanning the same tab", async () => {
+    await recordStashScan("Standard", makeScan(), 1000);
+    const firstSeq = stashState.lastScanSeq;
+    await recordStashScan("Standard", makeScan(), 2000);
+    expect(stashState.lastScanTab).toBe("currency");
+    expect(stashState.lastScanSeq).toBe(firstSeq + 1);
   });
 
   it("aggregates multiple scanned tabs into a grand total", async () => {

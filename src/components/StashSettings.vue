@@ -87,7 +87,7 @@ onUnmounted(() => unlisten?.());
         <div class="setting-info">
           <span class="setting-name">{{ t("On-tab price badges") }}</span>
           <span class="setting-desc">
-            {{ t("Draws compact price labels over the open stash tab until you click or press a key. Also switchable directly from the Stash tab.") }}
+            {{ t("Draws compact price labels over the open stash tab until you click or press a key.") }}
           </span>
         </div>
         <div class="setting-control">

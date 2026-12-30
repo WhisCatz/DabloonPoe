@@ -227,7 +227,7 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
   expeditionCheatsheet: { code: "KeyG", vk: 0x47, modifiers: ["Ctrl"], label: "Ctrl + G" },
-  stashScan: { code: "KeyS", vk: 0x53, modifiers: ["Alt"], label: "Alt + S" },
+  stashScan: { code: "KeyQ", vk: 0x51, modifiers: ["Ctrl", "Shift"], label: "Ctrl + Shift + Q" },
   keepOpen: NO_BINDING,
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
   showWindow: { code: "Space", vk: 0x20, modifiers: ["Shift"], label: "Shift + Space" },

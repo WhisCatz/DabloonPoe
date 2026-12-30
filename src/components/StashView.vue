@@ -3,7 +3,7 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { t } from "../i18n";
 import { prices, refreshPrices } from "../prices";
-import type { Settings, StashBadgeMode } from "../settings";
+import type { Settings } from "../settings";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import {
   clearLeagueSnapshots,
@@ -29,7 +29,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   switchMode: [mode: CoreMode];
-  setBadges: [mode: StashBadgeMode];
   layout: [];
 }>();
 
@@ -40,11 +39,10 @@ const editDraft = ref("");
 const editInput = ref<HTMLInputElement | null>(null);
 
 const activeLeague = computed(() => props.league || prices.snapshot?.league || "Standard");
-const badgeMode = computed<StashBadgeMode>(() => props.settings?.stashValue?.badges ?? "unit");
 const minChaos = computed(() => (showDust.value ? 0 : (props.settings?.stashValue?.minChaos ?? 1)));
 const scanKeyLabel = computed(() => {
   const b = props.settings?.shortcuts?.stashScan;
-  return b?.code ? b.label : "Alt + S";
+  return b?.code ? b.label : "Ctrl + Shift + Q";
 });
 
 const overview = computed(() =>
@@ -53,13 +51,14 @@ const overview = computed(() =>
     stashState.store.learned,
     prices.snapshot,
     minChaos.value,
+    showDust.value,
   ),
 );
 
-// Auto-focus newly scanned tab when a fresh scan arrives.
+// Auto-focus newly scanned tab when a fresh scan arrives (including rescans of the same tab).
 watch(
-  () => stashState.lastScanTab,
-  (tab) => {
+  [() => stashState.lastScanSeq, () => stashState.lastScanTab],
+  ([, tab]) => {
     if (tab && overview.value.tabs.some((x) => x.tab === tab)) {
       activeTab.value = tab;
     }
@@ -94,6 +93,25 @@ const unnamedCount = computed(() =>
     ? currentTabSummary.value.unnamedCount
     : overview.value.tabs.reduce((sum, x) => sum + x.unnamedCount, 0),
 );
+
+const hiddenUnnamedCount = computed(() => (showDust.value ? 0 : unnamedCount.value));
+
+const hasHiddenRows = computed(() => hiddenCount.value > 0 || hiddenUnnamedCount.value > 0);
+
+const hiddenSummary = computed(() => {
+  const low = hiddenCount.value;
+  const unnamed = hiddenUnnamedCount.value;
+  if (low > 0 && unnamed > 0) {
+    return t("{low} low-value and {unnamed} unnamed hidden (low-value still counted in total).", { low, unnamed });
+  }
+  if (low > 0) {
+    return t("{count} low-value item(s) hidden (still counted in total).", { count: low });
+  }
+  if (unnamed > 0) {
+    return t("{count} unnamed slot(s) hidden.", { count: unnamed });
+  }
+  return t("Showing all scanned items.");
+});
 
 const unclearCount = computed(() =>
   currentTabSummary.value
@@ -194,19 +212,13 @@ onMounted(() => {
       </div>
 
       <div class="controls-row">
-        <div class="badge-group" role="group" :aria-label="t('On-tab price badges')">
-          <span class="ctrl-label">{{ t("Badges") }}</span>
-          <button
-            v-for="m in (['off', 'unit', 'total'] as const)"
-            :key="m"
-            type="button"
-            class="seg-btn"
-            :class="{ active: badgeMode === m }"
-            @click="emit('setBadges', m)"
-          >
-            {{ m === "off" ? t("Off") : m === "unit" ? t("Unit") : t("Total") }}
-          </button>
-        </div>
+        <span
+          v-if="overview.tabs.length > 0"
+          class="scan-hint"
+          :title="t('Open a specialty stash tab in Path of Exile 2 and press {key} to scan', { key: scanKeyLabel })"
+        >
+          {{ t("Scan:") }} <kbd>{{ scanKeyLabel }}</kbd>
+        </span>
         <button
           v-if="overview.tabs.length > 0"
           type="button"
@@ -225,7 +237,7 @@ onMounted(() => {
     <div v-if="overview.tabs.length > 0" class="tab-strip">
       <button
         type="button"
-        class="tab-pill"
+        class="tab-pill tab-pill-single"
         :class="{ active: activeTab === 'all' }"
         @click="activeTab = 'all'"
       >
@@ -237,25 +249,27 @@ onMounted(() => {
         :key="tab.tab"
         class="tab-pill"
         :class="{ active: activeTab === tab.tab }"
-        role="button"
-        tabindex="0"
-        @click="activeTab = tab.tab"
-        @keydown.enter.prevent="activeTab = tab.tab"
       >
-        <span>{{ stashTabLabel(tab.tab) }}</span>
-        <span class="pill-val">{{ formatCurrencyName(tab.totalPrimary, prices.snapshot, true) }}</span>
+        <button
+          type="button"
+          class="tab-pill-main"
+          @click="activeTab = tab.tab"
+        >
+          <span>{{ stashTabLabel(tab.tab) }}</span>
+          <span class="pill-val">{{ formatCurrencyName(tab.totalPrimary, prices.snapshot, true) }}</span>
+        </button>
         <button
           type="button"
           class="pill-x"
           :aria-label="t('Remove {tab}', { tab: stashTabLabel(tab.tab) })"
-          @click.stop="removeTab(tab.tab)"
+          @click="removeTab(tab.tab)"
         >
           ×
         </button>
       </div>
     </div>
 
-    <p v-if="unnamedCount > 0" class="hint-line">
+    <p v-if="showDust && unnamedCount > 0" class="hint-line">
       {{ t("{count} unnamed slot(s) — price-check an item in that slot while the tab is open to name it.", { count: unnamedCount }) }}
     </p>
     <p v-if="unclearCount > 0" class="hint-line">
@@ -274,13 +288,13 @@ onMounted(() => {
     </div>
 
     <div v-else class="pane list-wrap">
-      <div class="list-head">
-        <span>{{ t("Item") }}</span>
-        <span class="num">{{ t("Qty") }}</span>
-        <span class="num">{{ t("Unit") }}</span>
-        <span class="num">{{ t("Total") }}</span>
-      </div>
       <div class="list-body">
+        <div class="list-head">
+          <span>{{ t("Item") }}</span>
+          <span class="num">{{ t("Qty") }}</span>
+          <span class="num">{{ t("Unit") }}</span>
+          <span class="num">{{ t("Total") }}</span>
+        </div>
         <div v-for="r in rows" :key="rowId(r)" class="item-row" :class="{ unclear: r.unreadable }">
           <span class="col-name">
             <span class="name-text">{{ r.name || t("Unnamed slot") }}</span>
@@ -321,13 +335,10 @@ onMounted(() => {
           {{ t("No items above the current minimum value.") }}
         </p>
       </div>
-      <div v-if="hiddenCount > 0 || showDust" class="list-foot">
-        <span v-if="hiddenCount > 0">
-          {{ t("{count} low-value item(s) hidden (still counted in total).", { count: hiddenCount }) }}
-        </span>
-        <span v-else>{{ t("Showing all scanned items.") }}</span>
+      <div v-if="hasHiddenRows || showDust" class="list-foot">
+        <span>{{ hiddenSummary }}</span>
         <button type="button" class="link-btn" @click="showDust = !showDust">
-          {{ showDust ? t("Hide low value") : t("Show all") }}
+          {{ showDust ? t("Hide extras") : t("Show all") }}
         </button>
       </div>
     </div>
@@ -403,37 +414,14 @@ onMounted(() => {
 .controls-row {
   display: flex;
   align-items: center;
-  gap: 0.45em;
+  gap: 0.5em;
 }
-.badge-group {
+.scan-hint {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 5px;
-  background: var(--field);
-  border: 1px solid var(--line);
-}
-.ctrl-label {
-  font-size: calc(var(--u) * 0.74);
-  color: var(--muted);
-  padding: 0 0.38em;
-}
-.seg-btn {
-  padding: 0.14em 0.48em;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--muted);
+  gap: 0.3em;
   font-size: calc(var(--u) * 0.76);
-  font-weight: 500;
-}
-.seg-btn:hover:not(.active) {
-  color: var(--text);
-}
-.seg-btn.active {
-  background: var(--raised);
-  color: var(--text);
+  color: var(--muted);
 }
 .clear-btn {
   padding: 0.2em 0.55em;
@@ -467,13 +455,26 @@ onMounted(() => {
 .tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.38em;
-  padding: 0.2em 0.55em;
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--pane-solid);
   color: var(--text2);
   font-size: calc(var(--u) * 0.8);
+}
+.tab-pill-single {
+  gap: 0.38em;
+  padding: 0.2em 0.55em;
+  cursor: pointer;
+}
+.tab-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38em;
+  padding: 0.2em 0.35em 0.2em 0.55em;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 .tab-pill:hover {
@@ -494,12 +495,13 @@ onMounted(() => {
   color: var(--accent);
 }
 .pill-x {
-  padding: 0 0.2em;
+  padding: 0.2em 0.45em 0.2em 0.15em;
   border: none;
   background: transparent;
   color: var(--muted);
   font-size: 1em;
   line-height: 1;
+  cursor: pointer;
 }
 .pill-x:hover {
   color: var(--bad);
@@ -545,14 +547,18 @@ onMounted(() => {
 .list-head,
 .item-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) 4.4em 5.6em 6.6em;
+  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 4.2) calc(var(--u) * 5.8) calc(var(--u) * 6.8);
   align-items: center;
-  gap: 0.4em;
-  padding: 0.22em 0.3em;
+  gap: calc(var(--u) * 0.4);
+  padding: calc(var(--u) * 0.22) calc(var(--u) * 0.3);
 }
 .list-head {
-  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--pane-solid);
   border-bottom: 1px solid var(--line);
+  margin-bottom: 0.15em;
   font-size: calc(var(--u) * 0.74);
   color: var(--muted);
   text-transform: uppercase;
@@ -613,6 +619,7 @@ onMounted(() => {
   gap: 0.25em;
   min-width: 2.6em;
   padding: 0.08em 0.35em;
+  margin-right: -0.35em;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;

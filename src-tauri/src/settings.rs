@@ -255,7 +255,7 @@ fn default_expedition_cheatsheet() -> Binding {
 }
 
 fn default_stash_scan() -> Binding {
-    Binding::key("KeyS", 0x53, &["Alt"], "Alt + S")
+    Binding::key("KeyQ", 0x51, &["Ctrl", "Shift"], "Ctrl + Shift + Q")
 }
 
 /// Overlay position, in physical pixels, relative to the game window's top-left corner.
@@ -680,6 +680,9 @@ pub struct Settings {
     /// Stash Value default shortcut (Alt + S) applied once if unset; future manual choices stay.
     #[serde(default)]
     pub stash_value_v1_migrated: bool,
+    /// Stash Value default shortcut moved from Alt + S to Ctrl + Shift + Q once; custom bindings stay.
+    #[serde(default)]
+    pub stash_value_shortcut_v2_migrated: bool,
     /// Settings overhaul v1: disables removed Hot corner and clears removed Keep overlay open shortcut once.
     #[serde(default)]
     pub settings_overhaul_v1_migrated: bool,
@@ -746,6 +749,7 @@ impl Default for Settings {
             auto_search_v1_migrated: true,
             expedition_shortcut_v1_migrated: true,
             stash_value_v1_migrated: true,
+            stash_value_shortcut_v2_migrated: true,
             settings_overhaul_v1_migrated: true,
             rarity_migrated: true,
             rarity_v2_migrated: true,
@@ -1028,7 +1032,7 @@ impl Settings {
         true
     }
 
-    /// True when something changed. Sets Alt + S for Scan stash tab once if unset;
+    /// True when something changed. Sets default Scan stash tab shortcut once if unset;
     /// future manual changes (including clearing it) stay.
     fn migrate_stash_value_v1(&mut self) -> bool {
         if self.stash_value_v1_migrated {
@@ -1038,6 +1042,22 @@ impl Settings {
             self.shortcuts.stash_scan = default_stash_scan();
         }
         self.stash_value_v1_migrated = true;
+        true
+    }
+
+    /// True when something changed. Moves the former default Scan stash tab shortcut (Alt + S)
+    /// to Ctrl + Shift + Q once for existing users; preserves custom bindings and cleared shortcuts.
+    fn migrate_stash_value_shortcut_v2(&mut self) -> bool {
+        if self.stash_value_shortcut_v2_migrated {
+            return false;
+        }
+        if self.shortcuts.stash_scan.code == "KeyS"
+            && self.shortcuts.stash_scan.modifiers.len() == 1
+            && self.shortcuts.stash_scan.has("Alt")
+        {
+            self.shortcuts.stash_scan = default_stash_scan();
+        }
+        self.stash_value_shortcut_v2_migrated = true;
         true
     }
 }
@@ -1080,6 +1100,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let auto_search_changed = settings.migrate_auto_search_v1();
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 let stash_value_changed = settings.migrate_stash_value_v1();
+                let stash_value_shortcut_v2_changed = settings.migrate_stash_value_shortcut_v2();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 let rarity_changed = settings.migrate_rarity();
                 let rarity_v2_changed = settings.migrate_rarity_v2();
@@ -1088,7 +1109,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || stash_value_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || stash_value_changed || stash_value_shortcut_v2_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1735,5 +1756,43 @@ mod shortcut_tests {
         assert!(custom.migrate_relax_step_v1());
         assert_eq!(custom.trade.relax_step, 15);
         assert!(custom.relax_step_v1_migrated);
+    }
+
+    #[test]
+    fn stash_value_shortcut_v2_migrated_once_then_preserves_manual_choice() {
+        // Existing user on old default (Alt + S) moves once to Ctrl + Shift + Q.
+        let mut legacy: Settings = serde_json::from_str(
+            r#"{"stashValueV1Migrated":true,"shortcuts":{"stashScan":{"code":"KeyS","vk":83,"modifiers":["Alt"],"label":"Alt + S"}}}"#,
+        )
+        .unwrap();
+        assert!(!legacy.stash_value_shortcut_v2_migrated);
+        assert!(legacy.migrate_stash_value_shortcut_v2());
+        assert_eq!(legacy.shortcuts.stash_scan.code, "KeyQ");
+        assert_eq!(legacy.shortcuts.stash_scan.modifiers, vec!["Ctrl", "Shift"]);
+        assert_eq!(legacy.shortcuts.stash_scan.label, "Ctrl + Shift + Q");
+        assert!(legacy.stash_value_shortcut_v2_migrated);
+
+        // Switching back to Alt + S later is preserved.
+        legacy.shortcuts.stash_scan = Binding::key("KeyS", 0x53, &["Alt"], "Alt + S");
+        assert!(!legacy.migrate_stash_value_shortcut_v2());
+        assert_eq!(legacy.shortcuts.stash_scan.code, "KeyS");
+
+        // User with a custom shortcut keeps it.
+        let mut custom: Settings = serde_json::from_str(
+            r#"{"stashValueV1Migrated":true,"shortcuts":{"stashScan":{"code":"KeyF","vk":70,"modifiers":["Alt"],"label":"Alt + F"}}}"#,
+        )
+        .unwrap();
+        assert!(custom.migrate_stash_value_shortcut_v2());
+        assert_eq!(custom.shortcuts.stash_scan.code, "KeyF");
+        assert!(custom.stash_value_shortcut_v2_migrated);
+
+        // User who explicitly cleared the shortcut keeps it unset.
+        let mut cleared: Settings = serde_json::from_str(
+            r#"{"stashValueV1Migrated":true,"shortcuts":{"stashScan":{"code":"","vk":0,"modifiers":[],"label":"Not set"}}}"#,
+        )
+        .unwrap();
+        assert!(cleared.migrate_stash_value_shortcut_v2());
+        assert!(!cleared.shortcuts.stash_scan.is_set());
+        assert!(cleared.stash_value_shortcut_v2_migrated);
     }
 }

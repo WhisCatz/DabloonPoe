@@ -33,7 +33,7 @@ import { readItem } from "../mod-data";
 import { t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent, StashScanEvent } from "../events";
-import { applyTextColors, getSettings, saveSettings, type Settings, type StashBadgeMode } from "../settings";
+import { applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { priceLabel, prices, refreshPrices } from "../prices";
 import { buildOnTabBadges, loadStashStore, recordStashScan, scannedTabCount, stashState, tryLearnSlotFromCopy } from "../stash-value";
 import { followLeague, LEAGUE_UNKNOWN } from "../league";
@@ -135,9 +135,6 @@ const leagues = followLeague(
 const league = leagues.league;
 const stashLeague = computed(() => league.value || prices.snapshot?.league || "");
 const stashCount = computed(() => scannedTabCount(stashLeague.value));
-async function setStashBadges(badges: StashBadgeMode) {
-  settings.value = await saveSettings({ stashValue: { badges } });
-}
 /** Before a search on the trade site: without a league, says so and nothing opens. */
 async function leagueKnown(): Promise<boolean> {
   if (await leagues.resolve()) return true;
@@ -285,8 +282,8 @@ function onResize() {
 // "move" cursor only shows while the mouse button is down.
 const drag = new WindowDrag();
 async function onPointerDown(e: PointerEvent) {
-  // Controls keep their own drag (sliders, number boxes, checkboxes…): only the rest moves the window.
-  if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, label, a, .rule-click")) return;
+  // Controls keep their own drag (sliders, number boxes, checkboxes, scrollbars…): only the rest moves the window.
+  if (e.button !== 0 || (e.target as HTMLElement).closest("button, [role='button'], input, select, textarea, label, a, .rule-click, .list-body")) return;
   panel.value?.setPointerCapture(e.pointerId);
   dragging.value = true;
   const at = { x: e.screenX, y: e.screenY };
@@ -823,7 +820,6 @@ async function findGearUpgrade(text: string) {
       :gear-count="savedGearCount"
       :stash-count="stashCount"
       @switch-mode="onSwitchMode"
-      @set-badges="setStashBadges"
       @layout="onLayout"
     />
     <ScreenReadView
