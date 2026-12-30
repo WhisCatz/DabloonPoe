@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { ninjaUrl, prices, refreshPrices } from "../prices";
 import type { Settings } from "../settings";
 import { findCurrencyFlips, type CurrencyFlip, type FlipMode, type FlipTarget } from "../item/flips";
+import type { ExchangeUnitId } from "../item/exchange-pairs";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import AppIcon from "./AppIcon.vue";
 
@@ -42,7 +43,7 @@ const MODE_OPTIONS: { id: FlipMode; label: string; title: string }[] = [
   {
     id: "fast",
     label: "Fast Fill",
-    title: "Competitive limit prices nudged inside the spread so orders fill faster while mapping",
+    title: "Competitive limit prices nudged inside the spread and anchored to live poe.ninja prices so orders fill faster",
   },
   {
     id: "max",
@@ -68,6 +69,24 @@ const referencePrices = computed<Record<string, number> | undefined>(() => {
   return out;
 });
 
+/** Live poe.ninja unit rates in Exalted Orbs for accurate buy-unit conversion and cross-rate drift cues. */
+const referenceUnitToEx = computed<Partial<Record<ExchangeUnitId, number>> | undefined>(() => {
+  const snap = prices.snapshot;
+  if (!snap || (activeLeague.value && snap.league.toLowerCase() !== activeLeague.value.toLowerCase())) {
+    return undefined;
+  }
+  const exUnit = snap.units.exalted;
+  if (!exUnit || !Number.isFinite(exUnit) || exUnit <= 0) return undefined;
+  const out: Partial<Record<ExchangeUnitId, number>> = { exalted: 1 };
+  if (snap.units.chaos && Number.isFinite(snap.units.chaos) && snap.units.chaos > 0) {
+    out.chaos = snap.units.chaos / exUnit;
+  }
+  if (snap.units.divine && Number.isFinite(snap.units.divine) && snap.units.divine > 0) {
+    out.divine = snap.units.divine / exUnit;
+  }
+  return out;
+});
+
 const scan = computed(() =>
   findCurrencyFlips(prices.exchange, {
     league: activeLeague.value || undefined,
@@ -75,6 +94,7 @@ const scan = computed(() =>
     mode: mode.value,
     minVolume: minVolume.value,
     referencePrices: referencePrices.value,
+    referenceUnitToEx: referenceUnitToEx.value,
     limit: 10,
   }),
 );
@@ -353,21 +373,27 @@ onUnmounted(() => {
                   </button>
                 </div>
                 <span class="pb-rates">
-                  {{ flip.buyRateText }} · {{ flip.sellRateText }} · {{ flip.crossRateText }}
+                  {{ flip.buyRateText }} · {{ flip.sellRateText }} · {{ flip.crossRateText }}<span v-if="flip.liveCrossRateText" class="pb-live-cross" :title="t('Live poe.ninja rate differs from the hourly Currency Exchange digest')"> ({{ flip.liveCrossRateText }})</span>
                 </span>
               </div>
               <div class="pb-steps">
                 <div class="pb-step">
                   <AppIcon name="coins" class="pb-icon" />
                   <div class="pb-step-text">
-                    <div class="pb-step-head">{{ t("1. Buy {item} (limit order)", { item: flip.itemName }) }}</div>
+                    <div class="pb-step-head">
+                      <span>{{ t("1. Buy {item} (limit order)", { item: flip.itemName }) }}</span>
+                      <span v-if="flip.playbook.buyRatioText" class="pb-ratio" :title="t('Faustus Market Ratio (I Want : I Have)')">{{ flip.playbook.buyRatioText }}</span>
+                    </div>
                     <div class="pb-step-sub">{{ flip.playbook.buyStepText }}</div>
                   </div>
                 </div>
                 <div class="pb-step">
                   <AppIcon name="scale" class="pb-icon" />
                   <div class="pb-step-text">
-                    <div class="pb-step-head">{{ t("2. Sell for {unit} (limit order)", { unit: flip.sellLabel }) }}</div>
+                    <div class="pb-step-head">
+                      <span>{{ t("2. Sell for {unit} (limit order)", { unit: flip.sellLabel }) }}</span>
+                      <span v-if="flip.playbook.sellRatioText" class="pb-ratio" :title="t('Faustus Market Ratio (I Want : I Have)')">{{ flip.playbook.sellRatioText }}</span>
+                    </div>
                     <div class="pb-step-sub">{{ flip.playbook.sellStepText }}</div>
                   </div>
                 </div>
@@ -415,11 +441,11 @@ onUnmounted(() => {
       <div class="tt-steps">
         <div class="tt-step">
           <span class="tt-num">1</span>
-          <span>{{ hoveredFlip.playbook.buyStepText }}</span>
+          <span>{{ hoveredFlip.playbook.buyStepText }}<span v-if="hoveredFlip.playbook.buyRatioText" class="tt-ratio"> ({{ hoveredFlip.playbook.buyRatioText }})</span></span>
         </div>
         <div class="tt-step">
           <span class="tt-num">2</span>
-          <span>{{ hoveredFlip.playbook.sellStepText }}</span>
+          <span>{{ hoveredFlip.playbook.sellStepText }}<span v-if="hoveredFlip.playbook.sellRatioText" class="tt-ratio"> ({{ hoveredFlip.playbook.sellRatioText }})</span></span>
         </div>
       </div>
       <div class="tt-summary">{{ hoveredFlip.playbook.summaryText }}</div>
@@ -775,6 +801,9 @@ onUnmounted(() => {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.pb-live-cross {
+  color: var(--warn);
+}
 .pb-steps {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -795,13 +824,34 @@ onUnmounted(() => {
   color: var(--accent);
 }
 .pb-step-text {
+  flex: 1;
   min-width: 0;
 }
 .pb-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
   font-size: calc(var(--u) * 0.8);
   color: var(--text);
   font-weight: 600;
   margin-bottom: 0.12em;
+}
+.pb-ratio {
+  flex: none;
+  padding: 0.04em 0.38em;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--accent);
+  font-size: calc(var(--u) * 0.72);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tt-ratio {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 .pb-step-sub {
   font-size: calc(var(--u) * 0.8);

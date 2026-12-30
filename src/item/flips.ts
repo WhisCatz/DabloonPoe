@@ -66,8 +66,12 @@ export interface FlipPlaybook {
   realizedProfitPct: number;
   /** Maximum buyUnit per item before this cycle stops being profitable. */
   breakEvenBuyRate: number;
-  /** Formatted break-even cap (e.g. "≤ 38.2 Exalted"). */
+  /** Formatted break-even cap (e.g. "≤ 38.2 Exalted" or "≤ 0.072 Chaos (≥ 13.9 : 1)"). */
   breakEvenBuyText: string;
+  /** Faustus-style Want : Have ratio for Step 1 (e.g. "25 : 1" or "1 : 19"). */
+  buyRatioText: string;
+  /** Faustus-style Want : Have ratio for Step 2 (e.g. "1 : 175" or "1 : 12"). */
+  sellRatioText: string;
   /** Formatted net profit label with currency name (e.g. "+1.3 Divine", "+42 Chaos"). */
   netProfitText: string;
   /** Step 1 instruction line matching Faustus left-to-right ("I Want ... · I Have ..."). */
@@ -97,6 +101,8 @@ export interface CurrencyFlip {
   sellRateText: string;
   /** Reference cross-rate text (e.g. "1 Divine = 373 Exalted"). */
   crossRateText: string;
+  /** Optional live cross-rate note when poe.ninja drifted >5% from the hourly digest (e.g. "live ≈ 13.4 Chaos"). */
+  liveCrossRateText?: string;
   /** Theoretical profit % from suggested rates. */
   profitPct: number;
   /** Hourly item volume on the buy leg. */
@@ -113,9 +119,11 @@ export interface CurrencyFlip {
   /** Formatted Fill Risk label (e.g. "Low (4%)", "Med (15%)"). */
   fillRiskText: string;
   liquidity: FlipLiquidity;
-  /** True when live poe.ninja reference price is >30% above suggested buyRate. */
+  /** True when live poe.ninja reference price is >15% above hourly digest buy target. */
   priceMoved: boolean;
-  /** Optional live reference note (e.g. "poe.ninja ≈ 34 Exalted"). */
+  /** True when Fast Fill anchored the suggested buy rate upward to live poe.ninja price. */
+  buyAnchoredToLive: boolean;
+  /** Optional live reference note (e.g. "poe.ninja ≈ 34 Exalted" or "poe.ninja ≈ 0.059 Chaos (17 : 1)"). */
   referenceBuyText?: string;
   /** Liquidity-weighted ranking score used to order results. */
   rankScore: number;
@@ -142,6 +150,8 @@ export interface FlipScanOptions {
   limit?: number;
   /** Optional live poe.ninja reference prices (English item name -> value in Exalted Orbs). */
   referencePrices?: Record<string, number>;
+  /** Optional live poe.ninja unit rates in Exalted Orbs (for cross-rate drift & buy-unit conversion). */
+  referenceUnitToEx?: Partial<Record<ExchangeUnitId, number>>;
   /** Optional clock override (ms) for deterministic digest age formatting in tests. */
   nowMs?: number;
 }
@@ -186,6 +196,13 @@ function formatCompactAmount(v: number): string {
   if (abs >= 100) return String(Math.round(v));
   if (abs >= 10) return v.toFixed(1).replace(/\.0$/, "");
   return v.toFixed(2).replace(/\.?0+$/, "");
+}
+
+/** Formats a Faustus Want : Have ratio normalized so the smaller side is 1 (e.g. "17 : 1", "1 : 19"). */
+export function formatFaustusRatio(want: number, have: number): string {
+  if (!Number.isFinite(want) || !Number.isFinite(have) || want <= 0 || have <= 0) return "";
+  if (want >= have) return `${formatCompactAmount(want / have)} : 1`;
+  return `1 : ${formatCompactAmount(have / want)}`;
 }
 
 /** Rejects legs whose hourly ratio bounds indicate fat-finger or wash-trade distortion. */
@@ -236,6 +253,7 @@ export function buildFlipPlaybook(
   sellRate: number,
   buyToEx: number,
   sellToEx: number,
+  maxItemsPerCycle = Infinity,
 ): FlipPlaybook | null {
   const candidates: { itemQty: number; sellQty: number }[] = [];
 
@@ -278,6 +296,7 @@ export function buildFlipPlaybook(
 
   for (let i = 0; i < candidates.length; i++) {
     const { itemQty, sellQty } = candidates[i]!;
+    if (itemQty > maxItemsPerCycle) continue;
     const buyQty = Math.max(1, Math.round(itemQty * buyRate));
     const sellErr = Math.abs(itemQty * sellRate - sellQty) / sellQty;
     const buyErr = Math.abs(itemQty * buyRate - buyQty) / buyQty;
@@ -295,7 +314,13 @@ export function buildFlipPlaybook(
   if (!best || best.netProfitInSellUnit <= 0) return null;
 
   const breakEvenBuyRate = (best.sellQty * sellToEx) / (best.itemQty * buyToEx);
-  const breakEvenBuyText = `≤ ${formatExchangeRate(breakEvenBuyRate)} ${buyUnit.label}`;
+  const breakEvenBase = `≤ ${formatExchangeRate(breakEvenBuyRate)} ${buyUnit.label}`;
+  const breakEvenBuyText =
+    breakEvenBuyRate < 1
+      ? `${breakEvenBase} (≥ ${formatFaustusRatio(1, breakEvenBuyRate)})`
+      : breakEvenBase;
+  const buyRatioText = formatFaustusRatio(best.itemQty, best.buyQty);
+  const sellRatioText = formatFaustusRatio(best.sellQty, best.itemQty);
   const netRounded = Math.round(best.netProfitInSellUnit * 100) / 100;
   const pctRounded = Math.round(best.realizedProfitPct * 10) / 10;
   const netProfitText = `+${formatCompactAmount(netRounded)} ${sellUnit.label}`;
@@ -312,6 +337,8 @@ export function buildFlipPlaybook(
     realizedProfitPct: pctRounded,
     breakEvenBuyRate,
     breakEvenBuyText,
+    buyRatioText,
+    sellRatioText,
     netProfitText,
     buyStepText,
     sellStepText,
@@ -409,7 +436,15 @@ export function findCurrencyFlips(
         const lowestLegVolume = hasVolumes ? Math.min(buyVol, sellVol) : 0;
         if (hasVolumes && lowestLegVolume < minVolume) continue;
 
-        const buyRate = suggestedLegRate("buy", mode, buyVwap, buyLow, buyHigh);
+        const digestBuyRate = suggestedLegRate("buy", mode, buyVwap, buyLow, buyHigh);
+        const refBuyToEx = positive(options.referenceUnitToEx?.[buyUnit.id]);
+        const refSellToEx = positive(options.referenceUnitToEx?.[sellUnit.id]);
+        const refInBuyUnit = refEx ? refEx / (refBuyToEx ?? buyToEx) : undefined;
+        const priceMoved = refInBuyUnit !== undefined && refInBuyUnit > digestBuyRate * 1.15;
+        // In Fast Fill mode, anchor buy price upward to fresher poe.ninja reference so stale
+        // hourly lowballs aren't recommended when the live market has moved higher.
+        const buyAnchoredToLive = mode === "fast" && refInBuyUnit !== undefined && refInBuyUnit > digestBuyRate;
+        const buyRate = buyAnchoredToLive ? refInBuyUnit : digestBuyRate;
 
         const buyCostEx = buyRate * buyToEx;
         const sellRevenueEx = sellRate * sellToEx;
@@ -418,7 +453,7 @@ export function findCurrencyFlips(
         const profitPct = ((sellRevenueEx - buyCostEx) / buyCostEx) * 100;
         if (profitPct < minProfitPct || profitPct > maxProfitPct) continue;
 
-        const playbook = buildFlipPlaybook(itemName, buyUnit, sellUnit, buyRate, sellRate, buyToEx, sellToEx);
+        const playbook = buildFlipPlaybook(itemName, buyUnit, sellUnit, buyRate, sellRate, buyToEx, sellToEx, maxItemsPerCycle);
         if (!playbook || playbook.realizedProfitPct < minProfitPct || playbook.realizedProfitPct > maxProfitPct) continue;
         if (playbook.itemQty > maxItemsPerCycle) continue;
 
@@ -427,11 +462,12 @@ export function findCurrencyFlips(
         const fill = fillRiskOf(rawFillRisk);
         const fillRiskPct = Math.max(1, Math.round(rawFillRisk));
 
-        const refInBuyUnit = refEx ? refEx / buyToEx : undefined;
-        const priceMoved = refInBuyUnit !== undefined && refInBuyUnit > buyRate * 1.3;
-        const referenceBuyText = refInBuyUnit !== undefined
-          ? `poe.ninja ≈ ${formatExchangeRate(refInBuyUnit)} ${buyUnit.label}`
-          : undefined;
+        const referenceBuyText =
+          refInBuyUnit !== undefined
+            ? refInBuyUnit < 1
+              ? `poe.ninja ≈ ${formatExchangeRate(refInBuyUnit)} ${buyUnit.label} (${formatFaustusRatio(1, refInBuyUnit)})`
+              : `poe.ninja ≈ ${formatExchangeRate(refInBuyUnit)} ${buyUnit.label}`
+            : undefined;
 
         const rankScore =
           Math.min(playbook.realizedProfitPct, 100) *
@@ -445,6 +481,18 @@ export function findCurrencyFlips(
             crossUnitsPerSell >= 1
               ? `1 ${sellUnit.label} = ${formatExchangeRate(crossUnitsPerSell)} ${buyUnit.label}`
               : `1 ${buyUnit.label} = ${formatExchangeRate(buyToEx / sellToEx)} ${sellUnit.label}`;
+
+          let liveCrossRateText: string | undefined;
+          if (refBuyToEx && refSellToEx) {
+            const liveUnitsPerSell = refSellToEx / refBuyToEx;
+            const drift = Math.abs(liveUnitsPerSell - crossUnitsPerSell) / crossUnitsPerSell;
+            if (drift > 0.05) {
+              liveCrossRateText =
+                crossUnitsPerSell >= 1
+                  ? `live ≈ ${formatExchangeRate(liveUnitsPerSell)} ${buyUnit.label}`
+                  : `live ≈ ${formatExchangeRate(refBuyToEx / refSellToEx)} ${sellUnit.label}`;
+            }
+          }
 
           bestForItem = {
             itemName,
@@ -461,6 +509,7 @@ export function findCurrencyFlips(
             sellRate,
             sellRateText: `${formatExchangeRate(sellRate)} ${sellUnit.label} / item`,
             crossRateText,
+            liveCrossRateText,
             profitPct: Math.round(profitPct * 10) / 10,
             buyVolume: buyVol,
             sellVolume: sellVol,
@@ -471,6 +520,7 @@ export function findCurrencyFlips(
             fillRiskText: fill.text,
             liquidity: liquidityOf(lowestLegVolume),
             priceMoved,
+            buyAnchoredToLive,
             referenceBuyText,
             rankScore,
             playbook,
