@@ -356,16 +356,16 @@ describe("rarity filter", () => {
   it("searches the rarity picked, or every rarity but unique", () => {
     expect(rarityOf("magic")).toBe("magic");
     expect(rarityOf("any")).toBe("nonunique");
-    expect(rarityOf(undefined)).toBe("nonunique");
+    expect(rarityOf(undefined)).toBe("rare");
   });
-  it("starts with a Normal or Magic item's own rarity by default, or as the options say", () => {
+  it("starts with the item's own rarity by default, or as the options say", () => {
     const option = (q: object) => (q as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters.type_filters.filters.rarity.option;
     const start = (rarity: "Normal" | "Magic" | "Rare", rarityFilter?: TradeOptions["rarityFilter"]) =>
       option(tradeSearch({ ...rare, rarity }, modData as unknown as ModData, rarityFilter ? { rarityFilter } : {}).query);
-    for (const filter of [undefined, "normal-magic"] as const)
-      expect([start("Normal", filter), start("Magic", filter), start("Rare", filter)]).toEqual(["normal", "magic", "nonunique"]);
+    for (const filter of [undefined, "item"] as const)
+      expect([start("Normal", filter), start("Magic", filter), start("Rare", filter)]).toEqual(["normal", "magic", "rare"]);
+    expect([start("Normal", "normal-magic"), start("Magic", "normal-magic"), start("Rare", "normal-magic")]).toEqual(["normal", "magic", "nonunique"]);
     expect([start("Normal", "none"), start("Magic", "none"), start("Rare", "none")]).toEqual(["nonunique", "nonunique", "nonunique"]);
-    expect([start("Normal", "item"), start("Magic", "item"), start("Rare", "item")]).toEqual(["normal", "magic", "rare"]);
     expect(option(tradeSearch(item, modData as unknown as ModData).query)).toBe("unique");
     expect(option(tradeSearch({ ...rare, rarity: "Normal" }, modData as unknown as ModData, { rarity: "any" }).query)).toBe("nonunique");
   });

@@ -25,6 +25,7 @@ import { LEAGUE_UNKNOWN } from "../league";
 import { affixSlots, isSimpleCopy, type ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
+  DEFAULT_UPGRADE_MIN_PERCENT,
   GEM_STATES,
   ITEM_STATES,
   presetPicks,
@@ -34,6 +35,7 @@ import {
   tradeQuery,
   tradeRows,
   tradeUrl,
+  upgradeSearch,
   type Picks,
   type Preset,
   type RowGroup,
@@ -420,11 +422,10 @@ const affixSummary = computed(() => {
     title: detail,
   };
 });
-/** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
+/** Secondary filters (Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
 const activeSecondaryCount = computed(() => {
   let n = 0;
-  if (!found.value.unique && rarity.value !== "any") n++;
   for (const s of props.item.gem ? GEM_STATES : ITEM_STATES) if (states.value[s.id] !== "any") n++;
   if (totalSocketRow.value && picks.value[totalSocketRow.value.key]?.checked) n++;
   if (maxRequiredLevel.value) n++;
@@ -746,7 +747,45 @@ watch([found, () => props.league], () => {
   }
 }, { immediate: true });
 
-const rightTab = ref<"info" | "trade" | "wiki">("trade");
+const rightTab = ref<"info" | "trade" | "wiki" | "upgrade">("trade");
+const UPGRADE_BUMPS = [105, 110, 115, 120] as const;
+const upgradeMinPercent = ref<number>(DEFAULT_UPGRADE_MIN_PERCENT);
+const canUpgrade = computed(() => found.value.searchable && !props.item.gem && found.value.category !== "map.waystone");
+const upgradePreview = computed(() =>
+  canUpgrade.value ? upgradeSearch(props.item, modData, opts.value, props.rules, upgradeMinPercent.value) : null,
+);
+const upgradeRows = computed(() => {
+  const prev = upgradePreview.value;
+  if (!prev) return [];
+  return prev.found.rows
+    .filter((r) => prev.picks[r.key]?.checked)
+    .map((r) => {
+      const p = prev.picks[r.key]!;
+      return { row: r, min: p.min, max: p.max };
+    });
+});
+function openUpgradeSearch() {
+  if (!upgradePreview.value || !props.league || props.league === LEAGUE_UNKNOWN) return;
+  openUrl(tradeUrl(upgradePreview.value.query, props.league));
+}
+function applyUpgradeSearch() {
+  const prev = upgradePreview.value;
+  if (!prev) return;
+  sameBase.value = false;
+  rarity.value = "any";
+  useItemLevel.value = false;
+  useQuality.value = false;
+  maxRequiredLevel.value = false;
+  states.value = startStates();
+  const next: Picks = {};
+  for (const r of found.value.rows) {
+    const p = prev.picks[r.key];
+    next[r.key] = p ? { ...p } : { checked: false };
+  }
+  picks.value = next;
+  rightTab.value = "trade";
+  searchPrices();
+}
 watch(() => props.item, () => {
   rightTab.value = "trade";
 });
@@ -855,6 +894,15 @@ const chaosToExText = computed(() => {
                 :title="t('Above the usual {usual} sockets for this item', { usual: socketRow.usual })"
               >{{ t("exceptional") }}</span>
             </label>
+            <label v-if="!found.unique" class="check base rarity-pick" :title="t('Only items of this rarity, as on the trade site')">
+              {{ t("Rarity") }}
+              <select v-model="rarity" class="rarity">
+                <option value="any">{{ t("Any") }}</option>
+                <option value="normal">{{ t("Normal") }}</option>
+                <option value="magic">{{ t("Magic") }}</option>
+                <option value="rare">{{ t("Rare") }}</option>
+              </select>
+            </label>
             <p v-if="(useItemLevel && minimumItemLevel === undefined) || (useQuality && minimumQuality === undefined)" class="warn">{{ t("Enter 1–100.") }}</p>
           </div>
 
@@ -866,15 +914,6 @@ const chaosToExText = computed(() => {
               <span v-if="currencyStale" class="stale-dot" :title="t('Press Search prices to apply a change.')">•</span>
             </button>
             <div v-if="filtersOpen" class="drawer-body">
-              <label v-if="!found.unique" class="check" :title="t('Only items of this rarity, as on the trade site')">
-                {{ t("Rarity") }}
-                <select v-model="rarity" class="rarity">
-                  <option value="any">{{ t("Any") }}</option>
-                  <option value="normal">{{ t("Normal") }}</option>
-                  <option value="magic">{{ t("Magic") }}</option>
-                  <option value="rare">{{ t("Rare") }}</option>
-                </select>
-              </label>
               <label v-for="s in item.gem ? GEM_STATES : ITEM_STATES" :key="s.id" class="check">
                 {{ t(s.label) }}
                 <select v-model="states[s.id]" class="rarity">
@@ -1048,6 +1087,9 @@ const chaosToExText = computed(() => {
             <button type="button" role="tab" :aria-selected="rightTab === 'wiki'" :class="{ active: rightTab === 'wiki' }" @click="rightTab = 'wiki'">
               {{ t("Wiki") }}
             </button>
+            <button v-if="canUpgrade" type="button" role="tab" :aria-selected="rightTab === 'upgrade'" :class="{ active: rightTab === 'upgrade' }" @click="rightTab = 'upgrade'">
+              {{ t("Upgrade") }}
+            </button>
           </div>
         </div>
 
@@ -1097,7 +1139,50 @@ const chaosToExText = computed(() => {
           </button>
         </div>
 
-        <!-- TAB 3: TRADE LISTINGS -->
+        <!-- TAB 3: UPGRADE -->
+        <div v-else-if="rightTab === 'upgrade'" class="upgrade-tab">
+          <div class="wiki-body">
+            <h3>{{ t("Find an Upgrade") }}</h3>
+            <p class="wiki-meta">
+              {{ t("Searches for a stronger {cls} with scaled stat minimums.", { cls: item.itemClass }) }}
+            </p>
+            <div class="upgrade-bumps" role="group" :aria-label="t('Upgrade threshold')">
+              <span class="upgrade-bump-label">{{ t("Target") }}</span>
+              <button
+                v-for="pct in UPGRADE_BUMPS"
+                :key="pct"
+                type="button"
+                class="upgrade-bump-btn"
+                :class="{ active: upgradeMinPercent === pct }"
+                @click="upgradeMinPercent = pct"
+              >
+                +{{ pct - 100 }}%
+              </button>
+            </div>
+            <div v-if="upgradeRows.length" class="wiki-section">
+              <div class="info-group-title">{{ t("Upgrade criteria ({n})", { n: upgradeRows.length }) }}</div>
+              <div v-for="entry in upgradeRows" :key="`upg-${entry.row.key}`" class="info-row">
+                <span class="info-text">{{ isComputed(entry.row) ? t(entry.row.label) : entry.row.label }}</span>
+                <span v-if="entry.min !== undefined || entry.max !== undefined" class="upgrade-target">
+                  <template v-if="entry.min !== undefined">≥ {{ entry.min }}</template>
+                  <template v-else-if="entry.max !== undefined">≤ {{ entry.max }}</template>
+                </span>
+              </div>
+            </div>
+            <p v-else class="wiki-meta">{{ t("No scalable stats detected on this item.") }}</p>
+          </div>
+          <div class="upgrade-actions">
+            <button type="button" class="primary wiki-open" :disabled="!upgradePreview || !league || league === LEAGUE_UNKNOWN" @click="openUpgradeSearch">
+              <span>{{ t("Open on Trade Site") }}</span>
+              <AppIcon name="external-link" />
+            </button>
+            <button type="button" class="wiki-open" :disabled="!upgradePreview" @click="applyUpgradeSearch">
+              <span>{{ t("Search in Overlay") }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 4: TRADE LISTINGS -->
         <template v-else>
           <!-- TOP 3-ZONE ESTIMATED VALUE CAPSULE -->
           <div v-if="results && ballpark && opts.showEstimate !== false" class="estimate-card est-strip" :class="{ 'has-conv': ballpark.conversions.length > 0 }">
@@ -1110,10 +1195,6 @@ const chaosToExText = computed(() => {
               <span class="est-range-meta">
                 <template v-if="ballpark.note">{{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}</template>
                 <template v-else>{{ t("{n} matched", { n: results.total.toLocaleString() }) }}</template>
-                <span v-if="rateLimit" class="rate-inline" :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }">
-                  <template v-if="rateLimit.blockedSecs > 0">{{ t("Wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
-                  <template v-else>API {{ rateLimit.used }}/{{ rateLimit.max }}</template>
-                </span>
               </span>
             </div>
             <div class="est-zone-rel" :title="reliabilityHint">
@@ -1245,8 +1326,8 @@ const chaosToExText = computed(() => {
             <template v-else>{{ t("Tick modifiers on the left and press Search.") }}</template>
           </p>
 
-          <div v-if="(rateLimit && !(results && ballpark && opts.showEstimate !== false)) || divineExchange" class="right-foot">
-            <div v-if="rateLimit && !(results && ballpark && opts.showEstimate !== false)" class="rate-bar">
+          <div v-if="rateLimit || divineExchange" class="right-foot">
+            <div v-if="rateLimit" class="rate-bar">
               <span
                 class="rate-pill"
                 :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
@@ -1270,7 +1351,7 @@ const chaosToExText = computed(() => {
                 type="button"
                 class="exchange-toggle"
                 :aria-expanded="exchangeOpen"
-                :title="t('GGG Currency Exchange hourly direct pairs ({window}) — click to expand', { window: divineExchange.windowLabel })"
+                :title="t('Currency exchange rates — click to expand')"
                 @click="exchangeOpen = !exchangeOpen"
               >
                 <AppIcon :name="exchangeOpen ? 'chevron-down' : 'chevron-right'" />
@@ -1282,7 +1363,7 @@ const chaosToExText = computed(() => {
                   </template>
                 </span>
                 <span v-if="divineExchange.spreadText && divineExchange.bestBuy" class="ex-save">
-                  {{ t("Buy {unit} · −{save}", { unit: divineExchange.bestBuy.short, save: divineExchange.spreadText }) }}
+                  {{ t("Cheaper in {unit} (−{save})", { unit: divineExchange.bestBuy.short, save: divineExchange.spreadText }) }}
                 </span>
               </button>
               <div v-if="exchangeOpen" class="exchange-body">
@@ -1299,8 +1380,9 @@ const chaosToExText = computed(() => {
                   </span>
                   <span class="ex-val">
                     <strong>{{ r.rateText }}</strong>
-                    <span v-if="r.bestBuy" class="ex-tag buy">{{ t("Best buy") }}</span>
-                    <span v-else-if="r.bestSell" class="ex-tag sell">{{ t("Best sell") }}</span>
+                    <span v-if="r.unit !== 'exalted' && r.equivalentEx" class="ex-eq">(≈ {{ formatExchangeRate(r.equivalentEx) }} ex)</span>
+                    <span v-if="r.bestBuy" class="ex-tag buy">{{ t("Buy Div") }}</span>
+                    <span v-else-if="r.bestSell" class="ex-tag sell">{{ t("Sell Div") }}</span>
                   </span>
                 </div>
                 <div v-if="chaosToExText" class="exchange-row">
@@ -1310,11 +1392,8 @@ const chaosToExText = computed(() => {
                   </span>
                   <span class="ex-val"><strong>{{ chaosToExText }}</strong></span>
                 </div>
-                <div class="exchange-foot">
-                  <span>{{ t("GGG hourly · {window}", { window: divineExchange.windowLabel }) }}</span>
-                  <span v-if="divineExchange.spreadText && divineExchange.bestBuy">
-                    {{ t("Save {save} buying w/ {buy}", { save: divineExchange.spreadText, buy: divineExchange.bestBuy.short }) }}
-                  </span>
+                <div v-if="divineExchange.spreadText && divineExchange.bestBuy && divineExchange.bestSell" class="exchange-foot">
+                  <span>{{ t("Buy Div w/ {buy} · Sell Div for {sell} (+{save})", { buy: divineExchange.bestBuy.short, sell: divineExchange.bestSell.short, save: divineExchange.spreadText }) }}</span>
                 </div>
               </div>
             </div>
@@ -1348,6 +1427,7 @@ p { margin: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
 .core-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.28em 0.75em; padding: 0.32em 0.55em; }
 .core-filters .ilvl { justify-self: end; }
+.core-filters .rarity-pick select { padding-block: 0.08em; font-size: calc(var(--u) * 0.82); }
 .core-filters .base-name { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; color: var(--text); }
 .core-filters .warn { grid-column: 1 / -1; color: var(--warn); font-size: calc(var(--u) * 0.82); }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
@@ -1411,7 +1491,7 @@ p { margin: 0; }
 .sub-tabs button:hover:not(.active) { color: var(--text); background: transparent; }
 .sub-tabs button.active { color: var(--text); border-bottom-color: var(--silver); background: transparent; }
 
-.info-tab, .wiki-tab { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5em; padding: 0.2em 0.1em; }
+.info-tab, .wiki-tab, .upgrade-tab { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5em; padding: 0.2em 0.1em; }
 .info-meta { display: flex; flex-wrap: wrap; gap: 0.45em; font-size: calc(var(--u) * 0.82); color: var(--muted); padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
 .info-group { display: flex; flex-direction: column; gap: 0.18em; }
 .info-group-title { font-family: var(--font-display); font-size: calc(var(--u) * 0.98); font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
@@ -1424,6 +1504,12 @@ p { margin: 0; }
 .wiki-section { display: flex; flex-direction: column; gap: 0.2em; padding-top: 0.25em; border-top: 1px solid var(--line); }
 .wiki-line { font-size: calc(var(--u) * 0.86); color: var(--text2); }
 .wiki-open { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4em; padding: 0.4em 0.85em; font-size: calc(var(--u) * 0.88); font-weight: 600; }
+.upgrade-bumps { display: flex; align-items: center; gap: 0.3em; flex-wrap: wrap; }
+.upgrade-bump-label { font-size: calc(var(--u) * 0.82); color: var(--muted); margin-right: 0.15em; }
+.upgrade-bump-btn { padding: 0.18em 0.52em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.8); font-weight: 600; font-variant-numeric: tabular-nums; }
+.upgrade-bump-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--field)); color: var(--accent); }
+.upgrade-target { flex: none; font-size: calc(var(--u) * 0.82); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.upgrade-actions { display: flex; flex-wrap: wrap; gap: 0.4em; }
 
 /* Top 3-zone Estimated Value capsule (above search listings) */
 .estimate-card { position: relative; z-index: 6; flex: none; padding: 0.45em 0.7em; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); }
@@ -1436,9 +1522,6 @@ p { margin: 0; }
 .est-range-val { font-size: calc(var(--u) * 0.8); color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .est-range-val strong { color: var(--text); font-weight: 600; }
 .est-range-meta { display: flex; align-items: center; gap: 0.55em; font-size: calc(var(--u) * 0.74); color: var(--muted); font-variant-numeric: tabular-nums; }
-.rate-inline { font-family: var(--font); color: var(--muted); }
-.rate-inline.warn { color: var(--warn); }
-.rate-inline.bad { color: var(--bad); font-weight: 600; }
 .est-zone-rel { display: inline-flex; align-items: center; gap: 0.32em; font-size: calc(var(--u) * 0.8); cursor: help; white-space: nowrap; }
 .rel-dot { width: 0.62em; height: 0.62em; border-radius: 50%; border: 1px solid var(--silver); flex: none; }
 .rel-dot.high { background: var(--good); }
@@ -1509,6 +1592,7 @@ p { margin: 0; }
 .exchange-row .ex-cur img { width: 1.2em; height: 1.2em; object-fit: contain; flex: none; }
 .exchange-row .ex-val { display: inline-flex; align-items: center; gap: 0.35em; color: var(--text); white-space: nowrap; }
 .exchange-row .ex-val strong { font-weight: 700; }
+.exchange-row .ex-eq { font-size: calc(var(--u) * 0.74); color: var(--muted); }
 .exchange-row .ex-tag { padding: 0.02em 0.36em; border-radius: 3px; font-size: calc(var(--u) * 0.68); font-weight: 700; line-height: 1.2; }
 .exchange-row .ex-tag.buy { background: color-mix(in srgb, var(--info) 20%, var(--field)); color: var(--info); }
 .exchange-row .ex-tag.sell { background: color-mix(in srgb, var(--good) 22%, var(--field)); color: var(--good); }

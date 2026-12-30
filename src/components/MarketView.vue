@@ -94,7 +94,6 @@ watch([one, stack, sparkline, exchange], layout);
       <div v-if="exchange" class="pane exchange">
         <div class="ex-head">
           <span class="ex-title">{{ t("Currency Exchange") }}</span>
-          <span class="ex-window">{{ exchange.windowLabel }}</span>
         </div>
         <div
           v-for="r in exchange.rows"
@@ -114,9 +113,8 @@ watch([one, stack, sparkline, exchange], layout);
           </span>
         </div>
         <p v-if="exchange.spreadText && exchange.bestBuy && exchange.bestSell" class="ex-spread">
-          {{ t("Buy w/ {buy} · Sell → {sell} ({spread})", { buy: exchange.bestBuy.short, sell: exchange.bestSell.short, spread: exchange.spreadText }) }}
+          {{ t("Buy w/ {buy} · Sell for {sell} (+{spread})", { buy: exchange.bestBuy.short, sell: exchange.bestSell.short, spread: exchange.spreadText }) }}
         </p>
-        <p class="ex-foot">{{ t("GGG hourly direct pairs · excl. gold") }}</p>
       </div>
     </div>
 
