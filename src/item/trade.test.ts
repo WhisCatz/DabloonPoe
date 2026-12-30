@@ -1018,7 +1018,7 @@ Gain 47(41-53) Life per Enemy Killed`)!;
     const ticked = { ...simPicks, "t-pseudo_number_of_empty_prefix_mods": { checked: true, min: 1 } };
     const q = tradeQuery(foundMagic, ticked, OPTIONS, openMagic) as { query: { stats: { filters: { id: string; value?: { min?: number } }[] }[] } };
     const filters = q.query.stats.flatMap((g) => g.filters);
-    expect(filters).toContainEqual({ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 } });
+    expect(filters).toContainEqual({ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 }, disabled: false });
     expect(relaxPicks(foundMagic, ticked, 20)["t-pseudo_number_of_empty_prefix_mods"]?.min).toBe(1);
 
     // Simple copies (Ctrl+C without headers) and Uniques never emit open affix rows.
