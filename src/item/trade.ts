@@ -1207,17 +1207,9 @@ function isDiscreteUpgradeRow(r: TradeRow, byKey: Map<string, TradeRow>): boolea
   );
 }
 
-/** Build a trade-site upgrade search for an equipped item, scaling kept stats by `upgradeMinPercent` (default 105%). */
-export function upgradeSearch(
-  item: ParsedItem,
-  data: ModData,
-  options: Partial<TradeOptions> = {},
-  rules?: ItemRules,
-  upgradeMinPercent?: number,
-): { query: object; found: TradeRows; picks: Picks } {
-  const found = tradeRows(item, data);
-  const pct = clampUpgradeMinPercent(upgradeMinPercent);
-  const opts: TradeOptions = {
+/** Options normalized for upgrade searches (same item class, any rarity/state, totals mode). */
+export function upgradeTradeOptions(options: Partial<TradeOptions> = {}): TradeOptions {
+  return {
     ...DEFAULT_TRADE_OPTIONS,
     ...options,
     sameBase: false,
@@ -1230,8 +1222,36 @@ export function upgradeSearch(
     totals: "total",
     minPercent: 100,
   };
-  const picks = presetPicks(found, "similar", opts);
+}
+
+/** Scales numeric upgrade bounds on all rows (checked and unchecked) while keeping discrete counts/skills exact. */
+export function scaleUpgradePicks(found: TradeRows, picks: Picks, upgradeMinPercent?: number): Picks {
+  const pct = clampUpgradeMinPercent(upgradeMinPercent);
   const byKey = new Map(found.rows.map((r) => [r.key, r]));
+  const next: Picks = {};
+  for (const r of found.rows) {
+    const p = picks[r.key] ?? { checked: false };
+    if (isDiscreteUpgradeRow(r, byKey)) {
+      next[r.key] = { ...p };
+      continue;
+    }
+    const val = upgradeMinimum(r.value, pct, r.negative);
+    next[r.key] = val < 0 && !r.negative ? { ...p, min: undefined, max: val } : { ...p, min: val, max: undefined };
+  }
+  return next;
+}
+
+/** Build a trade-site upgrade search for an equipped item, scaling kept stats by `upgradeMinPercent` (default 105%). */
+export function upgradeSearch(
+  item: ParsedItem,
+  data: ModData,
+  options: Partial<TradeOptions> = {},
+  rules?: ItemRules,
+  upgradeMinPercent?: number,
+): { query: object; found: TradeRows; picks: Picks } {
+  const found = tradeRows(item, data);
+  const opts = upgradeTradeOptions(options);
+  const picks = presetPicks(found, "similar", opts);
 
   if (!found.unique && rules && found.category !== "map.waystone") {
     const cutoff: AutoTickRank = opts.autoTickPremium === false ? "off" : (opts.autoTickRank ?? "A");
@@ -1282,15 +1302,8 @@ export function upgradeSearch(
     }
   }
 
-  // Scale checked numeric stats to the upgrade threshold while keeping discrete counts/skills exact.
-  for (const r of found.rows) {
-    const p = picks[r.key];
-    if (!p?.checked || isDiscreteUpgradeRow(r, byKey)) continue;
-    const val = upgradeMinimum(r.value, pct, r.negative);
-    picks[r.key] = val < 0 && !r.negative ? { ...p, min: undefined, max: val } : { ...p, min: val, max: undefined };
-  }
-
-  return { query: tradeQuery(found, picks, opts, item, true), found, picks };
+  const scaled = scaleUpgradePicks(found, picks, upgradeMinPercent);
+  return { query: tradeQuery(found, scaled, opts, item, true), found, picks: scaled };
 }
 
 /** Address opening a search on the official trade site, for a league ("Standard"…). */
