@@ -1,6 +1,6 @@
 [package]
 name = "dabloon-poe"
-version = "0.5.0"
+version = "0.5.1"
 description = "DabloonPoe: a Path of Exile 2 price-checking overlay"
 authors = ["andyanthoine"]
 edition = "2024"
