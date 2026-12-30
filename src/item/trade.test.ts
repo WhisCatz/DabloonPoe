@@ -1127,7 +1127,7 @@ describe("upgradeSearch", () => {
     ].join("\n"))!;
     expect(shield.defences?.block).toBe(26);
     const sFound = tradeRows(shield, data);
-    const sPicks = presetPicks(sFound, "similar", OPTIONS);
+    const sPicks = presetPicks(sFound, "similar", { ...OPTIONS, alwaysTick: ["defences"] });
     expect(sFound.rows.find((r) => r.key === "d-block")).toMatchObject({ group: "defence", target: { kind: "equipment", id: "block" }, value: 26 });
     expect(sPicks["d-block"]?.checked).toBe(false);
     expect(sPicks["d-ar"]?.checked).toBe(true);
