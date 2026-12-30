@@ -928,36 +928,40 @@ const chaosToExText = computed(() => {
               {{ t("Item Level") }}
               <input v-model="itemLevelInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Item level minimum')" @click.stop />
             </label>
-            <label v-if="!item.gem && !item.qualityType" class="check base">
-              <input v-model="useQuality" type="checkbox" />
-              {{ t("Quality") }}
-              <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
+            <div v-if="!item.gem && !item.qualityType" class="core-field">
+              <label class="check base">
+                <input v-model="useQuality" type="checkbox" />
+                {{ t("Quality") }}
+                <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
+              </label>
               <span
                 v-if="found.exceptionalQuality !== undefined"
                 class="note exceptional"
                 :title="t('Above the usual {usual}% quality cap', { usual: found.exceptionalQuality })"
               >{{ t("exceptional") }}</span>
-            </label>
-            <label v-if="socketRow" class="check base ilvl" :title="t('Augmentable Sockets (minimum)')">
-              <input type="checkbox" :checked="picks[socketRow.key]?.checked" @change="toggle(socketRow)" />
-              {{ t("Sockets") }}
-              <input
-                class="level"
-                type="number"
-                min="1"
-                max="6"
-                step="1"
-                :value="picks[socketRow.key]?.min ?? socketRow.value"
-                :aria-label="t('Sockets minimum')"
-                @change="setBound(socketRow, 'min', ($event.target as HTMLInputElement).value)"
-                @click.stop
-              />
+            </div>
+            <div v-if="socketRow" class="core-field ilvl">
+              <label class="check base" :title="t('Augmentable Sockets (minimum)')">
+                <input type="checkbox" :checked="picks[socketRow.key]?.checked" @change="toggle(socketRow)" />
+                {{ t("Sockets") }}
+                <input
+                  class="level"
+                  type="number"
+                  min="1"
+                  max="6"
+                  step="1"
+                  :value="picks[socketRow.key]?.min ?? socketRow.value"
+                  :aria-label="t('Sockets minimum')"
+                  @change="setBound(socketRow, 'min', ($event.target as HTMLInputElement).value)"
+                  @click.stop
+                />
+              </label>
               <span
                 v-if="socketRow.usual !== undefined"
                 class="note exceptional"
                 :title="t('Above the usual {usual} sockets for this item', { usual: socketRow.usual })"
               >{{ t("exceptional") }}</span>
-            </label>
+            </div>
             <label v-if="!found.unique" class="check base rarity-pick" :title="t('Only items of this rarity, as on the trade site')">
               {{ t("Rarity") }}
               <select v-model="rarity" class="rarity">
@@ -1516,8 +1520,11 @@ p { margin: 0; }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 0.55em; flex: 1; min-height: 0; }
 .trade-left { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
-.core-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.28em 0.75em; padding: 0.32em 0.55em; }
+.core-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.28em 0.75em; padding: 0.32em 0.55em; }
 .core-filters .ilvl { justify-self: end; }
+.core-field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.14em; min-width: 0; }
+.core-field.ilvl { align-items: flex-end; }
+.core-field .note.exceptional { margin-left: 0; }
 .core-filters .rarity-pick select { padding-block: 0.08em; font-size: calc(var(--u) * 0.82); }
 .core-filters .base-name { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; color: var(--text); }
 .core-filters .warn { grid-column: 1 / -1; color: var(--warn); font-size: calc(var(--u) * 0.82); }

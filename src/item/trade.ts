@@ -1123,9 +1123,13 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   } else if (flexibleFilters.length) {
     filters.push(...flexibleFilters);
   }
-  const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : "nonunique";
-  const typeFilters: Record<string, unknown> = { rarity: { option: rarity } };
-  if (byCategory) typeFilters.category = { option: found.category };
+  const rarity = found.unique ? "unique" : options.rarity && options.rarity !== "any" ? options.rarity : undefined;
+  const typeFilters: Record<string, unknown> = {
+    ...(rarity ? { rarity: { option: rarity } } : {}),
+    ...(byCategory ? { category: { option: found.category } } : {}),
+    ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}),
+    ...(Number.isInteger(options.minQuality) && options.minQuality! >= 1 && options.minQuality! <= 100 && !item.qualityType ? { quality: { min: options.minQuality } } : {}),
+  };
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
   const states = { ...startStates(), ...options.states };
   const asked = ITEM_STATES.filter((s) => states[s.id] !== "any").map((s) => [s.id, { option: states[s.id] }]);
@@ -1133,13 +1137,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     status: { option: status },
     stats: [{ type: "and", filters }, ...either],
     filters: {
-      type_filters: {
-        filters: {
-          ...typeFilters,
-          ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}),
-          ...(Number.isInteger(options.minQuality) && options.minQuality! >= 1 && options.minQuality! <= 100 && !item.qualityType ? { quality: { min: options.minQuality } } : {}),
-        },
-      },
+      ...(Object.keys(typeFilters).length ? { type_filters: { filters: typeFilters } } : {}),
       ...(asked.length ? { misc_filters: { filters: Object.fromEntries(asked) } } : {}),
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
