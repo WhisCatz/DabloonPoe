@@ -23,6 +23,32 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.5.1",
+  "kind": "features",
+  "title": {
+    "en": "Regex Presets, Fast Fill Currency Flips & Trade Overlay Polish",
+    "fr": "Regex Presets, Fast Fill Currency Flips & Trade Overlay Polish"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "New Regex presets tab (Options → Regex): save PoE2 vendor and stash highlight regexes with custom shortcuts that focus the search box (Ctrl+F), paste the regex, and restore your clipboard.",
+          "fr": "New Regex presets tab (Options → Regex): save PoE2 vendor and stash highlight regexes with custom shortcuts that focus the search box (Ctrl+F), paste the regex, and restore your clipboard."
+        },
+        {
+          "en": "Currency Flips & Faustus Playbook: added Fast Fill mode, ratio bounds, and clearer Faustus ratio formatting for more reliable flip routes.",
+          "fr": "Currency Flips & Faustus Playbook: added Fast Fill mode, ratio bounds, and clearer Faustus ratio formatting for more reliable flip routes."
+        },
+        {
+          "en": "Price Check & Market polish: cleaner Trade header layout and muted filter hierarchy, refined currency popup and Currency Exchange copy, clearer recovery action buttons, and hidden Q20 badge clutter.",
+          "fr": "Price Check & Market polish: cleaner Trade header layout and muted filter hierarchy, refined currency popup and Currency Exchange copy, clearer recovery action buttons, and hidden Q20 badge clutter."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.5.0",
   "kind": "features",
   "title": {

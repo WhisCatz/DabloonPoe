@@ -15,7 +15,8 @@ A lightweight, compact Path of Exile 2 price-checking overlay for Windows.
 - **Smart filters & Ridge meta-weights** — Pseudo Filters (resistances, life, attributes, added elemental attacks, Waystone modifiers), Fractured / Desecrated / Crafted / Twice Corrupted / Quality filters, flexible rare mod matching (`≥ K of N`), league-meta stat weighting, and a configurable Relax (`-10%`) button.
 - **Find Upgrade & Gear Comparison** — 2-column side-by-side gear comparison, build-profile stat rank badges (`S+` / `S` / `A` / `B` / `C`), interactive Core/Optional stat checkboxes, and one-click trade upgrade searches.
 - **Zero-login Stash Value** — on-demand specialty stash tab scanner priced with `poe.ninja`, with searchable stash overview and on-tab value badges.
-- **Currency Flips & Faustus Playbook** — read-only top Divine/Chaos cross-currency routes from GGG's hourly Currency Exchange digest with stock and fill-risk filtering.
+- **Currency Flips & Faustus Playbook** — read-only top Divine/Chaos cross-currency routes from GGG's hourly Currency Exchange digest with Fast Fill mode, stock, and fill-risk filtering.
+- **Regex presets** — save vendor/stash highlight regexes with custom in-game paste shortcuts (`Options → Regex`).
 - **Expedition cheatsheet & Well of Souls OCR** — quick-reference overlay (`Ctrl + G`) for remnants and Island Rumours, plus on-screen tier/rank reading.
 - **Ashen Reliquary & Vellum themes** — dark and light themes with compact Obsidian-style 2-column Settings.
 - **Signed in-app updates** — optional automatic update checks on launch (toggleable in **Options → About**) with release summaries and Ed25519 signature verification.
