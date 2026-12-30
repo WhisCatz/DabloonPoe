@@ -2,7 +2,21 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import {
+  DEFAULT_TRADE_OPTIONS,
+  clampUpgradeMinPercent,
+  presetPicks,
+  tickedTiers,
+  tradeQuery,
+  tradeRows,
+  tradeSearch,
+  tradeUrl,
+  upgradeMinimum,
+  upgradeSearch,
+  type AlwaysTick,
+  type TradeOptions,
+  type TradeRow,
+} from "./trade";
 
 /** These tests were written for 90 %, "by total", and empty alwaysTick: kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, alwaysTick: [] as AlwaysTick[] };
@@ -1034,6 +1048,60 @@ Item Level: 82
     expect(tradeRows(parseItem(uniqueBelt)!, data).rows.some((r) => r.key.includes("empty_"))).toBe(false);
   });
 });
+
+describe("upgradeSearch", () => {
+  it("clamps upgrade minimum percent to [100, 200] with default 105", () => {
+    expect(clampUpgradeMinPercent(undefined)).toBe(105);
+    expect(clampUpgradeMinPercent(Number.NaN)).toBe(105);
+    expect(clampUpgradeMinPercent(80)).toBe(100);
+    expect(clampUpgradeMinPercent(105.4)).toBe(105);
+    expect(clampUpgradeMinPercent(250)).toBe(200);
+  });
+
+  it("scales numeric upgrade minimums upward while keeping small values exact", () => {
+    expect(upgradeMinimum(100, 105)).toBe(105);
+    expect(upgradeMinimum(100, 100)).toBe(100);
+    expect(upgradeMinimum(40, 105)).toBe(42);
+    expect(upgradeMinimum(10, 105)).toBe(11);
+    expect(upgradeMinimum(3, 105)).toBe(3);
+    expect(upgradeMinimum(1.5, 110)).toBe(1.5);
+    expect(upgradeMinimum(-20, 105, true)).toBe(-19);
+    expect(upgradeMinimum(-20, 105, false)).toBe(-21);
+  });
+
+  it("builds a category-wide upgrade query for rare gear scaled by upgradeMinPercent", () => {
+    const gloves = parseItem(rareGloves)!;
+    const { query, found } = upgradeSearch(gloves, data, { sameBase: true, saleType: "securable" }, undefined, 105);
+    expect(found.searchable).toBe(true);
+    const q = (query as Query).query;
+    // Never locked to same base on rares so better bases appear in the slot category.
+    expect(q.type).toBeUndefined();
+    expect(q.filters.type_filters.filters.category).toEqual({ option: "armour.gloves" });
+    expect(q.filters.type_filters.filters.rarity).toEqual({ option: "nonunique" });
+    expect(q.status).toEqual({ option: "securable" });
+    // Defences (Evasion 402 -> ceil(402*1.05)=423, ES 127 -> ceil(127*1.05)=134) scaled by 105%.
+    expect(q.filters.equipment_filters.filters.ev).toEqual({ min: 423 });
+    expect(q.filters.equipment_filters.filters.es).toEqual({ min: 134 });
+    // Total Life (36 -> ceil(36*1.05)=38) scaled by 105%.
+    const andFilters = q.stats.find((g: any) => g.type === "and").filters;
+    expect(andFilters).toContainEqual({ id: "pseudo.pseudo_total_life", value: { min: 38 }, disabled: false });
+    // 100% keeps exact values.
+    const exact = upgradeSearch(gloves, data, {}, undefined, 100).query as Query;
+    expect(exact.query.filters.equipment_filters.filters.ev).toEqual({ min: 402 });
+  });
+
+  it("locks unique name and base type while scaling rolled mods for unique upgrades", () => {
+    const belt = parseItem(uniqueBelt)!;
+    const { query, found } = upgradeSearch(belt, data, {}, undefined, 105);
+    expect(found.searchable).toBe(true);
+    const q = (query as Query).query;
+    expect(q.name).toBe(belt.name);
+    expect(q.type).toBe(found.base);
+    expect(q.filters.type_filters.filters.rarity).toEqual({ option: "unique" });
+    expect(q.filters.type_filters.filters.category).toBeUndefined();
+  });
+});
+
 
 
 

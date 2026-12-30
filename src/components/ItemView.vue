@@ -70,6 +70,7 @@ const emit = defineEmits<{
   rules: [rules: ItemRules];
   saveGear: [slot: string, text: string | null];
   resetGear: [];
+  findUpgrade: [itemText: string];
   selectProfile: [index: number];
   switchMode: [mode: CoreMode];
   frame: [colours: { grade?: string; score?: string } | null];
@@ -437,6 +438,15 @@ onUnmounted(() => headObserver.disconnect());
         </button>
       </template>
       <button
+        v-if="(isComparing && comparing && myGear?.[comparing]) || (savedHere && itemText)"
+        type="button"
+        class="upgrade-btn"
+        :title="t('Open an upgrade search for your equipped {slot} on the trade site.', { slot: slotLabel(isComparing && comparing ? comparing : savedHere!) })"
+        @click="emit('findUpgrade', isComparing && comparing ? myGear![comparing] : itemText!)"
+      >
+        <AppIcon name="external-link" /> {{ t("Find upgrade") }}
+      </button>
+      <button
         v-if="!showModeSwitch"
         type="button"
         class="gear-drawer-btn"
@@ -472,6 +482,7 @@ onUnmounted(() => headObserver.disconnect());
       @back="togglePaperDoll"
       @select="onPaperDollSelect"
       @remove="(slot) => emit('saveGear', slot, null)"
+      @find-upgrade="(slot) => myGear?.[slot] && emit('findUpgrade', myGear[slot])"
       @reset-all="emit('resetGear')"
     />
 
@@ -727,6 +738,8 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 .my-gear { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; }
 .my-gear button { font-size: calc(var(--u) * 0.87); padding: 0.15em 0.6em; }
+.my-gear .upgrade-btn { display: inline-flex; align-items: center; gap: 0.3em; }
+.my-gear .upgrade-btn :deep(svg) { width: 0.9em; height: 0.9em; flex: none; }
 .my-gear .gear-drawer-btn { margin-left: auto; }
 .my-gear .same-gear { flex-basis: 100%; color: var(--muted); font-size: 0.85em; }
 .my-gear .no-gear { flex-basis: 100%; color: var(--warn); font-size: 0.87em; }

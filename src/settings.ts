@@ -154,6 +154,8 @@ export interface Settings {
     showScore: boolean;
     /** "This is my gear" and "Compare" buttons on equipment. */
     compare: boolean;
+    /** Minimum stat value percentage used when searching for gear upgrades on trade (default 105%). */
+    upgradeMinPercent?: number;
     /** Verdicts, worst first: a score from `min` to `max` (null: no limit) gets this label. */
     levels: ScoreLevel[];
     /** Price check listings coloured by their verdict (the worst one dimmed). */

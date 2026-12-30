@@ -36,7 +36,7 @@ import { applyTextColors, getSettings, saveSettings, type Settings } from "../se
 import { priceLabel, prices, refreshPrices } from "../prices";
 import { followLeague, LEAGUE_UNKNOWN } from "../league";
 import { modData } from "../mod-data";
-import { UNKNOWN_BASE, tradeSearch, tradeUrl } from "../item/trade";
+import { UNKNOWN_BASE, tradeSearch, tradeUrl, upgradeSearch } from "../item/trade";
 import { debugLog } from "../debug";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { frameOwner } from "../frame-owner";
@@ -693,6 +693,27 @@ async function searchTrade() {
   debugLog(`trade search in ${league.value}: ${JSON.stringify(search.query)}${unknown.length ? ` (not on the trade site: ${unknown.join(" | ")})` : ""}`);
   await openUrl(tradeUrl(search.query, league.value));
 }
+
+/** Opens an upgrade search on the official trade site for a saved gear item. */
+async function findGearUpgrade(text: string) {
+  const parsed = readItem(text);
+  if (!parsed || !(await leagueKnown())) return;
+  const search = upgradeSearch(
+    parsed,
+    modData,
+    settings.value?.trade,
+    profileRules(settings.value),
+    settings.value?.itemCheck?.upgradeMinPercent,
+  );
+  if (!search.found.searchable) {
+    error.value = t(UNKNOWN_BASE);
+    onLayout();
+    return;
+  }
+  const unknown = search.found.unknown;
+  debugLog(`upgrade search in ${league.value}: ${JSON.stringify(search.query)}${unknown.length ? ` (not on the trade site: ${unknown.join(" | ")})` : ""}`);
+  await openUrl(tradeUrl(search.query, league.value));
+}
 </script>
 
 <template>
@@ -769,6 +790,7 @@ async function searchTrade() {
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
       @reset-gear="resetGear"
+      @find-upgrade="findGearUpgrade"
       @select-profile="selectProfile"
       @switch-mode="onSwitchMode"
       @frame="(c) => frame.set(ITEM_FRAME, c)"

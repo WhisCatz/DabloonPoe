@@ -1,16 +1,23 @@
 <script setup lang="ts">
-// Compare item: toggle gear comparison, manage saved equipped gear paper doll, and weapon set mode.
+// Compare item: toggle gear comparison, upgrade search threshold, and manage saved equipped gear paper doll.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import GearPaperDoll from "./GearPaperDoll.vue";
 import { applyChanges, getSettings, saveSettings, type Changes, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { activeProfile, resolveProfileRules } from "../profiles";
 import { itemVerdict, scoreSkipped, type ItemRules } from "../item/item-rules";
 import { WEAPON_SLOTS } from "../item/gear-slots";
+import { DEFAULT_UPGRADE_MIN_PERCENT, UNKNOWN_BASE, clampUpgradeMinPercent, tradeUrl, upgradeSearch } from "../item/trade";
+import { followLeague, LEAGUE_UNKNOWN } from "../league";
+import { refreshPrices } from "../prices";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
+const upgradeError = ref<string | null>(null);
+
+const UPGRADE_PRESETS = [100, 105, 110, 115];
 
 const DEFAULT_LEVELS: ScoreLevel[] = [
   { min: null, max: 260, label: "Brick", color: "#ff8a8a", listing: "dim" },
@@ -30,6 +37,15 @@ const levels = computed(() => {
   return saved;
 });
 
+const upgradeMinPercent = computed(() =>
+  clampUpgradeMinPercent(settings.value?.itemCheck?.upgradeMinPercent ?? DEFAULT_UPGRADE_MIN_PERCENT),
+);
+
+const leagues = followLeague(
+  () => (settings.value ? (settings.value.prices?.league ?? "") : undefined),
+  () => refreshPrices(settings.value?.prices),
+);
+
 async function save(changes: Changes<Settings>) {
   if (settings.value) settings.value = applyChanges(settings.value, changes);
   await saveSettings(changes);
@@ -37,6 +53,10 @@ async function save(changes: Changes<Settings>) {
 
 async function saveItemCheck(change: Partial<Settings["itemCheck"]>) {
   await save({ itemCheck: change });
+}
+
+function setUpgradePercent(raw: number) {
+  saveItemCheck({ upgradeMinPercent: clampUpgradeMinPercent(raw) });
 }
 
 const slotOrder = (slot: string) => {
@@ -66,12 +86,33 @@ async function removeGear(slot: string | null) {
   await save({ myGear: Object.fromEntries(slots.map((s) => [s, null])) });
 }
 
+async function findGearUpgrade(slot: string) {
+  upgradeError.value = null;
+  const text = settings.value?.myGear?.[slot];
+  if (!text) return;
+  const item = readItem(text);
+  if (!item) return;
+  if (!(await leagues.resolve())) {
+    upgradeError.value = t(LEAGUE_UNKNOWN);
+    return;
+  }
+  const search = upgradeSearch(item, modData, settings.value?.trade, rules.value, upgradeMinPercent.value);
+  if (!search.found.searchable) {
+    upgradeError.value = t(UNKNOWN_BASE);
+    return;
+  }
+  await openUrl(tradeUrl(search.query, leagues.league.value));
+}
+
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
   settings.value = await getSettings();
   unlisten = await listen<Settings>("settings-changed", ({ payload }) => (settings.value = payload));
 });
-onUnmounted(() => unlisten?.());
+onUnmounted(() => {
+  unlisten?.();
+  leagues.stop();
+});
 </script>
 
 <template>
@@ -95,6 +136,38 @@ onUnmounted(() => unlisten?.());
           />
         </div>
       </div>
+
+      <div v-if="settings.itemCheck?.compare !== false" class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Upgrade search minimum") }}</span>
+          <span class="setting-desc">{{ t("Minimum stat % used when opening \"Find upgrade\" on the trade site (100% = exact, 105% = +5% higher).") }}</span>
+        </div>
+        <div class="setting-control upgrade-pct">
+          <div class="pct-chips">
+            <button
+              v-for="pct in UPGRADE_PRESETS"
+              :key="pct"
+              type="button"
+              class="pct-chip"
+              :class="{ on: upgradeMinPercent === pct }"
+              @click="setUpgradePercent(pct)"
+            >{{ pct }}%</button>
+          </div>
+          <label class="pct-input-wrap">
+            <input
+              type="number"
+              class="pct-input"
+              min="100"
+              max="200"
+              step="1"
+              :aria-label="t('Upgrade search minimum')"
+              :value="upgradeMinPercent"
+              @change="setUpgradePercent(Number(($event.target as HTMLInputElement).value))"
+            />
+            <span class="pct-unit">%</span>
+          </label>
+        </div>
+      </div>
     </div>
 
     <template v-if="settings.itemCheck?.compare !== false">
@@ -108,8 +181,10 @@ onUnmounted(() => unlisten?.());
             :score-skip="settings.itemCheck?.scoreSkip"
             :show-score="!!settings.itemCheck?.showScore"
             @remove="(slot) => removeGear(slot)"
+            @find-upgrade="findGearUpgrade"
             @reset-all="removeGear(null)"
           />
+          <p v-if="upgradeError" class="upgrade-error">{{ upgradeError }}</p>
           <p v-if="gearTotal.count" class="gear-total">
             <strong>{{ t("Total gear score: {n}", { n: gearTotal.total }) }}</strong>
             <span class="setting-desc">
@@ -124,5 +199,14 @@ onUnmounted(() => unlisten?.());
 
 <style scoped>
 .compare-settings { display: flex; flex-direction: column; }
+.upgrade-pct { display: flex; align-items: center; gap: 0.45em; flex-wrap: wrap; justify-content: flex-end; }
+.pct-chips { display: inline-flex; gap: 0.25em; }
+.pct-chip { padding: 0.16em 0.48em; font-size: calc(var(--u) * 0.8); font-variant-numeric: tabular-nums; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); }
+.pct-chip:hover { border-color: var(--line2); background: var(--btn-hover); color: var(--text); }
+.pct-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--field)); color: var(--text); }
+.pct-input-wrap { display: inline-flex; align-items: center; gap: 0.2em; }
+.pct-input { width: 4.1em; padding: 0.16em 0.35em; text-align: right; font-size: calc(var(--u) * 0.84); font-variant-numeric: tabular-nums; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text); }
+.pct-unit { font-size: calc(var(--u) * 0.82); color: var(--muted); }
+.upgrade-error { margin: 0.2em 0 0; font-size: calc(var(--u) * 0.82); color: var(--bad); }
 .gear-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5em; margin: 0.2em 0 0; color: var(--text); }
 </style>

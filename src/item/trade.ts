@@ -11,8 +11,11 @@ import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
 import { gemQuery } from "./gem-trade";
 import { isCraftingBase, normalQuality, normalSockets } from "./exceptional";
+import { modTypes, ruleFor, ruleKey, type ItemRules } from "./item-rules";
+import { rankMeetsCutoff, rankOfRule, type AutoTickRank, type StatRank } from "./stat-ranking";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
+export const DEFAULT_UPGRADE_MIN_PERCENT = 105;
 
 /** The search options (Options → Price check). */
 export interface TradeOptions {
@@ -1157,6 +1160,137 @@ export function tradeSearch(item: ParsedItem, data: ModData, options: Partial<Tr
   if (!("minItemLevel" in options)) opts.minItemLevel = startItemLevel(item, opts.startTicks);
   if (!("minQuality" in options)) opts.minQuality = startQuality(item, found, opts.startTicks);
   return { query: tradeQuery(found, presetPicks(found, "similar", opts), opts, item), found };
+}
+
+/** Clamp upgrade search minimum percentage to a sensible [100, 200] range (default 105). */
+export function clampUpgradeMinPercent(value: number | undefined): number {
+  return Math.max(100, Math.min(200, Math.round(typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_UPGRADE_MIN_PERCENT)));
+}
+
+/** Minimum value to search for an upgrade: exact at 100%, or scaled strictly upward for values >= 10. */
+export function upgradeMinimum(value: number, percent: number, negative = false): number {
+  const pct = clampUpgradeMinPercent(percent);
+  if (pct <= 100) return minimum(value, 100, negative);
+  if (Math.abs(value) < 10) return Math.round(value * 100) / 100;
+  if (negative) return Math.ceil(value * Math.max(0, 2 - pct / 100));
+  if (value < 0) return Math.floor(value * (pct / 100));
+  return Math.ceil(value * (pct / 100));
+}
+
+const UPGRADE_AUTO_TOTAL_KEYS = new Set([
+  "t-total_rarity",
+  "t-total_spirit",
+  "t-pseudo.pseudo_increased_movement_speed",
+  "t-pseudo.pseudo_increased_energy_shield",
+]);
+
+function isDiscreteUpgradeRow(r: TradeRow, byKey: Map<string, TradeRow>): boolean {
+  if (
+    r.flag ||
+    r.group === "socket" ||
+    r.group === "skill" ||
+    r.key === "t-pseudo_number_of_affix_mods" ||
+    r.key === "t-pseudo_number_of_uses_remaining" ||
+    r.key === "t-pseudo_number_of_empty_prefix_mods" ||
+    r.key === "t-pseudo_number_of_empty_suffix_mods" ||
+    (r.group === "waystone" && (r.target.id === "map_tier" || r.target.id === "map_revives"))
+  ) {
+    return true;
+  }
+  const singlePart = r.group === "total" && r.parts?.length === 1 ? byKey.get(r.parts[0]!) : undefined;
+  const modRow = isMod(r) ? r : singlePart && isMod(singlePart) && singlePart.value === r.value ? singlePart : undefined;
+  return (
+    !!modRow &&
+    modRow.value > 0 &&
+    !r.negative &&
+    ((!!modRow.range && modRow.range[0] === modRow.range[1]) || (!modRow.range && Number.isInteger(modRow.value) && /\blevel of\b/i.test(modRow.label)))
+  );
+}
+
+/** Build a trade-site upgrade search for an equipped item, scaling kept stats by `upgradeMinPercent` (default 105%). */
+export function upgradeSearch(
+  item: ParsedItem,
+  data: ModData,
+  options: Partial<TradeOptions> = {},
+  rules?: ItemRules,
+  upgradeMinPercent?: number,
+): { query: object; found: TradeRows } {
+  const found = tradeRows(item, data);
+  const pct = clampUpgradeMinPercent(upgradeMinPercent);
+  const opts: TradeOptions = {
+    ...DEFAULT_TRADE_OPTIONS,
+    ...options,
+    sameBase: false,
+    rarity: "any",
+    minItemLevel: undefined,
+    minQuality: undefined,
+    maxRequiredLevel: undefined,
+    states: startStates(),
+    startTicks: "settings",
+    totals: "total",
+    minPercent: 100,
+  };
+  const picks = presetPicks(found, "similar", opts);
+  const byKey = new Map(found.rows.map((r) => [r.key, r]));
+
+  if (!found.unique && rules && found.category !== "map.waystone") {
+    const cutoff: AutoTickRank = opts.autoTickPremium === false ? "off" : (opts.autoTickRank ?? "A");
+    if (cutoff !== "off") {
+      const types = modTypes(item, data);
+      const rowRanks = new Map<string, StatRank | "ignore">();
+      for (const r of found.rows) {
+        if (r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket") continue;
+        const keys = r.sourceKeys ?? [r.key];
+        let matched: StatRank | "ignore" | undefined;
+        for (const k of keys) {
+          const m = /^m(\d+)l/.exec(k);
+          const type = m ? types[Number(m[1])] : undefined;
+          if (type) {
+            matched = rankOfRule(ruleFor(rules, type, item.itemClass));
+            if (matched) break;
+          }
+        }
+        if (!matched) matched = rankOfRule(ruleFor(rules, ruleKey(r.label), item.itemClass));
+        if (matched) rowRanks.set(r.key, matched);
+      }
+      for (const r of found.rows) {
+        if (!UPGRADE_AUTO_TOTAL_KEYS.has(r.key) || !r.parts?.length) continue;
+        if (r.parts.some((pk) => rankMeetsCutoff(rowRanks.get(pk), cutoff)) && picks[r.key]) {
+          picks[r.key] = { ...picks[r.key], checked: true };
+        }
+      }
+      for (const r of found.rows) {
+        if (!rankMeetsCutoff(rowRanks.get(r.key), cutoff)) continue;
+        if (r.partOf?.some((tk) => picks[tk]?.checked)) continue;
+        if (picks[r.key]) picks[r.key] = { ...picks[r.key], checked: true };
+      }
+    }
+  }
+
+  // Fallback for non-uniques with no ticked rows: tick the item's best-tier mods (or their parent totals).
+  if (!found.unique && !found.rows.some((r) => picks[r.key]?.checked)) {
+    const tiers = tickedTiers(found.rows, opts);
+    for (const r of found.rows) {
+      if (!isMod(r) || r.tier === undefined || !tiers.has(r.tier)) continue;
+      if (r.partOf?.length) {
+        for (const tk of r.partOf) {
+          if (picks[tk]) picks[tk] = { ...picks[tk], checked: true };
+        }
+      } else if (picks[r.key]) {
+        picks[r.key] = { ...picks[r.key], checked: true };
+      }
+    }
+  }
+
+  // Scale checked numeric stats to the upgrade threshold while keeping discrete counts/skills exact.
+  for (const r of found.rows) {
+    const p = picks[r.key];
+    if (!p?.checked || isDiscreteUpgradeRow(r, byKey)) continue;
+    const val = upgradeMinimum(r.value, pct, r.negative);
+    picks[r.key] = val < 0 && !r.negative ? { ...p, min: undefined, max: val } : { ...p, min: val, max: undefined };
+  }
+
+  return { query: tradeQuery(found, picks, opts, item, true), found };
 }
 
 /** Address opening a search on the official trade site, for a league ("Standard"…). */
