@@ -186,7 +186,7 @@ watch(
   { immediate: true },
 );
 function onCoreMode(mode: CoreMode) {
-  if (mode === "trade" || mode === "stash") {
+  if (mode === "trade" || mode === "stash" || mode === "flips") {
     emit("switchMode", mode);
     return;
   }

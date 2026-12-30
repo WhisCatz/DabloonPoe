@@ -8,6 +8,7 @@ import ItemView from "../components/ItemView.vue";
 import TradePanel from "../components/TradePanel.vue";
 import GearPaperDoll from "../components/GearPaperDoll.vue";
 import StashView from "../components/StashView.vue";
+import FlipsView from "../components/FlipsView.vue";
 import CoreModeSwitch, { type CoreMode } from "../components/CoreModeSwitch.vue";
 import { scoreSkipped } from "../item/item-rules";
 import { canPriceCheck } from "../item/gem-trade";
@@ -216,6 +217,16 @@ onUnmounted(() => {
           :stash-count="stashCount"
           @switch-mode="(m) => (coreMode = m)"
         />
+        <FlipsView
+          v-else-if="coreMode === 'flips'"
+          class="workspace-panel"
+          :league="activeLeague"
+          :settings="settings"
+          :disable-comparison="!item || settings?.itemCheck?.compare === false"
+          :gear-count="savedGearCount"
+          :stash-count="stashCount"
+          @switch-mode="(m) => (coreMode = m)"
+        />
         <MarketView
           v-else-if="item && market"
           :item="item"
@@ -272,7 +283,7 @@ onUnmounted(() => {
                 disable-comparison
                 :gear-count="savedGearCount"
                 :stash-count="stashCount"
-                @select="(m) => (coreMode = m === 'gear' ? 'gear' : m === 'stash' ? 'stash' : 'trade')"
+                @select="(m) => (coreMode = m === 'gear' ? 'gear' : m === 'stash' ? 'stash' : m === 'flips' ? 'flips' : 'trade')"
               />
             </div>
           </header>
@@ -315,7 +326,7 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <RecentStrip v-if="item && coreMode !== 'stash'" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
+        <RecentStrip v-if="item && coreMode !== 'stash' && coreMode !== 'flips'" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
       </template>
     </main>
     <UpdateDialog />
