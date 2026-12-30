@@ -326,7 +326,7 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <RecentStrip v-if="item && coreMode !== 'stash' && coreMode !== 'flips'" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
+        <RecentStrip v-if="item && !market && coreMode !== 'stash' && coreMode !== 'flips'" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
       </template>
     </main>
     <UpdateDialog />

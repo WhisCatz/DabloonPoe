@@ -26,6 +26,7 @@ describe("GGG Currency Exchange direct-pair comparison", () => {
     expect(cmp.bestSell?.unit).toBe("exalted");
     expect(cmp.spreadEx).toBeCloseTo(4, 5);
     expect(cmp.spreadText).toBe("4 ex");
+    expect(cmp.spreadFullText).toBe("4 Exalted");
   });
 
   it("does not flag noise spreads below 0.5%", () => {
@@ -41,6 +42,7 @@ describe("GGG Currency Exchange direct-pair comparison", () => {
     expect(cmp.bestBuy).toBeUndefined();
     expect(cmp.bestSell).toBeUndefined();
     expect(cmp.spreadText).toBeUndefined();
+    expect(cmp.spreadFullText).toBeUndefined();
   });
 
   it("returns null on league mismatch or unmapped items", () => {
