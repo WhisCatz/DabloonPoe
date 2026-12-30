@@ -54,6 +54,8 @@
     "allow-remember-overlay-position",
     "allow-open-options",
     "allow-show-labels",
-    "allow-hide-labels"
+    "allow-hide-labels",
+    "allow-stash-store-get",
+    "allow-stash-store-save"
   ]
 }

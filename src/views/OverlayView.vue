@@ -133,7 +133,7 @@ const leagues = followLeague(
   () => refreshPrices(settings.value?.prices),
 );
 const league = leagues.league;
-const stashLeague = computed(() => league.value || prices.snapshot?.league || "Standard");
+const stashLeague = computed(() => league.value || prices.snapshot?.league || "");
 const stashCount = computed(() => scannedTabCount(stashLeague.value));
 async function setStashBadges(badges: StashBadgeMode) {
   settings.value = await saveSettings({ stashValue: { badges } });

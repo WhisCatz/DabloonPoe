@@ -57,6 +57,8 @@
     "allow-install-update",
     "allow-trade-search",
     "allow-trade-fetch",
-    "allow-trade-rate-limit"
+    "allow-trade-rate-limit",
+    "allow-stash-store-get",
+    "allow-stash-store-save"
   ]
 }

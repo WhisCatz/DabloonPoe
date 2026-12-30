@@ -5,8 +5,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { StashScanResult, StashSlotRead } from "./events";
 import type { PriceUnit } from "./prices";
-import { formatPrice } from "./prices";
 import type { StashBadgeMode } from "./settings";
+
+function formatPrice(v: number): string {
+  if (v >= 100) return String(Math.round(v));
+  if (v >= 10) return v.toFixed(1).replace(/\.0$/, "");
+  if (v >= 1) return v.toFixed(2).replace(/\.?0+$/, "");
+  return v.toPrecision(2).replace(/\.?0+$/, "");
+}
 
 export interface StashTabMeta {
   id: string;
