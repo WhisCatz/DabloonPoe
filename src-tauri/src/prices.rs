@@ -45,13 +45,15 @@ async fn get(url: reqwest::Url) -> Result<Value, String> {
     serde_json::from_slice(&body).map_err(|e| e.to_string())
 }
 
-/// Compact hourly GGG Currency Exchange rates for one league:
+/// Compact hourly GGG Currency Exchange rates & item volumes for one league:
 /// `rates[metadata_id]` = `[exalted_per_unit, chaos_per_unit, divine_per_unit]` (`0.0` when absent).
+/// `volumes[metadata_id]` = `[items_traded_vs_exalted, items_traded_vs_chaos, items_traded_vs_divine]`.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExchangeDigest {
     pub league: String,
     pub hour: u64,
     pub rates: HashMap<String, [f64; 3]>,
+    pub volumes: HashMap<String, [u64; 3]>,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +80,7 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
         return Err("exchange hour unavailable".to_string());
     }
     let mut rates: HashMap<String, [f64; 3]> = HashMap::new();
+    let mut volumes: HashMap<String, [u64; 3]> = HashMap::new();
     for market in raw.markets {
         if market.market_pair.len() != 2 || !market.league.eq_ignore_ascii_case(league) {
             continue;
@@ -93,6 +96,8 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
             if let Some(idx) = EXCHANGE_UNITS.iter().position(|u| *u == unit_id) {
                 let entry = rates.entry(item_id.clone()).or_insert([0.0; 3]);
                 entry[idx] = unit_vol as f64 / item_vol as f64;
+                let vol_entry = volumes.entry(item_id.clone()).or_insert([0; 3]);
+                vol_entry[idx] = item_vol;
             }
         }
     }
@@ -103,6 +108,7 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
         league: league.to_string(),
         hour,
         rates,
+        volumes,
     })
 }
 
@@ -235,9 +241,13 @@ mod tests {
         assert!((div[0] - 314.0).abs() < 1e-6);
         assert!((div[1] - 100.0).abs() < 1e-6);
         assert_eq!(div[2], 0.0);
+        let div_vol = parsed.volumes["Metadata/Items/Currency/CurrencyModValues"];
+        assert_eq!(div_vol, [100, 50, 0]);
         // Symmetric entry: Exalted Orb in Divine Orbs.
         let ex = parsed.rates["Metadata/Items/Currency/CurrencyAddModToRare"];
         assert!((ex[2] - (1.0 / 314.0)).abs() < 1e-9);
+        let ex_vol = parsed.volumes["Metadata/Items/Currency/CurrencyAddModToRare"];
+        assert_eq!(ex_vol, [0, 0, 31400]);
     }
 
     #[test]

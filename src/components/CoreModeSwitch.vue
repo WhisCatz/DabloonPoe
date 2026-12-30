@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from "../i18n";
 
-export type CoreMode = "trade" | "comparison" | "gear" | "stash";
+export type CoreMode = "trade" | "comparison" | "gear" | "stash" | "flips";
 
 defineProps<{
   mode: CoreMode;
@@ -31,7 +31,7 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
       :class="{ active: mode === 'comparison' }"
       @click="emit('select', 'comparison')"
     >
-      {{ t("Comparison") }}
+      {{ t("Compare") }}
     </button>
     <button
       type="button"
@@ -50,6 +50,15 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
       @click="emit('select', 'stash')"
     >
       {{ t("Stash") }}<span v-if="stashCount" class="count">{{ stashCount }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="mode === 'flips'"
+      :class="{ active: mode === 'flips' }"
+      @click="emit('select', 'flips')"
+    >
+      {{ t("Flips") }}
     </button>
   </div>
 </template>

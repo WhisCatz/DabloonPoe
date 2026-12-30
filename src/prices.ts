@@ -315,7 +315,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         if (!s.uniquesFetchedAt || Date.now() - s.uniquesFetchedAt >= MAX_AGE) {
           void refreshUniquePrices(league, mine);
         }
-        if (!prices.exchange || prices.exchange.league !== league || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+        if (!prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
           void refreshExchangeDigest(league, mine);
         }
         return;
@@ -375,7 +375,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         if (force || !prices.snapshot.uniquesFetchedAt || now - prices.snapshot.uniquesFetchedAt >= MAX_AGE) {
           await refreshUniquePrices(league, mine);
         }
-        if (force || !prices.exchange || prices.exchange.league !== league || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+        if (force || !prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
           void refreshExchangeDigest(league, mine);
         }
       }

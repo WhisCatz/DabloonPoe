@@ -8,6 +8,8 @@ export interface ExchangeDigest {
   hour: number;
   /** Metadata ID -> [exalted_per_item, chaos_per_item, divine_per_item] (0 = no direct market). */
   rates: Record<string, [number, number, number]>;
+  /** Metadata ID -> [items_traded_vs_exalted, items_traded_vs_chaos, items_traded_vs_divine]. */
+  volumes?: Record<string, [number, number, number]>;
   /** Client fetch timestamp (ms) for hourly caching. */
   fetchedAt?: number;
 }

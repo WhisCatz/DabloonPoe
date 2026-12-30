@@ -17,6 +17,7 @@ import type { CoreMode } from "../components/CoreModeSwitch.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
 import StashView from "../components/StashView.vue";
+import FlipsView from "../components/FlipsView.vue";
 import { profileRules, saveProfileRules } from "../profiles";
 import { inList, matchNames, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
@@ -122,6 +123,8 @@ const dragging = ref(false);
 const tradeMode = ref(false);
 /** The Stash Value tab is shown in the overlay. */
 const stashMode = ref(false);
+/** The Currency Flips tab is shown in the overlay. */
+const flipsMode = ref(false);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
@@ -148,8 +151,8 @@ watch(league, (name) => {
   onLayout();
 });
 
-/** Trade, Comparison, Gear, and Stash share one fixed workspace size so tab switching never resizes or flickers. */
-const isCoreWorkspace = computed(() => stashMode.value || (!!item.value && !market.value && !screenRead.value && !expeditionOpen.value));
+/** Trade, Comparison, Gear, Stash, and Flips share one fixed workspace size so tab switching never resizes or flickers. */
+const isCoreWorkspace = computed(() => stashMode.value || flipsMode.value || (!!item.value && !market.value && !screenRead.value && !expeditionOpen.value));
 const TRADE_WIDTH = 780;
 const EXPEDITION_WIDTH = 580;
 
@@ -341,7 +344,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !expeditionOpen.value && !stashMode.value)) return;
+  if (!shown.value || (!item.value && !expeditionOpen.value && !stashMode.value && !flipsMode.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: false });
@@ -410,7 +413,7 @@ onMounted(async () => {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => (item.value || expeditionOpen.value || stashMode.value) && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || expeditionOpen.value || stashMode.value || flipsMode.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("change", onListChange);
@@ -476,6 +479,7 @@ onMounted(async () => {
         expeditionOpen.value = false;
         screenRead.value = null;
         tradeMode.value = false;
+        flipsMode.value = false;
         stashMode.value = true;
         error.value = null;
         await show(false, undefined, {
@@ -512,6 +516,7 @@ onMounted(async () => {
       if (revision !== ocrRevision) return;
       expeditionOpen.value = false;
       stashMode.value = false;
+      flipsMode.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
       error.value = null;
@@ -523,6 +528,7 @@ onMounted(async () => {
       if (!forMe(payload.window)) return;
       expeditionOpen.value = false;
       stashMode.value = false;
+      flipsMode.value = false;
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
@@ -705,6 +711,7 @@ function toggleExpedition() {
   }
   expeditionOpen.value = true;
   stashMode.value = false;
+  flipsMode.value = false;
   screenRead.value = null;
   tradeMode.value = false;
   error.value = null;
@@ -715,6 +722,15 @@ const itemStartMode = ref<"comparison" | "gear" | undefined>(undefined);
 function onSwitchMode(mode: CoreMode) {
   if (mode === "stash") {
     stashMode.value = true;
+    flipsMode.value = false;
+    tradeMode.value = false;
+    compareNow.value = false;
+    nextTick(() => onLayout());
+    return;
+  }
+  if (mode === "flips") {
+    flipsMode.value = true;
+    stashMode.value = false;
     tradeMode.value = false;
     compareNow.value = false;
     nextTick(() => onLayout());
@@ -722,6 +738,7 @@ function onSwitchMode(mode: CoreMode) {
   }
   if (!item.value) return;
   stashMode.value = false;
+  flipsMode.value = false;
   if (mode === "trade") {
     itemStartMode.value = undefined;
     compareNow.value = false;
@@ -741,6 +758,7 @@ function onSwitchMode(mode: CoreMode) {
 function selectRecent(entry: RecentItemEntry) {
   expeditionOpen.value = false;
   stashMode.value = false;
+  flipsMode.value = false;
   screenRead.value = null;
   item.value = entry.item;
   itemText.value = entry.text;
@@ -822,6 +840,17 @@ async function findGearUpgrade(text: string) {
       @switch-mode="onSwitchMode"
       @layout="onLayout"
     />
+    <FlipsView
+      v-else-if="flipsMode"
+      overlay
+      :league="stashLeague"
+      :settings="settings"
+      :disable-comparison="!item || settings?.itemCheck?.compare === false"
+      :gear-count="savedGearCount"
+      :stash-count="stashCount"
+      @switch-mode="onSwitchMode"
+      @layout="onLayout"
+    />
     <ScreenReadView
       v-else-if="screenRead"
       :lines="screenRead.lines"
@@ -883,7 +912,7 @@ async function findGearUpgrade(text: string) {
       @layout="onLayout"
     />
     <RecentStrip
-      v-if="item && !expeditionOpen && !screenRead && !stashMode"
+      v-if="item && !expeditionOpen && !screenRead && !stashMode && !flipsMode"
       :entries="recentItems"
       :active-key="activeRecentKey"
       @select="selectRecent"
