@@ -351,23 +351,23 @@ describe("rarity filter", () => {
   const rare = { ...item, rarity: "Rare" as const, name: "" };
   const found = tradeRows(rare, modData as unknown as ModData);
   const rarityOf = (rarity?: TradeOptions["rarity"]) =>
-    (tradeQuery(found, {}, { ...DEFAULT_TRADE_OPTIONS, rarity }, rare) as { query: { filters: { type_filters?: { filters: { rarity?: { option: string } } } } } }).query.filters
-      .type_filters?.filters.rarity?.option;
-  it("searches the rarity picked, or omits rarity when Any to save a filter slot", () => {
+    (tradeQuery(found, {}, { ...DEFAULT_TRADE_OPTIONS, rarity }, rare) as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters
+      .type_filters.filters.rarity.option;
+  it("searches the rarity picked, or every rarity but unique", () => {
     expect(rarityOf("magic")).toBe("magic");
-    expect(rarityOf("any")).toBeUndefined();
-    expect(rarityOf(undefined)).toBeUndefined();
+    expect(rarityOf("any")).toBe("nonunique");
+    expect(rarityOf(undefined)).toBe("nonunique");
   });
   it("starts with the item's own rarity by default, or as the options say", () => {
-    const option = (q: object) => (q as { query: { filters: { type_filters?: { filters: { rarity?: { option: string } } } } } }).query.filters.type_filters?.filters.rarity?.option;
+    const option = (q: object) => (q as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters.type_filters.filters.rarity.option;
     const start = (rarity: "Normal" | "Magic" | "Rare", rarityFilter?: TradeOptions["rarityFilter"]) =>
       option(tradeSearch({ ...rare, rarity }, modData as unknown as ModData, rarityFilter ? { rarityFilter } : {}).query);
     for (const filter of [undefined, "item"] as const)
       expect([start("Normal", filter), start("Magic", filter), start("Rare", filter)]).toEqual(["normal", "magic", "rare"]);
-    expect([start("Normal", "normal-magic"), start("Magic", "normal-magic"), start("Rare", "normal-magic")]).toEqual(["normal", "magic", undefined]);
-    expect([start("Normal", "none"), start("Magic", "none"), start("Rare", "none")]).toEqual([undefined, undefined, undefined]);
+    expect([start("Normal", "normal-magic"), start("Magic", "normal-magic"), start("Rare", "normal-magic")]).toEqual(["normal", "magic", "nonunique"]);
+    expect([start("Normal", "none"), start("Magic", "none"), start("Rare", "none")]).toEqual(["nonunique", "nonunique", "nonunique"]);
     expect(option(tradeSearch(item, modData as unknown as ModData).query)).toBe("unique");
-    expect(option(tradeSearch({ ...rare, rarity: "Normal" }, modData as unknown as ModData, { rarity: "any" }).query)).toBeUndefined();
+    expect(option(tradeSearch({ ...rare, rarity: "Normal" }, modData as unknown as ModData, { rarity: "any" }).query)).toBe("nonunique");
   });
 });
 
@@ -1077,7 +1077,7 @@ describe("upgradeSearch", () => {
     // Never locked to same base on rares so better bases appear in the slot category.
     expect(q.type).toBeUndefined();
     expect(q.filters.type_filters.filters.category).toEqual({ option: "armour.gloves" });
-    expect(q.filters.type_filters.filters.rarity).toBeUndefined();
+    expect(q.filters.type_filters.filters.rarity).toEqual({ option: "nonunique" });
     expect(q.status).toEqual({ option: "securable" });
     // Defences (Evasion 402 -> ceil(402*1.05)=423, ES 127 -> ceil(127*1.05)=134) scaled by 105%.
     expect(q.filters.equipment_filters.filters.ev).toEqual({ min: 423 });

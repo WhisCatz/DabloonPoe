@@ -274,7 +274,7 @@ onUnmounted(() => {
   min-width: 0;
   padding: 0.25em 0.45em 1.5em 0.2em;
 }
-.option-body :deep(> section) { margin-top: 0; display: flex; flex-direction: column; gap: 0.6em; }
+.option-body :deep(> section) { margin-top: 0; display: block; }
 .option-body :deep(> section > h2:first-child) { display: none; }
 .option-body :deep(.search-hit) { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 3px; }
 .option-body :deep(.search-current) { outline: 2px solid var(--accent); }

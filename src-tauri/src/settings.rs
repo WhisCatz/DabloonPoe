@@ -589,6 +589,8 @@ pub struct TradeSettings {
     pub start_ticks: String,
     /// The user's account ("Name#1234"): their own listings are highlighted with a YOU badge.
     pub account: String,
+    /// Optional POESESSID session cookie for GGG's authenticated PoE2 trade searches (local only, never exported).
+    pub poesessid: String,
     /// One-time first-run prompt for entering PoE Account Name has been dismissed or completed.
     pub account_prompt_dismissed: bool,
     /// The rarity searched at first: "normal-magic" (Normal/Magic own rarity, Rare any), "none" (any), or "item" (own rarity).
@@ -611,7 +613,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 

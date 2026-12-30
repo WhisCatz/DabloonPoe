@@ -82,6 +82,7 @@ const emit = defineEmits<{
   layout: [];
   switchMode: [mode: CoreMode];
   frame: [colours: { grade?: string; score?: string } | null];
+  openOption: [search: string];
 }>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
@@ -732,6 +733,8 @@ async function searchPrices(force = false) {
   nextTick(() => emit("layout"));
 }
 const isComplexError = computed(() => /query is too complex/i.test(priceError.value));
+const hasSession = computed(() => Boolean(opts.value.poesessid?.trim()));
+const isSessionError = computed(() => isComplexError.value || /\b(401|403)\b|unauthorized|forbidden/i.test(priceError.value));
 // Each new item: restore from cache if present; auto-search only if explicitly enabled AND not already priced via poe.ninja.
 onUnmounted(() => { runSearch.invalidate(); results.value = null; });
 watch([found, () => props.league], () => {
@@ -1368,9 +1371,21 @@ const chaosToExText = computed(() => {
 
           <div v-if="priceError" class="error-box">
             <p class="error note-bad">{{ priceError }}</p>
-            <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
-              <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
-            </button>
+            <p v-if="isSessionError" class="error-hint">
+              {{
+                hasSession
+                  ? t("Your POESESSID may have expired — log in on pathofexile.com and update it in Options → Price check → Account.")
+                  : t("GGG now requires a POESESSID for detailed PoE2 trade searches. Add yours in Options → Price check → Account.")
+              }}
+            </p>
+            <div v-if="isSessionError" class="error-actions">
+              <button type="button" class="small-btn" @click="emit('openOption', 'POESESSID')">
+                <AppIcon name="settings" /> {{ hasSession ? t("Update POESESSID") : t("Add POESESSID") }}
+              </button>
+              <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
+                <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
+              </button>
+            </div>
           </div>
           <p v-else-if="loading && !results" class="empty">{{ t("Searching…") }}</p>
           <template v-if="results">
@@ -1562,6 +1577,8 @@ p { margin: 0; }
 .origin-tag.crafted.on { border-color: var(--accent); color: var(--accent); }
 .origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
 .error-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
+.error-hint { margin: 0; font-size: calc(var(--u) * 0.82); color: var(--muted); line-height: 1.35; }
+.error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
 .complex-open { align-self: flex-start; }
 .tier { height: 1.45em; min-width: 1.45em; font-size: calc(var(--u) * 0.72); font-weight: 700; }
 .tier + .tier { margin-left: -0.1em; }

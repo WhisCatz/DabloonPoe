@@ -59,8 +59,9 @@ pub fn build(app: &AppHandle, current: &Settings, profiles_only: bool, personal:
         return Ok(backup);
     }
     let mut copy = current.clone();
-    // Local to this computer: not worth carrying over.
+    // Local to this computer: not worth carrying over, and the session cookie must never leave the machine.
     copy.last_seen_version = String::new();
+    copy.trade.poesessid = String::new();
     backup.saved = Some(crate::saved::export(app, if personal { None } else { Some(&current.trade.account) })?.into());
     if !personal {
         copy.trade.account = String::new();
@@ -71,7 +72,9 @@ pub fn build(app: &AppHandle, current: &Settings, profiles_only: bool, personal:
 
 /// The settings as written to a file.
 fn exported_settings(settings: &Settings) -> Result<serde_json::Value, String> {
-    serde_json::to_value(settings).map_err(|e| e.to_string())
+    let mut copy = settings.clone();
+    copy.trade.poesessid = String::new();
+    serde_json::to_value(&copy).map_err(|e| e.to_string())
 }
 
 /// The settings once a backup is applied over `current`.
@@ -94,6 +97,8 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     let mut next: Settings = serde_json::from_value(value).map_err(|_| "This file's settings can't be read.".to_string())?;
     next.migrate_keys();
     next.last_seen_version = current.last_seen_version.clone();
+    // Session cookie is strictly local: never imported or wiped by a backup file.
+    next.trade.poesessid = current.trade.poesessid.clone();
     // Left out of the file: keep this computer's own.
     if next.trade.account.is_empty() {
         next.trade.account = current.trade.account.clone();
@@ -294,5 +299,24 @@ mod tests {
         let next = merged(&Settings::default(), &parsed).unwrap();
         assert_eq!((next.trade.account.as_str(), next.trade.listings), ("Me#1234", 20));
         assert!(!serde_json::to_string(&parsed).unwrap().contains("0123456789abcdef"));
+    }
+
+    #[test]
+    fn poesessid_is_never_exported_and_preserved_on_import() {
+        let mut current = Settings::default();
+        current.trade.poesessid = "local-secret-token".into();
+        let exported = exported_settings(&current).unwrap();
+        assert_eq!(exported.pointer("/trade/poesessid").and_then(|v| v.as_str()), Some(""));
+        assert!(!exported.to_string().contains("local-secret-token"));
+
+        let incoming = Backup {
+            app: "DabloonPoe".into(),
+            kind: "all".into(),
+            settings: Some(serde_json::json!({"trade": {"poesessid": "foreign-secret", "listings": 20}})),
+            ..Default::default()
+        };
+        let next = merged(&current, &incoming).unwrap();
+        assert_eq!(next.trade.poesessid, "local-secret-token");
+        assert_eq!(next.trade.listings, 20);
     }
 }

@@ -367,24 +367,52 @@ async fn ask(kind: Kind, request: reqwest::RequestBuilder) -> Result<(reqwest::S
     Ok((status, response.bytes().await.map_err(|e| e.to_string())?.to_vec()))
 }
 
+/// Formats a valid `POESESSID=...` Cookie header value, or None if empty or unsafe.
+fn session_cookie(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let value = trimmed
+        .strip_prefix("POESESSID=")
+        .or_else(|| trimmed.strip_prefix("poesessid="))
+        .unwrap_or(trimmed)
+        .trim();
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic() && b != b';') {
+        return None;
+    }
+    Some(format!("POESESSID={value}"))
+}
+
+fn with_session(request: reqwest::RequestBuilder, poesessid: &str) -> reqwest::RequestBuilder {
+    match session_cookie(poesessid) {
+        Some(cookie) => request.header("Cookie", cookie),
+        None => request,
+    }
+}
+
 /// Searches the trade site: { id, total, result: [listing ids, cheapest first] }.
 #[tauri::command]
-pub async fn trade_search(league: String, query: Value) -> Result<Value, String> {
+pub async fn trade_search(app: tauri::AppHandle, league: String, query: Value) -> Result<Value, String> {
     let url = format!("{API}/search/poe2/{}", urlencode(&league));
+    let poesessid = crate::settings::current(&app).trade.poesessid;
     crate::debug::line(format!("[trade] search in {league}"));
-    let result = send(Kind::Search, client()?.post(url).header("Content-Type", "application/json").body(query.to_string())).await?;
+    let req = with_session(
+        client()?.post(url).header("Content-Type", "application/json").body(query.to_string()),
+        &poesessid,
+    );
+    let result = send(Kind::Search, req).await?;
     crate::debug::line(format!("[trade] {} results", result["total"]));
     Ok(result)
 }
 
 /// The listings (price, seller, item) of up to 10 ids of a search.
 #[tauri::command]
-pub async fn trade_fetch(search_id: String, ids: Vec<String>) -> Result<Value, String> {
+pub async fn trade_fetch(app: tauri::AppHandle, search_id: String, ids: Vec<String>) -> Result<Value, String> {
     if ids.is_empty() || ids.len() > FETCH_MAX || !ids.iter().chain([&search_id]).all(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')) {
         return Err("bad listing ids".into());
     }
     let url = format!("{API}/fetch/{}?query={search_id}", ids.join(","));
-    Ok(send(Kind::Fetch, client()?.get(&url)).await?["result"].take())
+    let poesessid = crate::settings::current(&app).trade.poesessid;
+    let req = with_session(client()?.get(&url), &poesessid);
+    Ok(send(Kind::Fetch, req).await?["result"].take())
 }
 
 fn urlencode(text: &str) -> String {
@@ -509,5 +537,17 @@ mod tests {
     #[test]
     fn encodes_the_league() {
         assert_eq!(urlencode("Conquerors of Wraeclast"), "Conquerors%20of%20Wraeclast");
+    }
+
+    #[test]
+    fn formats_valid_session_cookie_only() {
+        assert_eq!(session_cookie("  abc123def456  "), Some("POESESSID=abc123def456".into()));
+        assert_eq!(session_cookie("POESESSID=abc123def456"), Some("POESESSID=abc123def456".into()));
+        assert_eq!(session_cookie("poesessid=abc123def456"), Some("POESESSID=abc123def456".into()));
+        assert_eq!(session_cookie(""), None);
+        assert_eq!(session_cookie("   "), None);
+        assert_eq!(session_cookie("abc; evil=1"), None);
+        assert_eq!(session_cookie("abc\r\nX-Injected: 1"), None);
+        assert_eq!(session_cookie("abc def"), None);
     }
 }

@@ -248,6 +248,30 @@ onMounted(() => {
     <p v-if="stashState.lastScanNotice" class="notice warn-note">{{ stashState.lastScanNotice }}</p>
     <p v-if="stashState.lastLearnedNote" class="notice good-note">{{ stashState.lastLearnedNote }}</p>
 
+    <div v-if="overview.tabs.length > 0" class="search-row">
+      <div class="stash-search">
+        <AppIcon name="search" class="search-icon" />
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="search-input"
+          :placeholder="t('Search items…')"
+          :aria-label="t('Search stash items')"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="search-clear"
+          :aria-label="t('Clear search')"
+          @click="searchQuery = ''"
+        >
+          <AppIcon name="x" />
+        </button>
+      </div>
+    </div>
+
     <div v-if="overview.tabs.length > 0" class="tab-strip">
       <button
         type="button"
@@ -279,27 +303,6 @@ onMounted(() => {
           @click="removeTab(tab.tab)"
         >
           ×
-        </button>
-      </div>
-      <div class="stash-search">
-        <AppIcon name="search" class="search-icon" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="search-input"
-          :placeholder="t('Search items…')"
-          :aria-label="t('Search stash items')"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="search-clear"
-          :aria-label="t('Clear search')"
-          @click="searchQuery = ''"
-        >
-          <AppIcon name="x" />
         </button>
       </div>
     </div>
@@ -481,6 +484,11 @@ onMounted(() => {
   background: var(--good-pane);
   color: var(--good);
 }
+.search-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
 .tab-strip {
   flex: none;
   display: flex;
@@ -489,18 +497,17 @@ onMounted(() => {
   gap: 0.3em;
 }
 .stash-search {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.28em;
-  padding: 0.14em 0.42em;
+  padding: 0.18em 0.48em;
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--field);
   color: var(--muted);
-  min-width: 10.5em;
-  max-width: 14.5em;
-  flex: 1 1 10.5em;
+  width: 14em;
+  max-width: 100%;
+  flex: none;
 }
 .stash-search:focus-within {
   border-color: var(--accent);

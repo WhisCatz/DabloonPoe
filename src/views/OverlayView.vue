@@ -853,6 +853,7 @@ async function findGearUpgrade(text: string) {
       @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @switch-mode="onSwitchMode"
+      @open-option="openOptions"
       @layout="onLayout"
     />
     <ItemView v-else-if="item" :item="item" :columns="columns"
