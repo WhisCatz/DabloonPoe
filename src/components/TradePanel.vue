@@ -593,6 +593,11 @@ const rateLimit = ref<RateLimitStatus | null>(null);
 const refreshRateLimit = () => {
   invoke<RateLimitStatus>("trade_rate_limit").then((s) => (rateLimit.value = s)).catch(() => {});
 };
+function formatRateWindow(secs: number): string {
+  if (secs >= 3600) return secs % 3600 === 0 ? `${secs / 3600}h` : `${(secs / 3600).toFixed(1)}h`;
+  if (secs >= 60 && secs % 60 === 0) return `${secs / 60}m`;
+  return `${secs}s`;
+}
 let rateTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   refreshRateLimit();
@@ -932,29 +937,39 @@ const chaosToExText = computed(() => {
 
         <div class="left-scroll">
           <div class="pane core-filters">
-            <label v-if="!found.unique && found.category && found.resolved" class="check base">
-              <input v-model="sameBase" type="checkbox" />
-              <span>{{ t("Only") }} <span class="base-name">{{ found.base }}</span></span>
-            </label>
-            <label v-if="!item.gem" class="check base ilvl" :class="{ inactive: !useItemLevel }">
-              <input v-model="useItemLevel" type="checkbox" />
-              {{ t("Item Level") }}
-              <input v-model="itemLevelInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Item level minimum')" @click.stop />
-            </label>
-            <div v-if="!item.gem && !item.qualityType" class="core-field">
-              <label class="check base" :class="{ inactive: !useQuality }">
+            <div v-if="!found.unique" class="core-row core-row-top">
+              <label v-if="found.category && found.resolved" class="check base base-only">
+                <input v-model="sameBase" type="checkbox" />
+                <span class="base-label">{{ t("Only") }} <span class="base-name">{{ found.base }}</span></span>
+              </label>
+              <label class="check base rarity-pick" :title="t('Only items of this rarity, as on the trade site')">
+                {{ t("Rarity") }}
+                <select v-model="rarity" class="rarity" :class="{ unset: rarity === 'any', 'filter-active': rarity !== 'any' }">
+                  <option value="any">{{ t("Any") }}</option>
+                  <option value="normal">{{ t("Normal") }}</option>
+                  <option value="magic">{{ t("Magic") }}</option>
+                  <option value="rare">{{ t("Rare") }}</option>
+                </select>
+              </label>
+            </div>
+            <div v-if="!item.gem || socketRow" class="core-row core-row-nums">
+              <label v-if="!item.gem" class="check base" :class="{ inactive: !useItemLevel }">
+                <input v-model="useItemLevel" type="checkbox" />
+                {{ t("Item Level") }}
+                <input v-model="itemLevelInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Item level minimum')" @click.stop />
+              </label>
+              <label v-if="!item.gem && !item.qualityType" class="check base" :class="{ inactive: !useQuality, 'is-exceptional': found.exceptionalQuality !== undefined }">
                 <input v-model="useQuality" type="checkbox" />
                 {{ t("Quality") }}
                 <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
+                <span
+                  v-if="found.exceptionalQuality !== undefined"
+                  class="exceptional-mark"
+                  :title="t('Exceptional: above the usual {usual}% quality cap', { usual: found.exceptionalQuality })"
+                  :aria-label="t('Exceptional')"
+                ><AppIcon name="sparkles" /></span>
               </label>
-              <span
-                v-if="found.exceptionalQuality !== undefined"
-                class="note exceptional"
-                :title="t('Above the usual {usual}% quality cap', { usual: found.exceptionalQuality })"
-              >{{ t("exceptional") }}</span>
-            </div>
-            <div v-if="socketRow" class="core-field ilvl">
-              <label class="check base" :class="{ inactive: !picks[socketRow.key]?.checked }" :title="t('Augmentable Sockets (minimum)')">
+              <label v-if="socketRow" class="check base" :class="{ inactive: !picks[socketRow.key]?.checked, 'is-exceptional': socketRow.usual !== undefined }" :title="t('Augmentable Sockets (minimum)')">
                 <input type="checkbox" :checked="picks[socketRow.key]?.checked" @change="toggle(socketRow)" />
                 {{ t("Sockets") }}
                 <input
@@ -968,22 +983,14 @@ const chaosToExText = computed(() => {
                   @change="setBound(socketRow, 'min', ($event.target as HTMLInputElement).value)"
                   @click.stop
                 />
+                <span
+                  v-if="socketRow.usual !== undefined"
+                  class="exceptional-mark"
+                  :title="t('Exceptional: above the usual {usual} sockets for this item', { usual: socketRow.usual })"
+                  :aria-label="t('Exceptional')"
+                ><AppIcon name="sparkles" /></span>
               </label>
-              <span
-                v-if="socketRow.usual !== undefined"
-                class="note exceptional"
-                :title="t('Above the usual {usual} sockets for this item', { usual: socketRow.usual })"
-              >{{ t("exceptional") }}</span>
             </div>
-            <label v-if="!found.unique" class="check base rarity-pick" :title="t('Only items of this rarity, as on the trade site')">
-              {{ t("Rarity") }}
-              <select v-model="rarity" class="rarity" :class="{ unset: rarity === 'any', 'filter-active': rarity !== 'any' }">
-                <option value="any">{{ t("Any") }}</option>
-                <option value="normal">{{ t("Normal") }}</option>
-                <option value="magic">{{ t("Magic") }}</option>
-                <option value="rare">{{ t("Rare") }}</option>
-              </select>
-            </label>
             <p v-if="(useItemLevel && minimumItemLevel === undefined) || (useQuality && minimumQuality === undefined)" class="warn">{{ t("Enter 1–100.") }}</p>
           </div>
 
@@ -1295,9 +1302,8 @@ const chaosToExText = computed(() => {
             </div>
             <div class="est-zone-range">
               <span class="est-range-val">{{ t("Range:") }} <strong>{{ ballpark.range }}</strong></span>
-              <span class="est-range-meta">
-                <template v-if="ballpark.note">{{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}</template>
-                <template v-else>{{ t("{n} matched", { n: results.total.toLocaleString() }) }}</template>
+              <span v-if="ballpark.note" class="est-range-meta">
+                {{ t(ballpark.note === "upper-bound" ? "Anchored lower" : "Higher-tier sample") }}
               </span>
             </div>
             <div class="est-zone-rel" :title="reliabilityHint">
@@ -1446,7 +1452,7 @@ const chaosToExText = computed(() => {
               <span
                 class="rate-pill"
                 :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
-                :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
+                :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}, {window} window) · {warn}', { bucket: rateLimit.bucket, window: formatRateWindow(rateLimit.periodSecs), warn: rateLimit.windowWarning }) : t('Path of Exile trade API ({bucket}, {window} window)', { bucket: rateLimit.bucket, window: formatRateWindow(rateLimit.periodSecs) })"
               >
                 <span class="dot"></span>
                 <template v-if="rateLimit.blockedSecs > 0">
@@ -1455,7 +1461,7 @@ const chaosToExText = computed(() => {
                   <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
                 </template>
                 <template v-else>
-                  {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
+                  {{ t("{bucket} {used}/{max}", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max }) }}
                   <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
                 </template>
               </span>
@@ -1477,8 +1483,12 @@ const chaosToExText = computed(() => {
                     <span :class="{ 'ex-best': r.bestBuy }">{{ r.rateText }} {{ r.short }}</span>
                   </template>
                 </span>
-                <span v-if="divineExchange.spreadText && divineExchange.bestBuy" class="ex-save">
-                  {{ t("Cheaper in {unit} (−{save})", { unit: divineExchange.bestBuy.short, save: divineExchange.spreadText }) }}
+                <span
+                  v-if="divineExchange.spreadText && divineExchange.bestBuy"
+                  class="ex-save"
+                  :title="t('Save {save} per Divine', { save: divineExchange.spreadText })"
+                >
+                  {{ t("Cheaper in {unit}", { unit: divineExchange.bestBuy.short }) }}
                 </span>
               </button>
               <div v-if="exchangeOpen" class="exchange-body">
@@ -1508,7 +1518,7 @@ const chaosToExText = computed(() => {
                   <span class="ex-val"><strong>{{ chaosToExText }}</strong></span>
                 </div>
                 <div v-if="divineExchange.spreadFullText && divineExchange.bestBuy && divineExchange.bestSell" class="exchange-foot">
-                  <span>{{ t("Buy {buy} · Sell {sell} (+{save})", { buy: divineExchange.bestBuy.name.replace(/ Orb$/, ""), sell: divineExchange.bestSell.name.replace(/ Orb$/, ""), save: divineExchange.spreadFullText }) }}</span>
+                  <span>{{ t("Buy with {buy} · Sell with {sell} (+{save})", { buy: divineExchange.bestBuy.name.replace(/ Orb$/, ""), sell: divineExchange.bestSell.name.replace(/ Orb$/, ""), save: divineExchange.spreadFullText }) }}</span>
                 </div>
               </div>
             </div>
@@ -1542,14 +1552,18 @@ p { margin: 0; }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 0.55em; flex: 1; min-height: 0; }
 .trade-left { display: flex; flex-direction: column; gap: 0.3em; min-height: 0; }
 .left-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.28em; padding-right: 0.18em; }
-.core-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.28em 0.75em; padding: 0.32em 0.55em; }
-.core-filters .ilvl { justify-self: end; }
-.core-field { display: flex; flex-direction: column; align-items: flex-start; gap: 0.14em; min-width: 0; }
-.core-field.ilvl { align-items: flex-end; }
-.core-field .note.exceptional { margin-left: 0; }
+.core-filters { display: flex; flex-direction: column; gap: 0.3em; padding: 0.32em 0.55em; }
+.core-row { display: flex; align-items: center; gap: 0.28em 0.65em; min-width: 0; }
+.core-row-top { justify-content: space-between; }
+.core-row-nums { flex-wrap: wrap; justify-content: space-between; }
+.core-filters .base-only { flex: 1 1 auto; min-width: 0; }
+.core-filters .base-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.core-filters .rarity-pick { flex: none; margin-left: auto; }
 .core-filters .rarity-pick select { padding-block: 0.08em; font-size: calc(var(--u) * 0.82); }
 .core-filters .base-name { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; color: var(--text); }
-.core-filters .warn { grid-column: 1 / -1; color: var(--warn); font-size: calc(var(--u) * 0.82); }
+.core-filters .is-exceptional .level { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.exceptional-mark { display: inline-flex; align-items: center; color: var(--accent); font-size: calc(var(--u) * 0.82); line-height: 1; cursor: help; flex: none; }
+.core-filters .warn { color: var(--warn); font-size: calc(var(--u) * 0.82); }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
 .check.inactive .level { color: var(--muted); border-color: color-mix(in srgb, var(--line) 55%, transparent); background: color-mix(in srgb, var(--field) 62%, transparent); }
