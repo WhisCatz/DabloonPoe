@@ -26,6 +26,7 @@ export interface Defences {
   armour?: number;
   evasion?: number;
   energyShield?: number;
+  block?: number;
 }
 
 export interface WaystoneStats {
@@ -53,6 +54,7 @@ export const DEFENCE_LINES: [keyof Defences, RegExp][] = [
   ["armour", /^(?:Armour|Armadura|Armure) ?: (\d+)/],
   ["evasion", /^(?:Evasion Rating|Índice de evasión|Score d['’][ée]vasion|[ÉE]vasion) ?: (\d+)/],
   ["energyShield", /^(?:Energy Shield|Escudo de energía|Bouclier d['’][ée]nergie) ?: (\d+)/],
+  ["block", /^(?:Block [Cc]hance|Chance to Block|Probabilidad de bloqueo|Chances de blocage) ?: (\d+)%/],
 ];
 
 export interface ParsedItem {
@@ -100,8 +102,10 @@ export interface ParsedItem {
   mods: ParsedMod[];
   /** Damage and attack speed, for weapons. */
   weapon?: WeaponStats;
-  /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
+  /** Armour, evasion, energy shield and block chance as shown (quality and the item's mods included). */
   defences?: Defences;
+  /** Base Spirit shown in the properties section (Sceptres, Body Armours). */
+  spirit?: number;
   /** Parsed Waystone top-level properties (Pack Size, Monster Rarity, Revives, etc.). */
   waystone?: WaystoneStats;
   /** The properties section's lines as shown ("Monster Pack Size: +17% (augmented)"…). */
@@ -259,10 +263,13 @@ export function parseItem(text: string): ParsedItem | null {
   if (sections[1] && !sections[1].some((l) => /^\{ /.test(l))) item.properties = [...sections[1]];
   item.weapon = sections[1] ? parseWeaponStats(sections[1]) : undefined;
   for (const line of sections[1] ?? []) {
+    const trimmed = line.trim();
     for (const [key, re] of DEFENCE_LINES) {
-      const m = re.exec(line.trim());
+      const m = re.exec(trimmed);
       if (m) (item.defences ??= {})[key] = Number(m[1]);
     }
+    const spirit = /^(?:Spirit|Esp[íi]ritu|Esprit) ?: (\d+)/i.exec(trimmed);
+    if (spirit) item.spirit = Number(spirit[1]);
   }
   if (/^Waystones?$/i.test(item.itemClass)) {
     const ws: WaystoneStats = {};

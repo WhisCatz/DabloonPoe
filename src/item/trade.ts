@@ -117,7 +117,7 @@ export function startQuality(item: ParsedItem, found: TradeRows, startTicks?: St
 }
 
 /** What was done to an item for good, each a filter of the trade site ("misc_filters"). */
-export type ItemState = "corrupted" | "twice_corrupted" | "mirrored" | "sanctified" | "fractured_item";
+export type ItemState = "corrupted" | "twice_corrupted" | "mirrored" | "sanctified" | "fractured_item" | "desecrated";
 export type StateChoice = "any" | "true" | "false";
 export type ItemStates = Record<ItemState, StateChoice>;
 export const ITEM_STATES: { id: ItemState; label: string }[] = [
@@ -126,10 +126,11 @@ export const ITEM_STATES: { id: ItemState; label: string }[] = [
   { id: "mirrored", label: "Mirrored" },
   { id: "sanctified", label: "Sanctified" },
   { id: "fractured_item", label: "Fractured" },
+  { id: "desecrated", label: "Desecrated" },
 ];
 /** The states searched at first: no item is left out, whatever the state of the copied one. Only the
  *  user filters them. */
-export const startStates = (): ItemStates => ({ corrupted: "any", twice_corrupted: "any", mirrored: "any", sanctified: "any", fractured_item: "any" });
+export const startStates = (): ItemStates => ({ corrupted: "any", twice_corrupted: "any", mirrored: "any", sanctified: "any", fractured_item: "any", desecrated: "any" });
 /** The states a gem can be filtered by. */
 export const GEM_STATES = ITEM_STATES.filter((s) => s.id === "corrupted");
 export type UniqueTicks = "rolled" | "all" | "none";
@@ -139,7 +140,7 @@ export type AlwaysTick = "defences" | "resistances" | "life" | "attributes" | "d
 
 /** Whether a row is one of the kinds the user always ticks. */
 export function alwaysTicked(r: TradeRow, kinds: readonly AlwaysTick[]): boolean {
-  if (r.group === "defence") return kinds.includes("defences");
+  if (r.group === "defence") return kinds.includes("defences") && (r.target.id === "ar" || r.target.id === "ev" || r.target.id === "es");
   if (r.group === "total") {
     if (/_resistance$/.test(r.target.id)) return kinds.includes("resistances");
     if (r.target.id === "pseudo.pseudo_total_life") return kinds.includes("life");
@@ -734,6 +735,15 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     add("pdps", "Physical DPS", dps.physicalAtQ20 ?? dps.physical, physical, q20 ? dps.physical : undefined);
     add("edps", "Elemental DPS", dps.elemental, elemental);
     add("dps", "Total DPS", dps.total - dps.physical + (dps.physicalAtQ20 ?? dps.physical), [...new Set([...physical, ...elemental])], q20 ? dps.total : undefined);
+    if (item.weapon?.criticalChance) {
+      add("crit", "Critical Hit Chance", item.weapon.criticalChance, []);
+    }
+    if (item.weapon?.attacksPerSecond) {
+      add("aps", "Attacks per Second", item.weapon.attacksPerSecond, []);
+    }
+    if (item.weapon?.reloadTime) {
+      add("reload_time", "Reload Time", item.weapon.reloadTime, []);
+    }
   }
 
   // Armour pieces: the defence values (at 20% quality, as the trade site counts them), from the
@@ -759,6 +769,26 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       linkTo(row, parts);
       rows.push(row);
     }
+    if (item.defences.block) {
+      rows.push({
+        key: "d-block",
+        group: "defence",
+        label: "Block Chance",
+        target: { kind: "equipment", id: "block" },
+        value: item.defences.block,
+      });
+    }
+  }
+
+  // Sceptres / Body Armours with base Spirit in the properties section.
+  if (item.spirit) {
+    rows.push({
+      key: "d-spirit",
+      group: isWeapon || category?.startsWith("weapon.") ? "weapon" : "defence",
+      label: "Spirit",
+      target: { kind: "equipment", id: "spirit" },
+      value: item.spirit,
+    });
   }
 
   // Totals the trade site adds up (life, resistances, attributes…), implicits included.
@@ -1039,6 +1069,10 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
           ((!!modRow.range && modRow.range[0] === modRow.range[1]) || (!modRow.range && Number.isInteger(modRow.value) && /\blevel of\b/i.test(modRow.label)));
         if (isDiscreteMod) min = modRow.value;
       }
+    }
+    if (r.target.kind === "equipment" && r.target.id === "reload_time") {
+      picks[r.key] = { checked, max: r.value, ...originPick };
+      continue;
     }
     picks[r.key] = min < 0 && !r.negative ? { checked, max: min, ...originPick } : { checked, min, ...originPick };
   }

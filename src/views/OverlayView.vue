@@ -5,7 +5,6 @@ import FrameOrnaments from "../components/FrameOrnaments.vue";
 import { OverlayLifetime } from "../overlay-lifetime";
 import { OverlayKeyboard } from "../overlay-keyboard";
 import { WindowDrag } from "../window-drag";
-import { rememberItem } from "../item/item-work";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow, PhysicalPosition } from "@tauri-apps/api/window";
@@ -533,7 +532,6 @@ onMounted(async () => {
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
         if (item.value) {
-          rememberItem(item.value, payload.text);
           recentItems.value = pushRecentItem(recentItems.value, item.value, payload.text);
           const learnedName = item.value.name || item.value.baseType;
           if (learnedName && payload.cursor) {

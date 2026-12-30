@@ -120,14 +120,3 @@ fn shortcut_code(binding: &settings::Binding) -> String {
 pub fn diagnostic_info(app: AppHandle) -> String {
     [summary(&app), String::new(), "--- End of the log ---".into(), log::tail(60)].join("\n")
 }
-
-/// Opens the log file in the default text editor.
-#[tauri::command]
-pub fn open_log(app: AppHandle) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
-    let path = log::path().ok_or("no log file")?;
-    if !path.exists() {
-        log::line("Log opened from the settings.");
-    }
-    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
-}

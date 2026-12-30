@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowLongPtrW, SetWindowPos, ShowWindow, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
 };
 
-use crate::{ocr, win};
+use crate::win;
 
 pub const LABELS: &str = "labels";
 
@@ -109,15 +109,6 @@ pub struct Label {
     pub rank: Option<String>,
 }
 
-/// The screen area to read again, in screen pixels.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-pub struct Area {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
-
 #[derive(Clone, Serialize)]
 struct LabelsEvent {
     /// Positions relative to the labels window (the game's client area).
@@ -201,26 +192,6 @@ fn clear(app: &AppHandle) {
         let _ = app.emit_to(LABELS, "labels", LabelsEvent { labels: Vec::new(), names: Vec::new() });
         crate::debug::line("[labels] hidden");
     }
-}
-
-#[derive(Serialize)]
-pub struct RegionRead {
-    /// The game is in front: when it isn't, nothing is read.
-    focused: bool,
-    lines: Vec<ocr::Line>,
-}
-
-/// Legacy tracking commands cannot capture the screen without a manual key press.
-#[tauri::command]
-pub async fn region_signature(area: Area) -> Result<Vec<u8>, String> {
-    let _ = area;
-    Ok(Vec::new())
-}
-
-#[tauri::command]
-pub async fn read_region(area: Area) -> Result<RegionRead, String> {
-    let _ = area;
-    Ok(RegionRead { focused: false, lines: Vec::new() })
 }
 
 #[cfg(test)]

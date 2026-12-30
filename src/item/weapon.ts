@@ -16,6 +16,8 @@ export interface WeaponStats {
   elements: (Element | undefined)[];
   chaos?: Range;
   attacksPerSecond: number;
+  criticalChance?: number;
+  reloadTime?: number;
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
@@ -26,6 +28,8 @@ const LINES = {
     /^(?:Daño elemental|Elemental Damage|Fire Damage|Daño de fuego|Cold Damage|Daño de frío|Lightning Damage|Daño de rayo|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)) ?: (.+)$/i,
   chaos: /^(?:Chaos Damage|Daño de caos|D[ée]g[âa]ts de chaos) ?: (.+)$/i,
   attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Ataques por segundo|Attaques par seconde) ?: (${NUMBER})`, "i"),
+  criticalChance: new RegExp(String.raw`^(?:Critical Hit Chance|Probabilidad de golpe cr[íi]tico|Chances de coup critique) ?: (${NUMBER})%`, "i"),
+  reloadTime: new RegExp(String.raw`^(?:Reload Time|Tiempo de recarga|Temps de rechargement) ?: (${NUMBER})`, "i"),
 };
 
 export const PHYSICAL_LINE = LINES.physical;
@@ -48,10 +52,14 @@ export function parseWeaponStats(lines: string[]): WeaponStats | undefined {
   const elements: (Element | undefined)[] = [];
   const chaos: Range[] = [];
   let aps: number | undefined;
+  let crit: number | undefined;
+  let reload: number | undefined;
   for (const line of lines) {
     const text = line.trim();
     let m: RegExpExecArray | null;
     if ((m = LINES.attacksPerSecond.exec(text))) aps = Number(m[1].replace(",", "."));
+    else if ((m = LINES.criticalChance.exec(text))) crit = Number(m[1].replace(",", "."));
+    else if ((m = LINES.reloadTime.exec(text))) reload = Number(m[1].replace(",", "."));
     else if ((m = LINES.physical.exec(text))) physical.push(...ranges(m[1]));
     else if ((m = LINES.chaos.exec(text))) chaos.push(...ranges(m[1]));
     else if ((m = LINES.elemental.exec(text))) {
@@ -62,7 +70,17 @@ export function parseWeaponStats(lines: string[]): WeaponStats | undefined {
       }
     }
   }
-  if (aps) stats = { physical: sum(physical), elemental, elements, chaos: sum(chaos), attacksPerSecond: aps };
+  if (aps) {
+    stats = {
+      physical: sum(physical),
+      elemental,
+      elements,
+      chaos: sum(chaos),
+      attacksPerSecond: aps,
+      ...(crit !== undefined ? { criticalChance: crit } : {}),
+      ...(reload !== undefined ? { reloadTime: reload } : {}),
+    };
+  }
   return stats;
 }
 
