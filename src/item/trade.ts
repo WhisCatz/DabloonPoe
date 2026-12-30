@@ -161,7 +161,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   startTicks: "settings",
   account: "",
   bestTiers: 2,
-  rarityFilter: "normal-magic",
+  rarityFilter: "item",
   relaxStep: 10,
   showEstimate: true,
   autoSearch: false,
@@ -1214,7 +1214,7 @@ export function upgradeSearch(
   options: Partial<TradeOptions> = {},
   rules?: ItemRules,
   upgradeMinPercent?: number,
-): { query: object; found: TradeRows } {
+): { query: object; found: TradeRows; picks: Picks } {
   const found = tradeRows(item, data);
   const pct = clampUpgradeMinPercent(upgradeMinPercent);
   const opts: TradeOptions = {
@@ -1290,7 +1290,7 @@ export function upgradeSearch(
     picks[r.key] = val < 0 && !r.negative ? { ...p, min: undefined, max: val } : { ...p, min: val, max: undefined };
   }
 
-  return { query: tradeQuery(found, picks, opts, item, true), found };
+  return { query: tradeQuery(found, picks, opts, item, true), found, picks };
 }
 
 /** Address opening a search on the official trade site, for a league ("Standard"…). */

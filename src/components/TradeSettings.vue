@@ -135,13 +135,13 @@ onUnmounted(() => unlisten?.());
       <div class="setting-row">
         <div class="setting-info">
           <span class="setting-name">{{ t("Initial rarity filter") }}</span>
-          <span class="setting-desc">{{ t("White and blue items are searched in their own rarity by default. Can still be changed in the overlay.") }}</span>
+          <span class="setting-desc">{{ t("Items are searched in their own rarity by default (Normal, Magic, Rare). Can still be changed in the overlay.") }}</span>
         </div>
         <div class="setting-control">
-          <select :value="trade().rarityFilter ?? 'normal-magic'" :aria-label="t('Initial rarity filter')" @change="update({ rarityFilter: ($event.target as HTMLSelectElement).value as 'normal-magic' | 'none' | 'item' })">
+          <select :value="trade().rarityFilter ?? 'item'" :aria-label="t('Initial rarity filter')" @change="update({ rarityFilter: ($event.target as HTMLSelectElement).value as 'normal-magic' | 'none' | 'item' })">
+            <option value="item">{{ t("Item's own rarity") }}</option>
             <option value="normal-magic">{{ t("Normal & Magic (crafting bases)") }}</option>
             <option value="none">{{ t("Any rarity") }}</option>
-            <option value="item">{{ t("Item's own rarity") }}</option>
           </select>
         </div>
       </div>

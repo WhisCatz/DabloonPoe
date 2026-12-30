@@ -101,6 +101,8 @@ export interface Settings {
   glassMigrated: boolean;
   /** The former default rarity filter ("none") was moved to "normal-magic", once (settings.rs). */
   rarityMigrated?: boolean;
+  /** The former default rarity filter ("normal-magic") was moved to "item", once (settings.rs). */
+  rarityV2Migrated?: boolean;
   shortcuts: {
     modCheck: Binding;
     modCheckSticky: Binding;

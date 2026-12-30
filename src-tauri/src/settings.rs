@@ -602,7 +602,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "normal-magic".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
     }
 }
 
@@ -649,6 +649,9 @@ pub struct Settings {
     /// Crafting-base rarity filter ("normal-magic") became the default once; future manual choices stay.
     #[serde(default)]
     pub rarity_migrated: bool,
+    /// Item's own rarity filter ("item") became the default once; future manual choices stay.
+    #[serde(default)]
+    pub rarity_v2_migrated: bool,
     /// Relax button step default moved from 5% to 10% once; future manual choices stay.
     #[serde(default)]
     pub relax_step_v1_migrated: bool,
@@ -705,6 +708,7 @@ impl Default for Settings {
             expedition_shortcut_v1_migrated: true,
             settings_overhaul_v1_migrated: true,
             rarity_migrated: true,
+            rarity_v2_migrated: true,
             relax_step_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
@@ -957,6 +961,19 @@ impl Settings {
         true
     }
 
+    /// True when something changed. Moves the former default rarity filter ("normal-magic") to
+    /// "item" once for existing users; preserves explicit "none" choices and future edits.
+    fn migrate_rarity_v2(&mut self) -> bool {
+        if self.rarity_v2_migrated {
+            return false;
+        }
+        if self.trade.rarity_filter == "normal-magic" || self.trade.rarity_filter.is_empty() {
+            self.trade.rarity_filter = "item".into();
+        }
+        self.rarity_v2_migrated = true;
+        true
+    }
+
     /// True when something changed. Moves the former default relax step (5%) to 10%
     /// once for existing users; preserves explicit custom steps and future edits.
     fn migrate_relax_step_v1(&mut self) -> bool {
@@ -1010,12 +1027,13 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 let rarity_changed = settings.migrate_rarity();
+                let rarity_v2_changed = settings.migrate_rarity_v2();
                 let relax_step_changed = settings.migrate_relax_step_v1();
                 settings.item_check.migrate();
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1622,6 +1640,26 @@ mod shortcut_tests {
         assert!(explicit_item.migrate_rarity());
         assert_eq!(explicit_item.trade.rarity_filter, "item");
         assert!(explicit_item.rarity_migrated);
+    }
+
+    #[test]
+    fn rarity_v2_migrated_once_then_preserves_manual_choice() {
+        // Existing user on previous default ("normal-magic") moves once to "item".
+        let mut prev: Settings = serde_json::from_str(r#"{"rarityMigrated":true,"trade":{"rarityFilter":"normal-magic"}}"#).unwrap();
+        assert!(!prev.rarity_v2_migrated);
+        assert!(prev.migrate_rarity_v2());
+        assert_eq!(prev.trade.rarity_filter, "item");
+        assert!(prev.rarity_v2_migrated);
+        // Manual switch back to "normal-magic" later is preserved.
+        prev.trade.rarity_filter = "normal-magic".into();
+        assert!(!prev.migrate_rarity_v2());
+        assert_eq!(prev.trade.rarity_filter, "normal-magic");
+
+        // User who explicitly chose "none" after v1 keeps "none".
+        let mut explicit_none: Settings = serde_json::from_str(r#"{"rarityMigrated":true,"trade":{"rarityFilter":"none"}}"#).unwrap();
+        assert!(explicit_none.migrate_rarity_v2());
+        assert_eq!(explicit_none.trade.rarity_filter, "none");
+        assert!(explicit_none.rarity_v2_migrated);
     }
 
     #[test]
