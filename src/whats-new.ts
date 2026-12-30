@@ -23,6 +23,40 @@ const sameEverywhere = (text: string): Text => ({ en: text, fr: text, es: text }
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
 {
+  "version": "0.5.0",
+  "kind": "features",
+  "title": {
+    "en": "Ashen & Vellum Themes, Stash Value Scanner, Currency Flips, Find Upgrade & Smarter Price Checks",
+    "fr": "Ashen & Vellum Themes, Stash Value Scanner, Currency Flips, Find Upgrade & Smarter Price Checks"
+  },
+  "sections": [
+    {
+      "items": [
+        {
+          "en": "Ashen Reliquary (dark) and Vellum & Silver (light) themes with a unified compact overlay tab bar (Price Check, Upgrade, Comparison, Gear, Stash, Flips), centered overlay spawn, and cleaner Settings spacing.",
+          "fr": "Ashen Reliquary (dark) and Vellum & Silver (light) themes with a unified compact overlay tab bar (Price Check, Upgrade, Comparison, Gear, Stash, Flips), centered overlay spawn, and cleaner Settings spacing."
+        },
+        {
+          "en": "Zero-login Stash Value scanner: scan open specialty stash tabs on demand, price stacks with poe.ninja, see on-tab value badges, and search across your scanned stash.",
+          "fr": "Zero-login Stash Value scanner: scan open specialty stash tabs on demand, price stacks with poe.ninja, see on-tab value badges, and search across your scanned stash."
+        },
+        {
+          "en": "Currency Flips & Faustus Trade Playbook: read-only top Divine and Chaos cross-currency routes from GGG's hourly Currency Exchange digest with direct-pair comparison and stock / Fill Risk filtering.",
+          "fr": "Currency Flips & Faustus Trade Playbook: read-only top Divine and Chaos cross-currency routes from GGG's hourly Currency Exchange digest with direct-pair comparison and stock / Fill Risk filtering."
+        },
+        {
+          "en": "Find Upgrade trade searches from Gear and Comparison views with interactive Core/Optional stat checkboxes, plus optional local POESESSID support in Settings for authenticated PoE2 trade searches.",
+          "fr": "Find Upgrade trade searches from Gear and Comparison views with interactive Core/Optional stat checkboxes, plus optional local POESESSID support in Settings for authenticated PoE2 trade searches."
+        },
+        {
+          "en": "Smarter price checking: Ridge log-price regression league meta-weights, flexible rare mod matching (≥ K of N), tier/quality-aware Estimated Value, bait lowball flagging, Twice Corrupted / Waystone / Quality filters, crafting base defaults, and a 10% default Relax step.",
+          "fr": "Smarter price checking: Ridge log-price regression league meta-weights, flexible rare mod matching (≥ K of N), tier/quality-aware Estimated Value, bait lowball flagging, Twice Corrupted / Waystone / Quality filters, crafting base defaults, and a 10% default Relax step."
+        }
+      ]
+    }
+  ]
+},
+{
   "version": "0.4.0",
   "kind": "features",
   "title": {
