@@ -31,6 +31,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [slot: string];
   remove: [slot: string];
+  findUpgrade: [slot: string];
   resetAll: [];
   back: [];
 }>();
@@ -182,6 +183,16 @@ function onConfirmReset() {
         <button
           v-if="s.entry"
           type="button"
+          class="slot-upgrade"
+          :title="t('Find upgrade on trade')"
+          :aria-label="t('Find upgrade on trade')"
+          @click.stop="emit('findUpgrade', s.slot)"
+        >
+          <AppIcon name="external-link" />
+        </button>
+        <button
+          v-if="s.entry"
+          type="button"
           class="slot-remove"
           :title="t('Forget this item')"
           :aria-label="t('Forget this item')"
@@ -317,10 +328,10 @@ function onConfirmReset() {
 .slot-base { font-size: calc(var(--u) * 0.66); color: var(--text2); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .slot-pts { font-size: calc(var(--u) * 0.7); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 
+.slot-upgrade,
 .slot-remove {
   position: absolute;
   top: 2px;
-  right: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -333,8 +344,15 @@ function onConfirmReset() {
   color: var(--muted);
   opacity: 0;
 }
-.pd-slot:hover .slot-remove, .slot-remove:focus-visible { opacity: 1; }
+.slot-upgrade { left: 2px; }
+.slot-remove { right: 2px; }
+.pd-slot:hover .slot-upgrade,
+.slot-upgrade:focus-visible,
+.pd-slot:hover .slot-remove,
+.slot-remove:focus-visible { opacity: 1; }
+.slot-upgrade:hover { background: var(--btn-hover); color: var(--accent); }
 .slot-remove:hover { background: var(--btn-hover); color: var(--bad); }
+.slot-upgrade :deep(svg),
 .slot-remove :deep(svg) { width: 0.8em; height: 0.8em; }
 
 .pd-hint { margin: 0; font-size: calc(var(--u) * 0.78); color: var(--muted); line-height: 1.25; }

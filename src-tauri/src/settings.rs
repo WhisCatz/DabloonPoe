@@ -417,6 +417,9 @@ pub struct ItemCheck {
     pub show_score: bool,
     /// "Set as my gear" and "Compare" buttons on equipment.
     pub compare: bool,
+    /// Minimum stat value percentage used when searching for gear upgrades on trade (default 105).
+    #[serde(default = "default_upgrade_min_percent")]
+    pub upgrade_min_percent: u32,
     /// Verdicts, worst first: a score from `min` to `max` (either empty: no limit) gets this label.
     pub levels: Vec<ScoreLevel>,
     /// Price check listings coloured by their verdict (the worst one dimmed).
@@ -500,6 +503,10 @@ impl ItemCheck {
     }
 }
 
+fn default_upgrade_min_percent() -> u32 {
+    105
+}
+
 impl Default for ItemCheck {
     fn default() -> Self {
         let level = |min: Option<f64>, max: Option<f64>, label: &str, color: &str, listing: &str| ScoreLevel {
@@ -513,6 +520,7 @@ impl Default for ItemCheck {
             enabled: true,
             show_score: true,
             compare: true,
+            upgrade_min_percent: default_upgrade_min_percent(),
             levels: vec![
                 level(None, Some(260.0), "Brick", "#ff8a8a", "dim"),
                 level(Some(260.0), Some(440.0), "Good", "#7fb7ff", "normal"),
