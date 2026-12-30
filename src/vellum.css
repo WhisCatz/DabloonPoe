@@ -55,9 +55,10 @@
   .dialog { border-radius: 4px; }
 
   /* Light-theme contrast overrides for dark-default SVG icons & badges in glass.css */
-  input[type="checkbox"]:checked {
+  input[type="checkbox"]:not(.pill-toggle):checked {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.4l3.3 3.3L13 4.6' fill='none' stroke='%23f5f7f2' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
+  input[type="range"]::-webkit-slider-thumb { border-color: var(--sel); }
   select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3l3.5 4 3.5-4' fill='none' stroke='%231b1e1a' stroke-width='1.8'/%3E%3C/svg%3E");
   }

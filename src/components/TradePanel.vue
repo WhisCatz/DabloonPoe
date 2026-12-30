@@ -22,7 +22,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
 import { LEAGUE_UNKNOWN } from "../league";
-import type { ParsedItem } from "../item/parser";
+import { affixSlots, isSimpleCopy, type ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
   GEM_STATES,
@@ -305,6 +305,7 @@ function toggleGroup(id: RowGroup) {
 }
 const groupCheckedCount = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
 const flexibleMin = ref<number | null>(null);
+const showSecondary = ref(false);
 
 function apply(p: Preset) {
   preset.value = p;
@@ -384,8 +385,7 @@ const groups = computed(() =>
 const socketRow = computed(() => found.value.rows.find((r) => r.key === "s-rune_sockets"));
 const totalSocketRow = computed(() => found.value.rows.find((r) => r.key === "s-total_augment_sockets"));
 /** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes stay always visible). */
-const SECONDARY_GROUPS = new Set<RowGroup>(["rune", "enchant", "skill"]);
-const showSecondary = ref(false);
+const SECONDARY_GROUPS = new Set<RowGroup>(["implicit", "rune", "enchant", "skill"]);
 const secondaryGroups = computed(() => groups.value.filter((g) => SECONDARY_GROUPS.has(g.id)));
 const hiddenSecondaryGroups = computed(() =>
   showSecondary.value ? [] : secondaryGroups.value.filter((g) => groupCheckedCount(g.rows) === 0),
@@ -397,6 +397,28 @@ const visibleGroups = computed(() =>
     return true;
   }),
 );
+/** Compact prefix/suffix occupancy pill for Magic & Rare items with advanced copy headers. */
+const affixSummary = computed(() => {
+  const item = props.item;
+  if (isSimpleCopy(item) || item.unidentified || item.gem || found.value.category === "map.waystone" || (item.rarity !== "Magic" && item.rarity !== "Rare")) {
+    return null;
+  }
+  const slots = affixSlots(item);
+  if (slots.prefixes.max === 0 && slots.suffixes.max === 0) return null;
+  const openP = Math.max(0, slots.prefixes.max - slots.prefixes.used);
+  const openS = Math.max(0, slots.suffixes.max - slots.suffixes.used);
+  const open = openP + openS;
+  const detail = [
+    `${slots.prefixes.used}/${slots.prefixes.max} prefixes`,
+    `${slots.suffixes.used}/${slots.suffixes.max} suffixes`,
+    open > 0 ? `${open} open` : "full",
+  ].join(" · ");
+  return {
+    open,
+    text: open > 0 ? `${slots.prefixes.used}P/${slots.suffixes.used}S · ${open} open` : `${slots.prefixes.used}P/${slots.suffixes.used}S`,
+    title: detail,
+  };
+});
 /** Secondary filters (Rarity, Corrupted/Mirrored/etc., Req Level, Payment currency): collapsed by default. */
 const filtersOpen = ref(false);
 const activeSecondaryCount = computed(() => {
@@ -450,7 +472,16 @@ function rowTitle(r: TradeRow): string {
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "waystone" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
-const step = (r: TradeRow) => (r.group === "socket" || r.group === "waystone" || r.group === "skill" ? 1 : Math.abs(r.value) < 10 ? 0.1 : 1);
+const step = (r: TradeRow) =>
+  r.group === "socket" ||
+  r.group === "waystone" ||
+  r.group === "skill" ||
+  r.key === "t-pseudo_number_of_empty_prefix_mods" ||
+  r.key === "t-pseudo_number_of_empty_suffix_mods"
+    ? 1
+    : Math.abs(r.value) < 10
+      ? 0.1
+      : 1;
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -742,6 +773,9 @@ const reliabilityHint = computed(() => {
           >
             <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
           </span>
+          <span v-if="affixSummary" class="affix-pill" :class="{ open: affixSummary.open > 0 }" :title="affixSummary.title">
+            {{ affixSummary.text }}
+          </span>
           <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
         </div>
         <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" :gear-count="gearCount" @select="emit('switchMode', $event)" />
@@ -761,7 +795,7 @@ const reliabilityHint = computed(() => {
             type="button"
             class="more-toggle"
             :class="{ active: showSecondary }"
-            :title="showSecondary ? t('Hide unticked secondary groups (Runes, Enchantments, Granted skills)') : t('Show hidden groups: {names}', { names: hiddenSecondaryGroups.map((g) => t(g.title)).join(', ') })"
+            :title="showSecondary ? t('Hide unticked secondary groups (Implicit, Runes, Enchantments, Granted skills)') : t('Show hidden groups: {names}', { names: hiddenSecondaryGroups.map((g) => t(g.title)).join(', ') })"
             @click="showSecondary = !showSecondary"
           >
             {{ showSecondary ? t("Less") : `+${hiddenSecondaryGroups.length}` }}
@@ -1226,12 +1260,14 @@ const reliabilityHint = computed(() => {
 </template>
 
 <style scoped>
-.trade { display: flex; flex-direction: column; gap: 0.3em; height: 100%; min-height: 0; }
+.trade { display: flex; flex-direction: column; gap: 0.3em; flex: 1; min-height: 0; }
 .item-head { margin: 0; flex: none; }
 .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
 .head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; min-width: 0; }
 h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
 .base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); }
+.affix-pill { padding: 0.08em 0.48em; border-radius: 3px; border: 1px solid var(--line); background: var(--field); color: var(--muted); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.affix-pill.open { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); background: color-mix(in srgb, var(--good) 12%, var(--field)); color: var(--good); }
 .corrupted-tag { padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; }
 p { margin: 0; }
 .score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.65em; border-radius: 99px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1251,12 +1287,12 @@ p { margin: 0; }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
 .group { display: flex; flex-direction: column; gap: 0.16em; }
-.group .tab-label { font-size: calc(var(--u) * 0.82); font-weight: 600; letter-spacing: 0.02em; padding: 0.1em 0.55em; }
-.group .group-toggle { display: inline-flex; align-items: center; gap: 0.3em; width: 100%; text-align: left; border-radius: 4px; padding: 0.2em 0.45em; }
+.group .tab-label { font-size: calc(var(--u) * 0.98); font-weight: 600; letter-spacing: 0.03em; padding: 0.14em 0.55em; }
+.group .group-toggle { display: inline-flex; align-items: center; gap: 0.34em; width: 100%; text-align: left; border-radius: 4px; padding: 0.24em 0.45em; }
 .group .group-toggle:hover { background: var(--raised); }
 .group .group-count { font-weight: 400; opacity: 0.75; }
-.group .group-toggle .badge { margin-left: auto; padding: 0.02em 0.42em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.72); font-weight: 600; }
-.group .tab-label + .row { margin-top: -0.14em; }
+.group .group-toggle .badge { margin-left: auto; padding: 0.02em 0.44em; border-radius: 99px; background: var(--sel); color: var(--sel-ink); font-size: calc(var(--u) * 0.74); font-weight: 600; }
+.group .tab-label + .row { margin-top: -0.1em; }
 .row { padding: 0.18em 0.4em 0.18em 0.5em; }
 .line { display: flex; align-items: center; gap: 0.35em; cursor: pointer; }
 .text { flex: 1; min-width: 0; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; line-height: 1.24; cursor: help; }
@@ -1312,7 +1348,7 @@ p { margin: 0; }
 .info-tab, .wiki-tab { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5em; padding: 0.2em 0.1em; }
 .info-meta { display: flex; flex-wrap: wrap; gap: 0.45em; font-size: calc(var(--u) * 0.82); color: var(--muted); padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
 .info-group { display: flex; flex-direction: column; gap: 0.18em; }
-.info-group-title { font-family: var(--font-display); font-size: calc(var(--u) * 0.88); font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.info-group-title { font-family: var(--font-display); font-size: calc(var(--u) * 0.98); font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
 .info-row { display: flex; align-items: center; justify-content: space-between; gap: 0.45em; padding: 0.18em 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: calc(var(--u) * 0.84); }
 .info-text { color: var(--text2); min-width: 0; }
 .info-badges { display: inline-flex; align-items: center; gap: 0.25em; flex: none; }

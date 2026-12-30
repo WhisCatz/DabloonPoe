@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
 import GameTerms from "./GameTerms.vue";
 import GearPaperDoll from "./GearPaperDoll.vue";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
@@ -628,8 +629,8 @@ onUnmounted(() => headObserver.disconnect());
               :aria-expanded="!isGroupCollapsed('unique')"
               @click="toggleGroup('unique')"
             >
-              <span class="chev">{{ isGroupCollapsed('unique') ? "▸" : "▾" }}</span>
-              {{ t("Unique modifiers") }}
+              <AppIcon :name="isGroupCollapsed('unique') ? 'chevron-right' : 'chevron-down'" />
+              <span>{{ t("Unique modifiers") }}</span>
               <span class="muted">({{ uniqueMods.length }})</span>
             </button>
             <ul v-if="!isGroupCollapsed('unique')" class="current">
@@ -646,8 +647,8 @@ onUnmounted(() => headObserver.disconnect());
                 :aria-expanded="!isGroupCollapsed(group.key)"
                 @click="toggleGroup(group.key)"
               >
-                <span class="chev">{{ isGroupCollapsed(group.key) ? "▸" : "▾" }}</span>
-                {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
+                <AppIcon :name="isGroupCollapsed(group.key) ? 'chevron-right' : 'chevron-down'" />
+                <span>{{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}</span>
                 <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
                 <span v-else class="muted">{{ t("full") }}</span>
               </button>
@@ -799,8 +800,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .free, .muted { font-size: 0.93em; font-weight: 600; margin-left: 0.3em; }
 .muted { color: inherit; }
 .tab-label { display: block; }
-.tab-toggle { cursor: pointer; text-align: left; border-bottom: 0; }
-.tab-toggle .chev { display: inline-block; width: 0.9em; }
+.tab-toggle { display: inline-flex; align-items: center; gap: 0.3em; cursor: pointer; text-align: left; border-bottom: 0; padding: 0.14em 0.45em; }
 .current li { display: flex; align-items: center; gap: 0.4em; margin-top: 0.15em; padding: 0.1em 0.65em 0.1em 0.38em; line-height: 1.22; }
 .mod-lines { display: flex; flex-direction: column; min-width: 0; }
 .current .mod-lines { color: var(--current-mods); }

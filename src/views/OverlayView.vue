@@ -23,6 +23,8 @@ import { hasModPool, readTiers, screenItem, tierColumnX, tierRankFor } from "../
 import { expeditionLabelText, expeditionRightX, matchExpeditionLines } from "../item/expedition";
 import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
+import RecentStrip from "../components/RecentStrip.vue";
+import { pushRecentItem, recentItemKey, type RecentItemEntry } from "../recent-items";
 import { marketName } from "../item/market";
 import type { ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
@@ -58,6 +60,8 @@ const lastItem = ref<ParsedItem | null>(null);
 const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
 const itemText = ref("");
+const recentItems = ref<RecentItemEntry[]>([]);
+const activeRecentKey = computed(() => (itemText.value ? recentItemKey(itemText.value) : ""));
 /** The shown item's colours (most frequent tier mark, gear score verdict), for the title bar or border. */
 const frameColours = ref<{ grade?: string; score?: string }>({});
 /** Only the view that set the colours clears them (the next view sends its own first). */
@@ -467,7 +471,10 @@ onMounted(async () => {
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
-        if (item.value) rememberItem(item.value, payload.text);
+        if (item.value) {
+          rememberItem(item.value, payload.text);
+          recentItems.value = pushRecentItem(recentItems.value, item.value, payload.text);
+        }
         if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
@@ -661,6 +668,19 @@ function onSwitchMode(mode: CoreMode) {
   }
 }
 
+function selectRecent(entry: RecentItemEntry) {
+  expeditionOpen.value = false;
+  screenRead.value = null;
+  item.value = entry.item;
+  itemText.value = entry.text;
+  error.value = null;
+  if (hasModPool(entry.item, modData)) lastItem.value = entry.item;
+  const isMarket = !!marketName(entry.item, modData, prices.snapshot?.values);
+  const isTradeable = canPriceCheck(entry.item) && !isMarket;
+  tradeMode.value = isTradeable && itemStartMode.value !== "comparison" && itemStartMode.value !== "gear";
+  nextTick(() => onLayout());
+}
+
 /** Opens the item's search on the official trade site with the usual ticks (Alt + T). */
 async function searchTrade() {
   if (!item.value || !(await leagueKnown()) || !item.value) return;
@@ -755,6 +775,12 @@ async function searchTrade() {
       @open-option="openOptions"
       @layout="onLayout"
     />
+    <RecentStrip
+      v-if="item && !expeditionOpen && !screenRead"
+      :entries="recentItems"
+      :active-key="activeRecentKey"
+      @select="selectRecent"
+    />
   </div>
   <!-- Resize edges, pinned or not; the corner grip only when pinned. -->
   <div
@@ -781,6 +807,7 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel[style*="--frame"] { box-shadow: inset 0 0 0 2px var(--frame); }
 .panel.detached { max-height: none; }
 .panel.trade { display: flex; flex-direction: column; overflow: hidden; }
+.panel.trade > :deep(.layout) { flex: 1; min-height: 0; }
 .panel.dragging { cursor: move; }
 .error { box-sizing: border-box; display: flex; align-items: center; min-height: 2.7em; margin: 0; padding: 0.4em 0.9em; background: var(--pane); border-radius: 6px; color: var(--bad); }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.3em 0; min-height: 2.3em; align-items: center; padding-left: 0.3em; }

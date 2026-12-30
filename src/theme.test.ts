@@ -111,6 +111,11 @@ describe("one shared style", () => {
     for (const name of NAMES) expect(picker).toMatch(new RegExp(`\\n  ${name}: \\{ lead:`));
     expect(picker).not.toMatch(/<img|url\(/);
   });
+  it("keeps Vellum pill-toggle switches free of checkbox checkmarks and gives slider thumbs a visible border", () => {
+    expect(vellumCss).toContain('input[type="checkbox"]:not(.pill-toggle):checked');
+    expect(vellumCss).not.toMatch(/input\[type="checkbox"\]:checked\s*\{/);
+    expect(vellumCss).toContain('input[type="range"]::-webkit-slider-thumb');
+  });
   it("stays light: no blur, no endless animation, nothing loaded from the internet", () => {
     const css = [themeCss, glassCss, ashenCss, vellumCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
     expect(css).not.toMatch(/blur\(|infinite|url\(["']?https?:/);

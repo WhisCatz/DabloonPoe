@@ -991,6 +991,48 @@ Adds 12(10-15) to 24(20-26) Physical Damage to Attacks
     expect(countGroup).toBeDefined();
     expect(countGroup.filters.length).toBe(4);
   });
+
+  it("exposes unticked Empty Prefix/Suffix Modifiers rows when Magic or Rare items have open slots", async () => {
+    const { relaxPicks } = await import("./ballpark");
+    const openMagic = parseItem(`Item Class: Daggers
+Rarity: Magic
+Ornate Knife of Valour
+--------
+Item Level: 81
+--------
+{ Suffix Modifier "of Valour" (Tier: 3) — Life }
+Gain 47(41-53) Life per Enemy Killed`)!;
+    const foundMagic = tradeRows(openMagic, data);
+    const emptyPre = foundMagic.rows.find((r) => r.key === "t-pseudo_number_of_empty_prefix_mods");
+    const emptySuf = foundMagic.rows.find((r) => r.key === "t-pseudo_number_of_empty_suffix_mods");
+    expect(emptyPre?.value).toBe(1);
+    expect(emptyPre?.target).toEqual({ kind: "stat", id: "pseudo.pseudo_number_of_empty_prefix_mods" });
+    expect(emptySuf).toBeUndefined();
+
+    const simPicks = presetPicks(foundMagic, "similar", OPTIONS);
+    expect(simPicks["t-pseudo_number_of_empty_prefix_mods"]).toEqual({ checked: false, min: 1 });
+    const exactPicks = presetPicks(foundMagic, "exact", OPTIONS);
+    expect(exactPicks["t-pseudo_number_of_empty_prefix_mods"]).toEqual({ checked: false, min: 1 });
+
+    // Ticking it sends the official pseudo stat and Relax keeps it a whole integer >= 1.
+    const ticked = { ...simPicks, "t-pseudo_number_of_empty_prefix_mods": { checked: true, min: 1 } };
+    const q = tradeQuery(foundMagic, ticked, OPTIONS, openMagic) as { query: { stats: { filters: { id: string; value?: { min?: number } }[] }[] } };
+    const filters = q.query.stats.flatMap((g) => g.filters);
+    expect(filters).toContainEqual({ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 }, disabled: false });
+    expect(relaxPicks(foundMagic, ticked, 20)["t-pseudo_number_of_empty_prefix_mods"]?.min).toBe(1);
+
+    // Simple copies (Ctrl+C without headers) and Uniques never emit open affix rows.
+    const simpleRare = parseItem(`Item Class: Rings
+Rarity: Rare
+Grim Coil
+Ruby Ring
+--------
+Item Level: 82
+--------
++80 to maximum Life`)!;
+    expect(tradeRows(simpleRare, data).rows.some((r) => r.key.includes("empty_"))).toBe(false);
+    expect(tradeRows(parseItem(uniqueBelt)!, data).rows.some((r) => r.key.includes("empty_"))).toBe(false);
+  });
 });
 
 
