@@ -23,6 +23,7 @@ mod win;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 
 /// Event sent to the frontend after each mod check.
@@ -368,6 +369,21 @@ pub fn on_stash_scan(app: &AppHandle) {
     });
 }
 
+/// Re-registers the Windows Run entry if autostart is already enabled on an installed stable copy,
+/// so upgrading from v0.4.0 (`lazy-poe2.exe`) updates the registry path to `dabloon-poe.exe`.
+fn refresh_autostart_path(app: &AppHandle) {
+    let info = updater::build_info(app);
+    if info.is_dev || !info.installed {
+        return;
+    }
+    let manager = app.autolaunch();
+    if manager.is_enabled().unwrap_or(false)
+        && let Err(err) = manager.enable()
+    {
+        log::line(format!("Could not refresh Windows autostart path: {err}"));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -449,6 +465,7 @@ pub fn run() {
             tray::create(app)?;
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
+            refresh_autostart_path(&handle);
             hotkeys::start_mouse_hook(handle.clone());
             hot_corner::start(handle.clone());
             let watch = handle.clone();
