@@ -51,6 +51,8 @@ async fn get(url: reqwest::Url) -> Result<Value, String> {
 /// `unit_volumes[metadata_id]` = `[exalted_traded, chaos_traded, divine_traded]` on each pair.
 /// `unit_stocks[metadata_id]` = resting currency stock observed on each pair (0 = no stock).
 /// `item_stocks[metadata_id]` = resting item stock observed on each pair (0 = no stock).
+/// `low_rates[metadata_id]` = lowest observed unit-per-item ratio during the hour (`0.0` when absent).
+/// `high_rates[metadata_id]` = highest observed unit-per-item ratio during the hour (`0.0` when absent).
 #[derive(Debug, Clone, Serialize)]
 pub struct ExchangeDigest {
     pub league: String,
@@ -60,6 +62,8 @@ pub struct ExchangeDigest {
     pub unit_volumes: HashMap<String, [u64; 3]>,
     pub unit_stocks: HashMap<String, [u64; 3]>,
     pub item_stocks: HashMap<String, [u64; 3]>,
+    pub low_rates: HashMap<String, [f64; 3]>,
+    pub high_rates: HashMap<String, [f64; 3]>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +86,33 @@ struct RawExchangeMarket {
     lowest_stock: HashMap<String, u64>,
     #[serde(default)]
     highest_stock: HashMap<String, u64>,
+    #[serde(default)]
+    lowest_ratio: HashMap<String, u64>,
+    #[serde(default)]
+    highest_ratio: HashMap<String, u64>,
+}
+
+fn ratio_bounds(
+    lowest_ratio: &HashMap<String, u64>,
+    highest_ratio: &HashMap<String, u64>,
+    item_id: &str,
+    unit_id: &str,
+) -> (f64, f64) {
+    let mut vals = [0.0_f64; 2];
+    let mut count = 0usize;
+    for map in [lowest_ratio, highest_ratio] {
+        let item_n = map.get(item_id).copied().unwrap_or(0);
+        let unit_n = map.get(unit_id).copied().unwrap_or(0);
+        if item_n > 0 && unit_n > 0 {
+            vals[count] = unit_n as f64 / item_n as f64;
+            count += 1;
+        }
+    }
+    match count {
+        0 => (0.0, 0.0),
+        1 => (vals[0], vals[0]),
+        _ => (vals[0].min(vals[1]), vals[0].max(vals[1])),
+    }
 }
 
 fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<ExchangeDigest, String> {
@@ -94,6 +125,8 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
     let mut unit_volumes: HashMap<String, [u64; 3]> = HashMap::new();
     let mut unit_stocks: HashMap<String, [u64; 3]> = HashMap::new();
     let mut item_stocks: HashMap<String, [u64; 3]> = HashMap::new();
+    let mut low_rates: HashMap<String, [f64; 3]> = HashMap::new();
+    let mut high_rates: HashMap<String, [f64; 3]> = HashMap::new();
     for market in raw.markets {
         if market.market_pair.len() != 2 || !market.league.eq_ignore_ascii_case(league) {
             continue;
@@ -131,6 +164,11 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
                 ustock_entry[idx] = unit_stock;
                 let istock_entry = item_stocks.entry(item_id.clone()).or_insert([0; 3]);
                 istock_entry[idx] = item_stock;
+                let (lo, hi) = ratio_bounds(&market.lowest_ratio, &market.highest_ratio, item_id, unit_id);
+                let low_entry = low_rates.entry(item_id.clone()).or_insert([0.0; 3]);
+                low_entry[idx] = lo;
+                let high_entry = high_rates.entry(item_id.clone()).or_insert([0.0; 3]);
+                high_entry[idx] = hi;
             }
         }
     }
@@ -145,6 +183,8 @@ fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<Exchang
         unit_volumes,
         unit_stocks,
         item_stocks,
+        low_rates,
+        high_rates,
     })
 }
 
@@ -249,6 +289,14 @@ mod tests {
                     "highest_stock": {
                         "Metadata/Items/Currency/CurrencyModValues": 25,
                         "Metadata/Items/Currency/CurrencyAddModToRare": 7500
+                    },
+                    "lowest_ratio": {
+                        "Metadata/Items/Currency/CurrencyModValues": 1,
+                        "Metadata/Items/Currency/CurrencyAddModToRare": 300
+                    },
+                    "highest_ratio": {
+                        "Metadata/Items/Currency/CurrencyModValues": 1,
+                        "Metadata/Items/Currency/CurrencyAddModToRare": 325
                     }
                 },
                 {
@@ -293,7 +341,11 @@ mod tests {
         assert_eq!(div_ustock, [7500, 0, 0]);
         let div_istock = parsed.item_stocks["Metadata/Items/Currency/CurrencyModValues"];
         assert_eq!(div_istock, [25, 0, 0]);
-        // Symmetric entry: Exalted Orb in Divine Orbs.
+        let div_lo = parsed.low_rates["Metadata/Items/Currency/CurrencyModValues"];
+        let div_hi = parsed.high_rates["Metadata/Items/Currency/CurrencyModValues"];
+        assert!((div_lo[0] - 300.0).abs() < 1e-6);
+        assert!((div_hi[0] - 325.0).abs() < 1e-6);
+        // Symmetric entry: Exalted Orb in Divine Orbs (ratios invert cleanly so lo <= hi).
         let ex = parsed.rates["Metadata/Items/Currency/CurrencyAddModToRare"];
         assert!((ex[2] - (1.0 / 314.0)).abs() < 1e-9);
         let ex_vol = parsed.volumes["Metadata/Items/Currency/CurrencyAddModToRare"];
@@ -302,6 +354,10 @@ mod tests {
         assert_eq!(ex_uvol, [0, 0, 100]);
         let ex_ustock = parsed.unit_stocks["Metadata/Items/Currency/CurrencyAddModToRare"];
         assert_eq!(ex_ustock, [0, 0, 25]);
+        let ex_lo = parsed.low_rates["Metadata/Items/Currency/CurrencyAddModToRare"];
+        let ex_hi = parsed.high_rates["Metadata/Items/Currency/CurrencyAddModToRare"];
+        assert!((ex_lo[2] - (1.0 / 325.0)).abs() < 1e-9);
+        assert!((ex_hi[2] - (1.0 / 300.0)).abs() < 1e-9);
     }
 
     #[test]

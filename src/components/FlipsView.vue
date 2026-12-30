@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "../i18n";
 import { ninjaUrl, prices, refreshPrices } from "../prices";
 import type { Settings } from "../settings";
-import { findCurrencyFlips, type CurrencyFlip, type FlipTarget } from "../item/flips";
+import { findCurrencyFlips, type CurrencyFlip, type FlipMode, type FlipTarget } from "../item/flips";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import AppIcon from "./AppIcon.vue";
 
@@ -23,6 +23,7 @@ const emit = defineEmits<{
 }>();
 
 const target = ref<FlipTarget>("all");
+const mode = ref<FlipMode>("fast");
 const minVolume = ref<number>(50);
 const pinnedMetaId = ref<string | null>(null);
 const hoveredFlip = ref<CurrencyFlip | null>(null);
@@ -37,14 +38,43 @@ const TARGET_OPTIONS: { id: FlipTarget; label: string }[] = [
   { id: "divine", label: "→ Div" },
   { id: "chaos", label: "→ Chaos" },
 ];
+const MODE_OPTIONS: { id: FlipMode; label: string; title: string }[] = [
+  {
+    id: "fast",
+    label: "Fast Fill",
+    title: "Competitive limit prices nudged inside the spread so orders fill faster while mapping",
+  },
+  {
+    id: "max",
+    label: "Max Profit",
+    title: "Full hourly VWAP spread for wider margin (orders may take longer to fill)",
+  },
+];
 
 const activeLeague = computed(() => props.league || props.settings?.prices?.league || prices.snapshot?.league || "");
+
+/** Live poe.ninja item prices converted to Exalted Orbs for stale-digest cross-checking. */
+const referencePrices = computed<Record<string, number> | undefined>(() => {
+  const snap = prices.snapshot;
+  if (!snap || (activeLeague.value && snap.league.toLowerCase() !== activeLeague.value.toLowerCase())) {
+    return undefined;
+  }
+  const exUnit = snap.units.exalted;
+  if (!exUnit || !Number.isFinite(exUnit) || exUnit <= 0) return undefined;
+  const out: Record<string, number> = {};
+  for (const [name, val] of Object.entries(snap.values)) {
+    if (Number.isFinite(val) && val > 0) out[name] = val / exUnit;
+  }
+  return out;
+});
 
 const scan = computed(() =>
   findCurrencyFlips(prices.exchange, {
     league: activeLeague.value || undefined,
     target: target.value,
+    mode: mode.value,
     minVolume: minVolume.value,
+    referencePrices: referencePrices.value,
     limit: 10,
   }),
 );
@@ -162,6 +192,20 @@ onUnmounted(() => {
           </button>
         </div>
 
+        <span class="filter-label sep">{{ t("Pricing") }}</span>
+        <div class="seg" role="group" :aria-label="t('Limit order pricing mode')">
+          <button
+            v-for="opt in MODE_OPTIONS"
+            :key="opt.id"
+            type="button"
+            :class="{ active: mode === opt.id }"
+            :title="t(opt.title)"
+            @click="mode = opt.id; hoveredFlip = null"
+          >
+            {{ t(opt.label) }}
+          </button>
+        </div>
+
         <span class="filter-label sep">{{ t("Min vol/hr") }}</span>
         <div class="seg" role="group" :aria-label="t('Minimum hourly volume')">
           <button
@@ -177,8 +221,8 @@ onUnmounted(() => {
       </div>
 
       <div class="meta-group">
-        <span v-if="scan" class="window-tag" :title="t('GGG Currency Exchange hourly digest window')">
-          {{ scan.windowLabel }}
+        <span v-if="scan" class="window-tag" :title="t('Last completed GGG Currency Exchange hourly digest (historical, not live orderbook)')">
+          {{ scan.windowLabel }} ({{ scan.ageLabel }})
         </span>
         <button
           type="button"
@@ -210,7 +254,7 @@ onUnmounted(() => {
       <div v-else-if="!scan.flips.length" class="pane empty-state">
         <p class="empty-title">{{ t("No fillable flips match these filters") }}</p>
         <p class="empty-sub">
-          {{ t("Try lowering Min vol/hr or switching Target to Div + Chaos.") }}
+          {{ t("Try lowering Min vol/hr, switching to Max Profit, or selecting Div + Chaos.") }}
         </p>
       </div>
 
@@ -247,6 +291,13 @@ onUnmounted(() => {
                   :name="pinnedMetaId === flip.metaId ? 'chevron-down' : 'chevron-right'"
                 />
                 <span class="item-name">{{ flip.itemName }}</span>
+                <span
+                  v-if="flip.priceMoved"
+                  class="moved-pill"
+                  :title="t('Live price ({ref}) is above this hourly buy target — verify Market Ratio before ordering', { ref: flip.referenceBuyText || '' })"
+                >
+                  {{ t("Moved") }}
+                </span>
               </span>
 
               <span class="col-route route-cell">
@@ -284,11 +335,14 @@ onUnmounted(() => {
               </span>
             </div>
 
-            <!-- Inline pinned Trade Playbook (stays visible while trading at Ange) -->
+            <!-- Inline pinned Trade Playbook (matches Faustus I Want | I Have layout) -->
             <div v-if="pinnedMetaId === flip.metaId" class="playbook-inline">
               <div class="pb-header">
                 <div class="pb-head-left">
                   <span class="pb-title">{{ t("Trade Playbook") }}</span>
+                  <span class="pb-mode-tag">
+                    {{ mode === "fast" ? t("Limit · Fast Fill") : t("Limit · Max Profit") }}
+                  </span>
                   <button
                     type="button"
                     class="copy-btn"
@@ -306,21 +360,29 @@ onUnmounted(() => {
                 <div class="pb-step">
                   <AppIcon name="coins" class="pb-icon" />
                   <div class="pb-step-text">
-                    <div class="pb-step-head">{{ t("1. Buy {item} with {unit}", { item: flip.itemName, unit: flip.buyLabel }) }}</div>
+                    <div class="pb-step-head">{{ t("1. Buy {item} (limit order)", { item: flip.itemName }) }}</div>
                     <div class="pb-step-sub">{{ flip.playbook.buyStepText }}</div>
                   </div>
                 </div>
                 <div class="pb-step">
                   <AppIcon name="scale" class="pb-icon" />
                   <div class="pb-step-text">
-                    <div class="pb-step-head">{{ t("2. Sell for {unit}", { unit: flip.sellLabel }) }}</div>
+                    <div class="pb-step-head">{{ t("2. Sell for {unit} (limit order)", { unit: flip.sellLabel }) }}</div>
                     <div class="pb-step-sub">{{ flip.playbook.sellStepText }}</div>
                   </div>
                 </div>
               </div>
               <div class="pb-summary">
-                <span class="pb-pnl">{{ flip.playbook.summaryText }}</span>
+                <span class="pb-pnl-group">
+                  <span class="pb-pnl">{{ flip.playbook.summaryText }}</span>
+                  <span class="pb-cap" :title="t('Maximum buy price per item before this flip loses money at the target sell rate')">
+                    {{ t("Max buy: {cap}", { cap: flip.playbook.breakEvenBuyText }) }}
+                  </span>
+                </span>
                 <span class="pb-exec">
+                  <span v-if="flip.priceMoved && flip.referenceBuyText" class="pb-moved">
+                    {{ t("Price moved ({ref})", { ref: flip.referenceBuyText }) }}
+                  </span>
                   <span class="pb-vol-note">{{ t("Lowest leg: {vol}/hr", { vol: flip.lowestLegVolume.toLocaleString("en-US") }) }}</span>
                   <span class="pb-risk" :class="flip.fillRisk">{{ t("Fill risk: {risk}", { risk: flip.fillRiskText }) }}</span>
                 </span>
@@ -330,8 +392,8 @@ onUnmounted(() => {
         </div>
 
         <div class="table-foot">
-          <span>{{ t("Top {shown} of {total} routes · Hover to preview playbook, click a row to pin", { shown: scan.flips.length, total: scan.totalMatches }) }}</span>
-          <span>{{ t("Hourly VWAP · GGG Currency Exchange") }}</span>
+          <span>{{ t("Top {shown} of {total} routes · Hover to preview, click a row to pin", { shown: scan.flips.length, total: scan.totalMatches }) }}</span>
+          <span>{{ t("Hourly rates · Place as limit orders") }}</span>
         </div>
       </div>
     </div>
@@ -348,7 +410,7 @@ onUnmounted(() => {
         <span class="tt-pct">+{{ hoveredFlip.playbook.realizedProfitPct.toFixed(1) }}%</span>
       </div>
       <div class="tt-rates">
-        {{ hoveredFlip.buyRateText }} → {{ hoveredFlip.sellRateText }}
+        {{ hoveredFlip.buyRateText }} → {{ hoveredFlip.sellRateText }} · {{ t("Max buy: {cap}", { cap: hoveredFlip.playbook.breakEvenBuyText }) }}
       </div>
       <div class="tt-steps">
         <div class="tt-step">
@@ -362,7 +424,10 @@ onUnmounted(() => {
       </div>
       <div class="tt-summary">{{ hoveredFlip.playbook.summaryText }}</div>
       <div class="tt-foot">
-        <span class="tt-risk" :class="hoveredFlip.fillRisk">{{ t("Fill risk: {risk}", { risk: hoveredFlip.fillRiskText }) }}</span>
+        <span v-if="hoveredFlip.priceMoved && hoveredFlip.referenceBuyText" class="tt-moved">
+          {{ t("Price moved ({ref})", { ref: hoveredFlip.referenceBuyText }) }}
+        </span>
+        <span v-else class="tt-risk" :class="hoveredFlip.fillRisk">{{ t("Fill risk: {risk}", { risk: hoveredFlip.fillRiskText }) }}</span>
         <span class="tt-hint">{{ t("Click row to pin") }}</span>
       </div>
     </div>
@@ -672,6 +737,26 @@ onUnmounted(() => {
   color: var(--accent);
   font-weight: 600;
 }
+.pb-mode-tag {
+  font-size: calc(var(--u) * 0.72);
+  color: var(--muted);
+  padding: 0.06em 0.42em;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  white-space: nowrap;
+}
+.moved-pill {
+  flex: none;
+  font-size: calc(var(--u) * 0.68);
+  line-height: 1.25;
+  padding: 0.06em 0.36em;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--warn) 48%, var(--line));
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  white-space: nowrap;
+}
 .copy-btn {
   font-size: calc(var(--u) * 0.73);
   padding: 0.1em 0.5em;
@@ -732,18 +817,34 @@ onUnmounted(() => {
   padding-top: 0.3em;
   border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
+.pb-pnl-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3em 0.65em;
+}
 .pb-pnl {
   font-size: calc(var(--u) * 0.82);
   color: var(--good);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.pb-cap {
+  font-size: calc(var(--u) * 0.76);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .pb-exec {
   display: flex;
   align-items: center;
-  gap: 0.65em;
+  flex-wrap: wrap;
+  gap: 0.3em 0.65em;
   font-size: calc(var(--u) * 0.76);
   font-variant-numeric: tabular-nums;
+}
+.pb-moved,
+.tt-moved {
+  color: var(--warn);
 }
 .pb-vol-note {
   color: var(--muted);

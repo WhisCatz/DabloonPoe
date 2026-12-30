@@ -16,6 +16,10 @@ export interface ExchangeDigest {
   unit_stocks?: Record<string, [number, number, number]>;
   /** Metadata ID -> resting item stock observed on each pair (0 = No Stock). */
   item_stocks?: Record<string, [number, number, number]>;
+  /** Metadata ID -> lowest observed unit-per-item ratio during the hour (0 = absent). */
+  low_rates?: Record<string, [number, number, number]>;
+  /** Metadata ID -> highest observed unit-per-item ratio during the hour (0 = absent). */
+  high_rates?: Record<string, [number, number, number]>;
   /** Client fetch timestamp (ms) for hourly caching. */
   fetchedAt?: number;
 }
@@ -84,6 +88,15 @@ export function formatHourWindow(hourUnixSecs: number): string {
     return `${hh}:${mm}`;
   };
   return `${fmt(hourUnixSecs * 1000)}–${fmt((hourUnixSecs + 3600) * 1000)}`;
+}
+
+/** Human-readable age since the hourly digest window ended (e.g. "~45m ago", "~1h ago"). */
+export function formatDigestAge(hourUnixSecs: number, nowMs = Date.now()): string {
+  const endMs = (hourUnixSecs + 3600) * 1000;
+  const elapsedMin = Math.max(1, Math.round((nowMs - endMs) / 60_000));
+  if (elapsedMin < 60) return `~${elapsedMin}m ago`;
+  const hrs = Math.round(elapsedMin / 60);
+  return `~${hrs}h ago`;
 }
 
 /**
