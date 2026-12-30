@@ -328,6 +328,7 @@ pub fn run() {
             prices::price_leagues,
             prices::price_overview,
             prices::price_unique_overview,
+            prices::price_exchange_digest,
             tray::open_options,
             tray::back_to_overlay,
             screen_reread,

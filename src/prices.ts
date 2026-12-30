@@ -4,6 +4,7 @@ import { reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { debugLog } from "./debug";
 import type { Settings } from "./settings";
+import type { ExchangeDigest } from "./item/exchange-pairs";
 
 export interface PriceLeague {
   name: string;
@@ -45,6 +46,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
 };
 const MAX_AGE = 60 * 60 * 1000;
 const STORAGE_KEY = "dabloonpoe-prices";
+const EXCHANGE_STORAGE_KEY = "dabloonpoe-exchange";
 
 interface Overview {
   /** The rates, repeated in every category: how many of each for one of the primary currency. */
@@ -119,8 +121,9 @@ export interface Trend {
   volume?: number;
 }
 
-export const prices = reactive<{ snapshot: Snapshot | null; leagues: PriceLeague[]; error: string; /** Categories the last refresh didn't get. */ failed: string[] }>({
+export const prices = reactive<{ snapshot: Snapshot | null; exchange: ExchangeDigest | null; leagues: PriceLeague[]; error: string; /** Categories the last refresh didn't get. */ failed: string[] }>({
   snapshot: loadSnapshot(),
+  exchange: loadExchange(),
   leagues: [],
   error: "",
   failed: [],
@@ -134,16 +137,27 @@ function loadSnapshot(): Snapshot | null {
   }
 }
 
+function loadExchange(): ExchangeDigest | null {
+  try {
+    return JSON.parse(localStorage.getItem(EXCHANGE_STORAGE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 /** Trade leagues, without the leftovers of the game's Early Access. */
 // Prices fetched in another window (the options' refresh button): shown here too.
 window.addEventListener("storage", (e) => {
   if (e.key === STORAGE_KEY) prices.snapshot = loadSnapshot();
+  if (e.key === EXCHANGE_STORAGE_KEY) prices.exchange = loadExchange();
 });
 
 /** Prices another window saved more recently than ours. */
 function adoptNewer() {
   const stored = loadSnapshot();
   if (stored && (!prices.snapshot || stored.fetchedAt > prices.snapshot.fetchedAt || (stored.league === prices.snapshot.league && stored.fetchedAt === prices.snapshot.fetchedAt && (stored.categories ?? 0) > (prices.snapshot.categories ?? 0)))) prices.snapshot = stored;
+  const ex = loadExchange();
+  if (ex && (!prices.exchange || (ex.fetchedAt ?? 0) > (prices.exchange.fetchedAt ?? 0))) prices.exchange = ex;
 }
 
 let leaguesFetchedAt = 0;
@@ -288,6 +302,10 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         prices.snapshot = null;
         localStorage.removeItem(STORAGE_KEY);
       }
+      if (prices.exchange && prices.exchange.league !== league) {
+        prices.exchange = null;
+        localStorage.removeItem(EXCHANGE_STORAGE_KEY);
+      }
       const s = prices.snapshot;
       const fresh = !!s && Date.now() - s.fetchedAt < MAX_AGE;
       const complete = !!s && s.categories === CATEGORIES.length && !!s.trends && !!s.pages;
@@ -296,6 +314,9 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         prices.error = "";
         if (!s.uniquesFetchedAt || Date.now() - s.uniquesFetchedAt >= MAX_AGE) {
           void refreshUniquePrices(league, mine);
+        }
+        if (!prices.exchange || prices.exchange.league !== league || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+          void refreshExchangeDigest(league, mine);
         }
         return;
       }
@@ -353,6 +374,9 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
         if (force || !prices.snapshot.uniquesFetchedAt || now - prices.snapshot.uniquesFetchedAt >= MAX_AGE) {
           await refreshUniquePrices(league, mine);
+        }
+        if (force || !prices.exchange || prices.exchange.league !== league || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+          void refreshExchangeDigest(league, mine);
         }
       }
       prices.failed = failures;
@@ -472,6 +496,28 @@ async function refreshUniquePrices(league: string, mine: number): Promise<void> 
   prices.snapshot = { ...prices.snapshot, uniques, uniquesFetchedAt: Date.now() };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
   debugLog(`prices: ${count} unique item estimates of ${league} fetched`);
+}
+
+let exchangeLoading: Promise<void> | null = null;
+/** Best-effort hourly fetch of GGG's public Currency Exchange digest; never breaks poe.ninja prices. */
+async function refreshExchangeDigest(league: string, mine: number): Promise<void> {
+  if (exchangeLoading) return exchangeLoading;
+  exchangeLoading = (async () => {
+    try {
+      const got = await invoke<ExchangeDigest | undefined>("price_exchange_digest", { league });
+      if (mine !== generation) return;
+      if (!got || typeof got.hour !== "number" || !got.rates || typeof got.rates !== "object") return;
+      const digest: ExchangeDigest = { ...got, fetchedAt: Date.now() };
+      prices.exchange = digest;
+      localStorage.setItem(EXCHANGE_STORAGE_KEY, JSON.stringify(digest));
+      debugLog(`prices: ${Object.keys(digest.rates).length} GGG exchange items of ${league} fetched (hour ${digest.hour})`);
+    } catch (e) {
+      debugLog(`prices: GGG exchange digest of ${league} failed: ${e}`);
+    } finally {
+      exchangeLoading = null;
+    }
+  })();
+  return exchangeLoading;
 }
 
 /** Cached poe.ninja estimate for a unique item name (undefined if not tracked or league mismatch). */

@@ -50,6 +50,7 @@ import {
 import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
 import { estimateBallpark, formatUniqueNinjaEstimate, relaxPicks, tradeSearchCache } from "../item/ballpark";
+import { compareExchangePairs, formatExchangeRate } from "../item/exchange-pairs";
 import { prices, uniqueNinjaUrl, uniqueQuote } from "../prices";
 import { poe2WikiUrl } from "../item/wiki";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
@@ -756,6 +757,15 @@ const reliabilityHint = computed(() => {
   if (rel === "medium") return t("Medium reliability — moderate price spread or smaller listing sample.");
   return t("Low reliability — wide price spread or very few matching sellers.");
 });
+const exchangeOpen = ref(false);
+const divineExchange = computed(() =>
+  compareExchangePairs(prices.exchange, "Divine Orb", props.league || prices.snapshot?.league),
+);
+const chaosToExText = computed(() => {
+  const chaos = compareExchangePairs(prices.exchange, "Chaos Orb", props.league || prices.snapshot?.league);
+  const exRow = chaos?.rows.find((r) => r.unit === "exalted");
+  return exRow ? `${exRow.rateText} ex` : "";
+});
 </script>
 
 <template>
@@ -1235,23 +1245,79 @@ const reliabilityHint = computed(() => {
             <template v-else>{{ t("Tick modifiers on the left and press Search.") }}</template>
           </p>
 
-          <div v-if="rateLimit && !(results && ballpark && opts.showEstimate !== false)" class="rate-bar">
-            <span
-              class="rate-pill"
-              :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
-              :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
-            >
-              <span class="dot"></span>
-              <template v-if="rateLimit.blockedSecs > 0">
-                <template v-if="rateLimit.source === 'cloudflare'">{{ t("Cloudflare: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
-                <template v-else-if="rateLimit.source === 'ggg'">{{ t("GGG {bucket} limit: wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
-                <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
-              </template>
-              <template v-else>
-                {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
-                <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
-              </template>
-            </span>
+          <div v-if="(rateLimit && !(results && ballpark && opts.showEstimate !== false)) || divineExchange" class="right-foot">
+            <div v-if="rateLimit && !(results && ballpark && opts.showEstimate !== false)" class="rate-bar">
+              <span
+                class="rate-pill"
+                :class="{ bad: rateLimit.blockedSecs > 0, warn: !rateLimit.blockedSecs && (rateLimit.used / Math.max(1, rateLimit.max) >= 0.7 || !!rateLimit.windowWarning) }"
+                :title="rateLimit.windowWarning ? t('Path of Exile trade API ({bucket}) · {warn}', { bucket: rateLimit.bucket, warn: rateLimit.windowWarning }) : t('Path of Exile trade API {bucket} rate limit', { bucket: rateLimit.bucket })"
+              >
+                <span class="dot"></span>
+                <template v-if="rateLimit.blockedSecs > 0">
+                  <template v-if="rateLimit.source === 'cloudflare'">{{ t("Cloudflare: wait {s}s", { s: rateLimit.blockedSecs }) }}</template>
+                  <template v-else-if="rateLimit.source === 'ggg'">{{ t("GGG {bucket} limit: wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+                  <template v-else>{{ t("Cooldown ({bucket}): wait {s}s", { bucket: rateLimit.bucket, s: rateLimit.blockedSecs }) }}</template>
+                </template>
+                <template v-else>
+                  {{ t("{bucket} {used}/{max} ({s}s)", { bucket: rateLimit.bucket === 'fetch' ? 'Fetch' : 'Search', used: rateLimit.used, max: rateLimit.max, s: rateLimit.periodSecs }) }}
+                  <template v-if="rateLimit.windowWarning"> · {{ rateLimit.windowWarning }}</template>
+                </template>
+              </span>
+            </div>
+
+            <div v-if="divineExchange" class="exchange-drawer">
+              <button
+                type="button"
+                class="exchange-toggle"
+                :aria-expanded="exchangeOpen"
+                :title="t('GGG Currency Exchange hourly direct pairs ({window}) — click to expand', { window: divineExchange.windowLabel })"
+                @click="exchangeOpen = !exchangeOpen"
+              >
+                <AppIcon :name="exchangeOpen ? 'chevron-down' : 'chevron-right'" />
+                <span class="ex-title">{{ t("Exchange") }}</span>
+                <span class="ex-summary">
+                  <template v-for="(r, i) in divineExchange.rows" :key="r.unit">
+                    <span v-if="i > 0" class="ex-dot">·</span>
+                    <span :class="{ 'ex-best': r.bestBuy }">{{ r.rateText }} {{ r.short }}</span>
+                  </template>
+                </span>
+                <span v-if="divineExchange.spreadText && divineExchange.bestBuy" class="ex-save">
+                  {{ t("Buy {unit} · −{save}", { unit: divineExchange.bestBuy.short, save: divineExchange.spreadText }) }}
+                </span>
+              </button>
+              <div v-if="exchangeOpen" class="exchange-body">
+                <div
+                  v-for="r in divineExchange.rows"
+                  :key="r.unit"
+                  class="exchange-row"
+                  :class="{ best: r.bestBuy || r.bestSell }"
+                  :title="r.equivalentEx ? t('1 × Divine Orb = {rate} {unit} (≈ {eq} ex)', { rate: r.rateText, unit: r.name, eq: formatExchangeRate(r.equivalentEx) }) : undefined"
+                >
+                  <span class="ex-cur">
+                    <img v-if="currencyIcon(r.unit)" :src="currencyIcon(r.unit)" :alt="r.name" />
+                    <span>1 {{ t("Div") }} ↔ {{ r.name.replace(/ Orb$/, "") }}</span>
+                  </span>
+                  <span class="ex-val">
+                    <strong>{{ r.rateText }}</strong>
+                    <span v-if="r.bestBuy" class="ex-tag buy">{{ t("Best buy") }}</span>
+                    <span v-else-if="r.bestSell" class="ex-tag sell">{{ t("Best sell") }}</span>
+                  </span>
+                </div>
+                <div v-if="chaosToExText" class="exchange-row">
+                  <span class="ex-cur">
+                    <img v-if="currencyIcon('chaos')" :src="currencyIcon('chaos')" :alt="t('Chaos Orb')" />
+                    <span>1 {{ t("Chaos") }} ↔ {{ t("Exalted") }}</span>
+                  </span>
+                  <span class="ex-val"><strong>{{ chaosToExText }}</strong></span>
+                </div>
+                <div class="exchange-foot">
+                  <span>{{ t("GGG hourly · {window}", { window: divineExchange.windowLabel }) }}</span>
+                  <span v-if="divineExchange.spreadText && divineExchange.bestBuy">
+                    {{ t("Save {save} buying w/ {buy}", { save: divineExchange.spreadText, buy: divineExchange.bestBuy.short }) }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </template>
       </section>
@@ -1406,11 +1472,45 @@ p { margin: 0; }
 .flex-chip { margin-left: 0.4em; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--field)); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; vertical-align: 0.04em; }
 .empty { padding: 0.65em 0.45em; color: var(--text2); font-size: calc(var(--u) * 0.88); font-weight: 400; }
 .empty-box .empty { padding: 0; }
-.rate-bar { flex: none; margin-top: auto; display: flex; justify-content: flex-end; padding-top: 0.25em; border-top: 1px solid var(--line); }
+.right-foot { flex: none; margin-top: auto; display: flex; flex-direction: column; gap: 0.22em; }
+.rate-bar { flex: none; display: flex; justify-content: flex-end; padding-top: 0.25em; border-top: 1px solid var(--line); }
 .rate-pill { display: inline-flex; align-items: center; gap: 0.38em; font-size: calc(var(--u) * 0.76); font-weight: 400; color: var(--text2); font-variant-numeric: tabular-nums; }
 .rate-pill .dot { width: 0.52em; height: 0.52em; border-radius: 50%; background: var(--good); }
 .rate-pill.warn .dot { background: var(--warn); }
 .rate-pill.warn { color: var(--warn); }
 .rate-pill.bad .dot { background: var(--bad); }
 .rate-pill.bad { color: var(--bad); font-weight: 600; }
+
+.exchange-drawer { flex: none; border-top: 1px solid var(--line); padding-top: 0.22em; }
+.exchange-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.32em;
+  width: 100%;
+  padding: 0.16em 0.3em;
+  background: transparent;
+  border-radius: 4px;
+  color: var(--text2);
+  font-size: calc(var(--u) * 0.76);
+  font-weight: 500;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.exchange-toggle:hover { background: var(--raised); color: var(--text); }
+.exchange-toggle .ex-title { color: var(--muted); font-weight: 600; flex: none; }
+.exchange-toggle .ex-summary { display: inline-flex; align-items: center; gap: 0.28em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exchange-toggle .ex-dot { color: var(--muted); }
+.exchange-toggle .ex-best { color: var(--good); font-weight: 600; }
+.exchange-toggle .ex-save { margin-left: auto; flex: none; color: var(--good); font-weight: 600; white-space: nowrap; }
+.exchange-body { display: flex; flex-direction: column; gap: 0.18em; margin-top: 0.22em; padding: 0.32em 0.42em; border-radius: 4px; background: var(--field); border: 1px solid var(--line); }
+.exchange-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding: 0.14em 0.28em; border-radius: 3px; font-size: calc(var(--u) * 0.8); font-variant-numeric: tabular-nums; }
+.exchange-row.best { background: color-mix(in srgb, var(--good) 10%, var(--field)); }
+.exchange-row .ex-cur { display: inline-flex; align-items: center; gap: 0.32em; color: var(--text2); }
+.exchange-row .ex-cur img { width: 1.2em; height: 1.2em; object-fit: contain; flex: none; }
+.exchange-row .ex-val { display: inline-flex; align-items: center; gap: 0.35em; color: var(--text); white-space: nowrap; }
+.exchange-row .ex-val strong { font-weight: 700; }
+.exchange-row .ex-tag { padding: 0.02em 0.36em; border-radius: 3px; font-size: calc(var(--u) * 0.68); font-weight: 700; line-height: 1.2; }
+.exchange-row .ex-tag.buy { background: color-mix(in srgb, var(--info) 20%, var(--field)); color: var(--info); }
+.exchange-row .ex-tag.sell { background: color-mix(in srgb, var(--good) 22%, var(--field)); color: var(--good); }
+.exchange-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding-top: 0.16em; border-top: 1px solid var(--line); font-size: calc(var(--u) * 0.72); color: var(--muted); }
 </style>
