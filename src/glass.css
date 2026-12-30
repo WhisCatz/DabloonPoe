@@ -133,7 +133,7 @@
   /* One section of the options: its titles, lines, ticks and explanations. */
   .option-body { color: var(--text2); }
   .option-body h2 { margin: 1em 0 0.35em; }
-  .option-body h3 { margin: 0.8em 0 0.25em; font-size: calc(var(--u) * 0.95); }
+  .option-body h3:not(.settings-group-title) { margin: 0.8em 0 0.25em; font-size: calc(var(--u) * 0.95); }
   .option-body p { margin: 0.35em 0; }
   .option-body :is(.help, .tip, .muted, .message) { color: var(--muted); font-size: calc(var(--u) * 0.88); line-height: 1.35; }
   .option-body .name { color: var(--text); font-weight: 600; }
@@ -150,8 +150,10 @@
   .option-body .off .name { color: var(--muted); }
 
   /* Obsidian-style settings capsules, headings, rows, and pill toggles. */
-  .settings-group-title { margin: 1.15em 0 0.45em 0.15em; font-size: calc(var(--u) * 0.98); font-weight: 700; color: var(--text); }
-  .settings-group-title:first-child { margin-top: 0.15em; }
+  .settings-group-title,
+  .option-body .settings-group-title { margin: 1.15em 0 0.45em 0.15em; font-size: calc(var(--u) * 0.98); font-weight: 700; color: var(--text); }
+  .option-body > section > .settings-group-title:first-child,
+  .option-body > section > h2:first-child + .settings-group-title { margin-top: 0.15em; }
   .settings-capsule { background: var(--raised); border: 1px solid var(--line); border-radius: 11px; overflow: hidden; }
   .settings-capsule + .settings-capsule { margin-top: 0.7em; }
   .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 0.72em 0.95em; }
