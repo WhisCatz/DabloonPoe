@@ -878,21 +878,25 @@ const chaosToExText = computed(() => {
   <section class="trade">
     <header class="head item-head">
       <div class="head-bar">
-        <div class="head-row">
-          <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
-          <span v-if="item.name && (item.baseLabel ?? item.baseType)" class="base-sub">{{ item.baseLabel ?? item.baseType }}</span>
-          <span
-            v-if="ownScore"
-            class="score-pill"
-            :style="{ '--verdict': readable(ownScore.verdict?.color ?? 'var(--muted)') }"
-            :title="t('Gear score of your item, based on your build profile rules')"
-          >
-            <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
-          </span>
-          <span v-if="affixSummary" class="affix-pill" :class="{ open: affixSummary.open > 0 }" :title="affixSummary.title">
-            {{ affixSummary.text }}
-          </span>
-          <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
+        <div class="head-title">
+          <div class="head-name-row">
+            <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
+            <span v-if="item.name && (item.baseLabel ?? item.baseType)" class="base-sub" :title="item.baseLabel ?? item.baseType">{{ item.baseLabel ?? item.baseType }}</span>
+          </div>
+          <div v-if="ownScore || affixSummary || item.corrupted" class="head-badges">
+            <span
+              v-if="ownScore"
+              class="score-pill"
+              :style="{ '--verdict': readable(ownScore.verdict?.color ?? 'var(--muted)') }"
+              :title="t('Gear score of your item, based on your build profile rules')"
+            >
+              <strong>{{ ownScore.total }}</strong><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
+            </span>
+            <span v-if="affixSummary" class="affix-pill" :class="{ open: affixSummary.open > 0 }" :title="affixSummary.title">
+              {{ affixSummary.text }}
+            </span>
+            <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
+          </div>
         </div>
         <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" :gear-count="gearCount" :stash-count="stashCount" @select="emit('switchMode', $event)" />
       </div>
@@ -926,13 +930,13 @@ const chaosToExText = computed(() => {
               <input v-model="sameBase" type="checkbox" />
               <span>{{ t("Only") }} <span class="base-name">{{ found.base }}</span></span>
             </label>
-            <label v-if="!item.gem" class="check base ilvl">
+            <label v-if="!item.gem" class="check base ilvl" :class="{ inactive: !useItemLevel }">
               <input v-model="useItemLevel" type="checkbox" />
               {{ t("Item Level") }}
               <input v-model="itemLevelInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Item level minimum')" @click.stop />
             </label>
             <div v-if="!item.gem && !item.qualityType" class="core-field">
-              <label class="check base">
+              <label class="check base" :class="{ inactive: !useQuality }">
                 <input v-model="useQuality" type="checkbox" />
                 {{ t("Quality") }}
                 <input v-model="qualityInput" class="level" type="number" min="1" max="100" step="1" :aria-label="t('Quality minimum')" @click.stop />
@@ -944,7 +948,7 @@ const chaosToExText = computed(() => {
               >{{ t("exceptional") }}</span>
             </div>
             <div v-if="socketRow" class="core-field ilvl">
-              <label class="check base" :title="t('Augmentable Sockets (minimum)')">
+              <label class="check base" :class="{ inactive: !picks[socketRow.key]?.checked }" :title="t('Augmentable Sockets (minimum)')">
                 <input type="checkbox" :checked="picks[socketRow.key]?.checked" @change="toggle(socketRow)" />
                 {{ t("Sockets") }}
                 <input
@@ -967,7 +971,7 @@ const chaosToExText = computed(() => {
             </div>
             <label v-if="!found.unique" class="check base rarity-pick" :title="t('Only items of this rarity, as on the trade site')">
               {{ t("Rarity") }}
-              <select v-model="rarity" class="rarity">
+              <select v-model="rarity" class="rarity" :class="{ unset: rarity === 'any', 'filter-active': rarity !== 'any' }">
                 <option value="any">{{ t("Any") }}</option>
                 <option value="normal">{{ t("Normal") }}</option>
                 <option value="magic">{{ t("Magic") }}</option>
@@ -987,13 +991,13 @@ const chaosToExText = computed(() => {
             <div v-if="filtersOpen" class="drawer-body">
               <label v-for="s in item.gem ? GEM_STATES : ITEM_STATES" :key="s.id" class="check">
                 {{ t(s.label) }}
-                <select v-model="states[s.id]" class="rarity">
+                <select v-model="states[s.id]" class="rarity" :class="{ unset: states[s.id] === 'any', 'filter-active': states[s.id] !== 'any' }">
                   <option value="any">{{ t("Any") }}</option>
                   <option value="true">{{ t("Yes") }}</option>
                   <option value="false">{{ t("No") }}</option>
                 </select>
               </label>
-              <label v-if="totalSocketRow" class="check span-all" :title="t('Includes both open and socket-bound augment sockets')">
+              <label v-if="totalSocketRow" class="check span-all" :class="{ inactive: !picks[totalSocketRow.key]?.checked }" :title="t('Includes both open and socket-bound augment sockets')">
                 <input type="checkbox" :checked="picks[totalSocketRow.key]?.checked" @change="toggle(totalSocketRow)" />
                 {{ t("Total Augment Sockets ≥") }}
                 <input
@@ -1007,7 +1011,7 @@ const chaosToExText = computed(() => {
                   @click.stop
                 />
               </label>
-              <label v-if="item.requiredLevel" class="check span-all" :title="t('Only items your character can use at the same level: for levelling gear.')">
+              <label v-if="item.requiredLevel" class="check span-all" :class="{ inactive: !maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
                 <input v-model="maxRequiredLevel" type="checkbox" />
                 {{ t("Req. level ≤") }}
                 <input
@@ -1022,7 +1026,7 @@ const chaosToExText = computed(() => {
               </label>
               <label class="check span-all">
                 {{ t("Currency") }}
-                <select v-model="priceCurrency" class="rarity">
+                <select v-model="priceCurrency" class="rarity" :class="{ unset: !priceCurrency, 'filter-active': !!priceCurrency }">
                   <option value="">{{ t("Any") }}</option>
                   <option v-for="id in SEARCH_PRICE_CURRENCIES" :key="id" :value="id">{{ id === "exalted_divine" ? t("Exalted or Divine") : currencyName(id) }}</option>
                 </select>
@@ -1517,10 +1521,12 @@ const chaosToExText = computed(() => {
 <style scoped>
 .trade { display: flex; flex-direction: column; gap: 0.3em; flex: 1; min-height: 0; }
 .item-head { margin: 0; flex: none; }
-.head-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
-.head-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45em; min-width: 0; }
-h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; }
-.base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); }
+.head-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6em; }
+.head-title { display: flex; flex-direction: column; gap: 0.22em; min-width: 0; flex: 1; }
+.head-name-row { display: flex; align-items: baseline; gap: 0.45em; min-width: 0; }
+h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.base-sub { font-size: calc(var(--u) * 0.84); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.head-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; }
 .affix-pill { padding: 0.08em 0.48em; border-radius: 3px; border: 1px solid var(--line); background: var(--field); color: var(--muted); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .affix-pill.open { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); background: color-mix(in srgb, var(--good) 12%, var(--field)); color: var(--good); }
 .corrupted-tag { padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; }
@@ -1545,6 +1551,11 @@ p { margin: 0; }
 .core-filters .warn { grid-column: 1 / -1; color: var(--warn); font-size: calc(var(--u) * 0.82); }
 .check { min-width: 0; font-size: calc(var(--u) * 0.86); font-weight: 400; line-height: 1.2; }
 .check .level { width: 2.8em; padding: 0.08em 0.25em; text-align: center; font-variant-numeric: tabular-nums; }
+.check.inactive .level { color: var(--muted); border-color: color-mix(in srgb, var(--line) 55%, transparent); background: color-mix(in srgb, var(--field) 62%, transparent); }
+.check.inactive .level:hover, .check.inactive .level:focus-visible { color: var(--text); border-color: var(--line2); }
+.core-filters select.unset, .drawer-body select.unset { color: var(--muted); border-color: color-mix(in srgb, var(--line) 55%, transparent); background: color-mix(in srgb, var(--field) 62%, transparent); }
+.core-filters select.unset:hover, .core-filters select.unset:focus-visible, .drawer-body select.unset:hover, .drawer-body select.unset:focus-visible { color: var(--text2); border-color: var(--line2); }
+.core-filters select.filter-active, .drawer-body select.filter-active { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .group { display: flex; flex-direction: column; gap: 0.16em; }
 .group .tab-label { font-size: calc(var(--u) * 0.98); font-weight: 600; letter-spacing: 0.03em; padding: 0.14em 0.55em; }
 .group .group-toggle { display: inline-flex; align-items: center; gap: 0.34em; width: 100%; text-align: left; border-radius: 4px; padding: 0.24em 0.45em; }

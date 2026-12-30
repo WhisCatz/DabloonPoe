@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCurrencyFlips } from "./flips";
+import { findCurrencyFlips, formatFaustusRatio } from "./flips";
 import { exchangeMetaId, type ExchangeDigest } from "./exchange-pairs";
 
 const CHAOS = exchangeMetaId("Chaos Orb")!;
@@ -145,20 +145,76 @@ describe("findCurrencyFlips", () => {
     expect(maxHaste.playbook.realizedProfitPct).toBeGreaterThan(fastHaste.playbook.realizedProfitPct);
   });
 
-  it("flags items whose live poe.ninja reference price moved >30% above suggested buy price", () => {
+  it("anchors Fast Fill buy rate to higher poe.ninja prices and flags >15% moves", () => {
     const res = findCurrencyFlips(sampleDigest, {
       mode: "fast",
       minVolume: 50,
       referencePrices: {
-        "Perfect Essence of Haste": 34, // Live ask is 34 Ex vs ~24.8 Ex suggested buy (>30% higher)
-        "Preserved Rib": 11, // Close to suggested buy (~10.35 Ex) -> not flagged
+        "Perfect Essence of Haste": 30, // Live ask is 30 Ex vs ~24.8 Ex hourly buy (+21% -> flagged & anchored)
+        "Preserved Rib": 11, // Close to hourly buy (~10.35 Ex, +6% -> anchored, not flagged)
       },
     })!;
     const haste = res.flips.find((f) => f.itemName === "Perfect Essence of Haste")!;
     const rib = res.flips.find((f) => f.itemName === "Preserved Rib")!;
     expect(haste.priceMoved).toBe(true);
-    expect(haste.referenceBuyText).toBe("poe.ninja ≈ 34 Exalted");
+    expect(haste.buyAnchoredToLive).toBe(true);
+    expect(haste.buyRate).toBeCloseTo(30, 6);
+    expect(haste.referenceBuyText).toBe("poe.ninja ≈ 30 Exalted");
     expect(rib.priceMoved).toBe(false);
+    expect(rib.buyAnchoredToLive).toBe(true);
+    expect(rib.buyRate).toBeCloseTo(11, 6);
+
+    // Max Profit keeps hourly VWAP unanchored while still flagging Moved.
+    const maxRes = findCurrencyFlips(sampleDigest, {
+      mode: "max",
+      minVolume: 50,
+      referencePrices: {
+        "Perfect Essence of Haste": 30,
+      },
+    })!;
+    const maxHaste = maxRes.flips.find((f) => f.itemName === "Perfect Essence of Haste")!;
+    expect(maxHaste.priceMoved).toBe(true);
+    expect(maxHaste.buyAnchoredToLive).toBe(false);
+    expect(maxHaste.buyRate).toBeCloseTo(22, 6);
+  });
+
+  it("formats Faustus N : 1 ratios on steps, sub-1 break-even caps, and live cross-rate drift", () => {
+    expect(formatFaustusRatio(175, 7)).toBe("25 : 1");
+    expect(formatFaustusRatio(1, 175)).toBe("1 : 175");
+    expect(formatFaustusRatio(17, 1)).toBe("17 : 1");
+
+    const cheapDigest: ExchangeDigest = {
+      league: "Conquerors of Wraeclast",
+      hour: 1_767_052_800,
+      rates: {
+        [CHAOS]: [28, 0, 1 / 12.5],
+        [DIV]: [350, 12.5, 0],
+        // Artificer's Orb: hourly 0.04 Chaos (25:1), sells 0.0057 Div (175:1)
+        [ARTIFICER]: [0, 0.04, 0.0057],
+      },
+      low_rates: { [ARTIFICER]: [0, 0.036, 0.0054] },
+      high_rates: { [ARTIFICER]: [0, 0.044, 0.006] },
+      volumes: { [ARTIFICER]: [0, 8000, 6000] },
+      unit_volumes: { [ARTIFICER]: [0, 320, 34] },
+      unit_stocks: { [ARTIFICER]: [0, 400, 20] },
+      item_stocks: { [ARTIFICER]: [0, 5000, 5000] },
+    };
+
+    const res = findCurrencyFlips(cheapDigest, {
+      mode: "fast",
+      minVolume: 50,
+      referencePrices: { "Artificer's Orb": 1.65 }, // ~0.0589 Chaos (17:1) at 28 Ex/Chaos
+      referenceUnitToEx: { exalted: 1, chaos: 28, divine: 375.2 }, // live 1 Div = 13.4 Chaos vs digest 12.5
+    })!;
+    const art = res.flips.find((f) => f.itemName === "Artificer's Orb")!;
+    expect(art).toBeDefined();
+    expect(art.buyAnchoredToLive).toBe(true);
+    expect(art.priceMoved).toBe(true);
+    expect(art.playbook.buyRatioText).toMatch(/^\d+(\.\d+)? : 1$/);
+    expect(art.playbook.sellRatioText).toMatch(/^1 : \d+(\.\d+)?$/);
+    expect(art.playbook.breakEvenBuyText).toContain("≥ ");
+    expect(art.referenceBuyText).toContain(": 1)");
+    expect(art.liveCrossRateText).toBe("live ≈ 13.4 Chaos");
   });
 
   it("supports filtering strictly to Divine or Chaos target routes", () => {
