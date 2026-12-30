@@ -165,6 +165,60 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
     });
 }
 
+const REGEX_REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
+static LAST_REGEX_TRIGGER: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Pastes the Nth regex preset into PoE2's vendor or stash highlight box (Ctrl+F -> Ctrl+V).
+pub fn on_regex_paste(app: &AppHandle, index: usize) {
+    debug::line(format!("[regex] preset #{index} pressed"));
+    if !win::is_game_focused() {
+        debug::line("[regex] ignored: the game isn't in front");
+        return;
+    }
+    {
+        let mut last = LAST_REGEX_TRIGGER.lock().unwrap_or_else(|e| e.into_inner());
+        let now = std::time::Instant::now();
+        let repeat = last.is_some_and(|at| now.duration_since(at) < REGEX_REPEAT_WINDOW);
+        *last = Some(now);
+        if repeat {
+            debug::line("[regex] ignored: same key press repeated");
+            return;
+        }
+    }
+    let Some(busy) = Busy::start(&COPYING) else {
+        debug::line("[regex] ignored: clipboard action already in progress");
+        return;
+    };
+    let current = settings::current(app);
+    let Some(preset) = current.regex_presets.get(index) else {
+        return;
+    };
+    let pattern = preset.pattern.clone();
+    if pattern.trim().is_empty() {
+        return;
+    }
+    let shortcut_keys: Vec<u16> = (!preset.shortcut.is_mouse() && preset.shortcut.is_set())
+        .then(|| u16::try_from(preset.shortcut.vk).ok())
+        .flatten()
+        .into_iter()
+        .collect();
+    let label = if preset.name.trim().is_empty() {
+        format!("#{}", index + 1)
+    } else {
+        preset.name.clone()
+    };
+    std::thread::spawn(move || {
+        let result = item_copy::paste_regex(&pattern, &shortcut_keys);
+        drop(busy);
+        if let Err(error) = result {
+            debug::line(format!("[regex] failed ({label}): {error}"));
+            log::line(format!("Regex paste ({label}): {error}"));
+        } else {
+            debug::line(format!("[regex] pasted ({label}, {} chars)", pattern.chars().count()));
+        }
+    });
+}
+
 /// The session of the screen read in progress; 0: none.
 static READING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 

@@ -13,6 +13,7 @@ import BuildProfileSettings from "./BuildProfileSettings.vue";
 import StatRankingSettings from "./StatRankingSettings.vue";
 import ExperimentalSettings from "./ExperimentalSettings.vue";
 import StashSettings from "./StashSettings.vue";
+import RegexSettings from "./RegexSettings.vue";
 import LeagueSetting from "./LeagueSetting.vue";
 
 const props = defineProps<{ startSearch?: { text: string } | null }>();
@@ -34,6 +35,7 @@ const SECTIONS: Section[] = [
   { id: "ranking", title: "Stat ranking", group: "core", icon: "bar-chart", component: StatRankingSettings },
   { id: "screen-read", title: "Screen read", group: "core", icon: "eye", component: ExperimentalSettings },
   { id: "stash-value", title: "Stash value", group: "core", icon: "vault", component: StashSettings },
+  { id: "regex", title: "Regex", group: "core", icon: "regex", component: RegexSettings },
 ];
 
 const activeId = remembered("activeTab", "general");

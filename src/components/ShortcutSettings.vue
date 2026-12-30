@@ -15,6 +15,7 @@ import {
   type Settings,
   type ShortcutId,
 } from "../settings";
+import { findShortcutConflict } from "../regex-presets";
 
 interface ShortcutRow {
   id: ShortcutId;
@@ -70,16 +71,9 @@ const visibleRows = computed(() => {
 async function setBinding(id: ShortcutId, slot: Slot, binding: Binding) {
   if (!settings.value) return;
   const row = ROWS.find((r) => r.id === id)!;
-  let clash: ShortcutRow | undefined;
-  if (!row.hold && binding.code !== "") {
-    for (const r of ROWS) {
-      for (const s of SLOTS) {
-        if (!clash && !r.hold && !(r.id === id && s === slot) && bindingOf(r.id, s).label === binding.label) clash = r;
-      }
-    }
-  }
+  const clash = !row.hold ? findShortcutConflict(settings.value, binding, { kind: "builtin", id, slot }) : null;
   if (clash) {
-    message.value = t('"{key}" is already used by "{name}".', { key: binding.label, name: t(clash.name) });
+    message.value = t('"{key}" is already used by "{name}".', { key: binding.label, name: t(clash) });
     return;
   }
   settings.value = await saveSettings(slot === "main" ? { shortcuts: { [id]: binding } } : { altShortcuts: { [id]: binding } });

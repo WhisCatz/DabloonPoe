@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_C,
-    VK_CONTROL, VK_MENU, VK_SHIFT,
+    VK_CONTROL, VK_F, VK_MENU, VK_SHIFT, VK_V,
 };
 
 use crate::win::is_key_down;
@@ -26,6 +26,38 @@ const COPY_TIMEOUT: Duration = Duration::from_millis(1000);
 const SEQUENCE_POLL: Duration = Duration::from_millis(10);
 /// Once the number moved, how long it must hold still (the game done writing) before the one read.
 const SETTLE: Duration = Duration::from_millis(60);
+/// Wait between Ctrl+F (focuses PoE2's search box) and Ctrl+V (pastes the regex).
+const FIND_PASTE_GAP: Duration = Duration::from_millis(45);
+/// Wait after Ctrl+V before restoring the user's previous clipboard text so PoE2 finishes reading it.
+const CLIPBOARD_RESTORE_WAIT: Duration = Duration::from_millis(150);
+
+/// Copies `pattern` to the clipboard, sends Ctrl+F then Ctrl+V to focus and fill PoE2's
+/// vendor/stash highlight box, and restores the previous clipboard text if unchanged.
+pub fn paste_regex(pattern: &str, shortcut_keys: &[u16]) -> Result<(), String> {
+    let previous = {
+        let mut clipboard = arboard::Clipboard::new()
+            .map_err(|e| format!("Could not open clipboard ({e})"))?;
+        let prev = clipboard.get_text().ok();
+        clipboard
+            .set_text(pattern.to_string())
+            .map_err(|e| format!("Could not write regex to clipboard ({e})"))?;
+        prev
+    };
+
+    crate::hotkeys::forget_released_keys();
+    release_held(shortcut_keys);
+    send_find_and_paste();
+
+    if let Some(prev) = previous {
+        sleep(CLIPBOARD_RESTORE_WAIT);
+        if let Ok(mut clipboard) = arboard::Clipboard::new()
+            && clipboard.get_text().ok().as_deref() == Some(pattern)
+        {
+            let _ = clipboard.set_text(prev);
+        }
+    }
+    Ok(())
+}
 
 /// Sends Ctrl+C to the game and returns the copied item text (one clipboard read).
 pub fn copy_hovered_item(shortcut_keys: &[u16]) -> Result<String, String> {
@@ -116,6 +148,50 @@ fn send_copy() {
     }
 
     for (i, input) in inputs.iter().enumerate() {
+        if i > 0 {
+            sleep(KEY_GAP);
+        }
+        // SAFETY: a fully initialised keyboard event.
+        unsafe {
+            SendInput(std::slice::from_ref(input), std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+}
+
+/// Presses Ctrl+F (focuses and selects PoE2's vendor/stash search box) followed by Ctrl+V.
+fn send_find_and_paste() {
+    let ctrl_held = is_key_down(VK_CONTROL);
+
+    let mut before_find = Vec::new();
+    for vk in [VK_SHIFT, VK_MENU] {
+        if is_key_down(vk) {
+            crate::hotkeys::released_by_copy(vk.0);
+            before_find.push(key(vk, true));
+        }
+    }
+    if !ctrl_held {
+        before_find.push(key(VK_CONTROL, false));
+    }
+    before_find.push(key(VK_F, false));
+    before_find.push(key(VK_F, true));
+
+    for (i, input) in before_find.iter().enumerate() {
+        if i > 0 {
+            sleep(KEY_GAP);
+        }
+        // SAFETY: a fully initialised keyboard event.
+        unsafe {
+            SendInput(std::slice::from_ref(input), std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
+    sleep(FIND_PASTE_GAP);
+
+    let mut paste = vec![key(VK_V, false), key(VK_V, true)];
+    if !ctrl_held {
+        paste.push(key(VK_CONTROL, true));
+    }
+    for (i, input) in paste.iter().enumerate() {
         if i > 0 {
             sleep(KEY_GAP);
         }

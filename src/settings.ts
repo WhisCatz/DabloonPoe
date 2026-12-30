@@ -94,6 +94,12 @@ export interface ScoreLevel {
 
 export type ListingLook = "highlight" | "normal" | "dim";
 
+export interface RegexPreset {
+  name: string;
+  pattern: string;
+  shortcut: Binding;
+}
+
 export interface Settings {
   theme: Theme;
   themeMigrated: boolean;
@@ -125,6 +131,8 @@ export interface Settings {
   };
   /** A second key for each shortcut ("Alternate"); code "" = none (the default). */
   altShortcuts: Settings["shortcuts"];
+  /** User-defined regex highlight presets pasted into PoE2's vendor/stash search box. */
+  regexPresets: RegexPreset[];
   /** Opening the window by keeping the mouse in a screen corner. */
   hotCorner: {
     enabled: boolean;
