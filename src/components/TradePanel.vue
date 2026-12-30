@@ -75,6 +75,8 @@ const props = defineProps<{
   canCompare?: boolean;
   /** Number of saved gear items, shown as a badge on the Gear tab. */
   gearCount?: number;
+  /** Number of scanned stash tabs, shown as a badge on the Stash tab. */
+  stashCount?: number;
 }>();
 const emit = defineEmits<{
   layout: [];
@@ -889,7 +891,7 @@ const chaosToExText = computed(() => {
           </span>
           <span v-if="item.corrupted" class="corrupted-tag">{{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
         </div>
-        <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" :gear-count="gearCount" @select="emit('switchMode', $event)" />
+        <CoreModeSwitch mode="trade" :disable-comparison="canCompare === false" :gear-count="gearCount" :stash-count="stashCount" @select="emit('switchMode', $event)" />
       </div>
     </header>
 

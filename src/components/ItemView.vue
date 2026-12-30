@@ -60,6 +60,8 @@ const props = withDefaults(
     showModeSwitch?: boolean;
     /** Number of saved gear items, shown as a badge on the Gear tab. */
     gearCount?: number;
+    /** Number of scanned stash tabs, shown as a badge on the Stash tab. */
+    stashCount?: number;
   }>(),
   { columns: 1, hidden: () => [] },
 );
@@ -184,8 +186,8 @@ watch(
   { immediate: true },
 );
 function onCoreMode(mode: CoreMode) {
-  if (mode === "trade") {
-    emit("switchMode", "trade");
+  if (mode === "trade" || mode === "stash") {
+    emit("switchMode", mode);
     return;
   }
   if (mode === "gear") {
@@ -385,6 +387,7 @@ onUnmounted(() => headObserver.disconnect());
           v-if="showModeSwitch"
           :mode="showPaperDoll ? 'gear' : 'comparison'"
           :gear-count="gearCount ?? totalSavedGear"
+          :stash-count="stashCount"
           @select="onCoreMode"
         />
       </div>

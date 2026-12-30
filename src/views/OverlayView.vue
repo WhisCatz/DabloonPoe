@@ -16,6 +16,7 @@ import TradePanel from "../components/TradePanel.vue";
 import type { CoreMode } from "../components/CoreModeSwitch.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
+import StashView from "../components/StashView.vue";
 import { profileRules, saveProfileRules } from "../profiles";
 import { inList, matchNames, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
@@ -31,9 +32,10 @@ import { canPriceCheck } from "../item/gem-trade";
 import { readItem } from "../mod-data";
 import { t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
-import type { ItemCopyEvent } from "../events";
-import { applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
+import type { ItemCopyEvent, StashScanEvent } from "../events";
+import { applyTextColors, getSettings, saveSettings, type Settings, type StashBadgeMode } from "../settings";
 import { priceLabel, prices, refreshPrices } from "../prices";
+import { buildOnTabBadges, loadStashStore, recordStashScan, scannedTabCount, stashState, tryLearnSlotFromCopy } from "../stash-value";
 import { followLeague, LEAGUE_UNKNOWN } from "../league";
 import { modData } from "../mod-data";
 import { UNKNOWN_BASE, tradeSearch, tradeUrl, upgradeSearch } from "../item/trade";
@@ -118,6 +120,8 @@ const zoom = ref(1);
 const dragging = ref(false);
 /** The price check is shown instead of the mods. */
 const tradeMode = ref(false);
+/** The Stash Value tab is shown in the overlay. */
+const stashMode = ref(false);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
@@ -129,6 +133,11 @@ const leagues = followLeague(
   () => refreshPrices(settings.value?.prices),
 );
 const league = leagues.league;
+const stashLeague = computed(() => league.value || prices.snapshot?.league || "Standard");
+const stashCount = computed(() => scannedTabCount(stashLeague.value));
+async function setStashBadges(badges: StashBadgeMode) {
+  settings.value = await saveSettings({ stashValue: { badges } });
+}
 /** Before a search on the trade site: without a league, says so and nothing opens. */
 async function leagueKnown(): Promise<boolean> {
   if (await leagues.resolve()) return true;
@@ -142,8 +151,8 @@ watch(league, (name) => {
   onLayout();
 });
 
-/** Trade, Comparison, and Gear all share one fixed workspace size so tab switching never resizes or flickers. */
-const isCoreWorkspace = computed(() => !!item.value && !market.value && !screenRead.value && !expeditionOpen.value);
+/** Trade, Comparison, Gear, and Stash share one fixed workspace size so tab switching never resizes or flickers. */
+const isCoreWorkspace = computed(() => stashMode.value || (!!item.value && !market.value && !screenRead.value && !expeditionOpen.value));
 const TRADE_WIDTH = 780;
 const EXPEDITION_WIDTH = 580;
 
@@ -181,16 +190,20 @@ let autoResizeUntil = 0;
 const markAutoResize = () => (autoResizeUntil = performance.now() + 600);
 /** Where the app last put the overlay, to tell whether the user's resize moved it. */
 let placedAt: { x: number; y: number } | null = null;
-/** refit: only the content changed; inPlace: the window stays where it is. stays: moving the mouse away doesn't close it. */
-interface How { refit?: boolean; inPlace?: boolean }
+/** refit: only the content changed; inPlace: the window stays where it is; besideX/autoPin: Stash scan placement. */
+interface How { refit?: boolean; inPlace?: boolean; besideX?: number; autoPin?: boolean }
 /** Being opened, and not placed yet: a change of content that overtakes the opening opens it in its stead. */
 let opening = false;
 async function fitWindow(contentWidth: number, contentHeight: number, how: How, ticket = lifetime.ticket(), ocrSession?: number) {
   if (!lifetime.current(ticket)) return;
   markAutoResize();
-  const asked = opening ? {} : how;
+  const asked = opening ? { besideX: how.besideX, autoPin: how.autoPin } : how;
   opening = false;
   await invoke("show_overlay", { contentWidth, contentHeight, ocrSession, how: { ...asked, stays: false } });
+  if (how.autoPin) {
+    pinned.value = true;
+    detached.value = true;
+  }
   const pos = await getCurrentWindow().outerPosition();
   placedAt = { x: pos.x, y: pos.y };
 }
@@ -331,7 +344,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !expeditionOpen.value)) return;
+  if (!shown.value || (!item.value && !expeditionOpen.value && !stashMode.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: false });
@@ -395,11 +408,12 @@ const forMe = (target?: string | null) => !target || target === myLabel;
 const unlisteners: UnlistenFn[] = [];
 onMounted(async () => {
   watchDebugState();
+  void loadStashStore();
   document.documentElement.classList.add("overlay");
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => (item.value || expeditionOpen.value) && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || expeditionOpen.value || stashMode.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("change", onListChange);
@@ -433,6 +447,48 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
+    await listen<StashScanEvent>("stash-scan", async ({ payload }) => {
+      if (!forMe(payload.window)) return;
+      await loadStashStore();
+      if (settings.value?.prices) await refreshPrices(settings.value.prices);
+      const sv = settings.value?.stashValue;
+      if (payload.error) {
+        stashState.lastScanNotice = payload.error;
+      } else if (payload.result) {
+        const matched = await recordStashScan(stashLeague.value, payload.result);
+        const badgeMode = sv?.badges ?? "unit";
+        if (matched && badgeMode !== "off") {
+          const labels = buildOnTabBadges(
+            payload.result,
+            stashState.store.learned,
+            prices.snapshot,
+            badgeMode,
+            sv?.minChaos ?? 1,
+          );
+          if (labels.length > 0) {
+            await invoke("show_labels", {
+              session: payload.session,
+              labels,
+              names: labels.map((l) => l.text),
+            }).catch(() => {});
+          }
+        }
+      }
+      const openPanel = sv?.openAndPin !== false;
+      if (openPanel || (shown.value && stashMode.value)) {
+        expeditionOpen.value = false;
+        screenRead.value = null;
+        tradeMode.value = false;
+        stashMode.value = true;
+        error.value = null;
+        await show(false, undefined, {
+          besideX: payload.result?.stashRightPx,
+          autoPin: openPanel,
+        });
+      }
+    }),
+  );
+  unlisteners.push(
     await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       const revision = ocrRevision;
@@ -458,6 +514,7 @@ onMounted(async () => {
       if (await showExpeditionLabels(payload.lines, payload.session, false)) return;
       if (revision !== ocrRevision) return;
       expeditionOpen.value = false;
+      stashMode.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
       tradeMode.value = false;
       error.value = null;
@@ -468,12 +525,17 @@ onMounted(async () => {
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       expeditionOpen.value = false;
+      stashMode.value = false;
       screenRead.value = null;
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
         if (item.value) {
           rememberItem(item.value, payload.text);
           recentItems.value = pushRecentItem(recentItems.value, item.value, payload.text);
+          const learnedName = item.value.name || item.value.baseType;
+          if (learnedName && payload.cursor) {
+            void tryLearnSlotFromCopy(stashLeague.value, learnedName, payload.cursor);
+          }
         }
         if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
         itemText.value = payload.text;
@@ -645,6 +707,7 @@ function toggleExpedition() {
     return hide();
   }
   expeditionOpen.value = true;
+  stashMode.value = false;
   screenRead.value = null;
   tradeMode.value = false;
   error.value = null;
@@ -653,6 +716,15 @@ function toggleExpedition() {
 
 const itemStartMode = ref<"comparison" | "gear" | undefined>(undefined);
 function onSwitchMode(mode: CoreMode) {
+  if (mode === "stash") {
+    stashMode.value = true;
+    tradeMode.value = false;
+    compareNow.value = false;
+    nextTick(() => onLayout());
+    return;
+  }
+  if (!item.value) return;
+  stashMode.value = false;
   if (mode === "trade") {
     itemStartMode.value = undefined;
     compareNow.value = false;
@@ -666,10 +738,12 @@ function onSwitchMode(mode: CoreMode) {
     compareNow.value = false;
     tradeMode.value = false;
   }
+  nextTick(() => onLayout());
 }
 
 function selectRecent(entry: RecentItemEntry) {
   expeditionOpen.value = false;
+  stashMode.value = false;
   screenRead.value = null;
   item.value = entry.item;
   itemText.value = entry.text;
@@ -740,6 +814,18 @@ async function findGearUpgrade(text: string) {
     />
     <p v-if="error" class="error">{{ error }}</p>
     <ExpeditionCheatsheet v-if="expeditionOpen" @layout="onLayout" />
+    <StashView
+      v-else-if="stashMode"
+      overlay
+      :league="stashLeague"
+      :settings="settings"
+      :disable-comparison="!item || settings?.itemCheck?.compare === false"
+      :gear-count="savedGearCount"
+      :stash-count="stashCount"
+      @switch-mode="onSwitchMode"
+      @set-badges="setStashBadges"
+      @layout="onLayout"
+    />
     <ScreenReadView
       v-else-if="screenRead"
       :lines="screenRead.lines"
@@ -767,6 +853,7 @@ async function findGearUpgrade(text: string) {
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       :can-compare="settings?.itemCheck?.compare !== false"
       :gear-count="savedGearCount"
+      :stash-count="stashCount"
       @frame="(c) => frame.set(TRADE_FRAME, c)"
       :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @switch-mode="onSwitchMode"
@@ -786,6 +873,7 @@ async function findGearUpgrade(text: string) {
       :initial-mode="itemStartMode"
       :show-mode-switch="!!tradeable"
       :gear-count="savedGearCount"
+      :stash-count="stashCount"
       :compare="settings?.itemCheck?.compare !== false"
       @rules="async (r) => (settings = await saveProfileRules(r))"
       @save-gear="saveGear"
@@ -798,7 +886,7 @@ async function findGearUpgrade(text: string) {
       @layout="onLayout"
     />
     <RecentStrip
-      v-if="item && !expeditionOpen && !screenRead"
+      v-if="item && !expeditionOpen && !screenRead && !stashMode"
       :entries="recentItems"
       :active-key="activeRecentKey"
       @select="selectRecent"

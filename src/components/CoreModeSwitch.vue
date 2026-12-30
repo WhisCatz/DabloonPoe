@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { t } from "../i18n";
 
-export type CoreMode = "trade" | "comparison" | "gear";
+export type CoreMode = "trade" | "comparison" | "gear" | "stash";
 
 defineProps<{
   mode: CoreMode;
   disableComparison?: boolean;
   gearCount?: number;
+  stashCount?: number;
 }>();
 const emit = defineEmits<{ select: [mode: CoreMode] }>();
 </script>
@@ -40,6 +41,15 @@ const emit = defineEmits<{ select: [mode: CoreMode] }>();
       @click="emit('select', 'gear')"
     >
       {{ t("Gear") }}<span v-if="gearCount" class="count">{{ gearCount }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      :aria-selected="mode === 'stash'"
+      :class="{ active: mode === 'stash' }"
+      @click="emit('select', 'stash')"
+    >
+      {{ t("Stash") }}<span v-if="stashCount" class="count">{{ stashCount }}</span>
     </button>
   </div>
 </template>

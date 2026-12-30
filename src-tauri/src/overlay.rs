@@ -280,6 +280,10 @@ pub struct Shown {
     in_place: bool,
     /// See `OverlayState::stays`.
     stays: bool,
+    /// Place the overlay immediately to the right of this physical screen X (e.g. the stash edge).
+    beside_x: Option<i32>,
+    /// Automatically pin the overlay so the player can click through stash tabs without closing it.
+    auto_pin: bool,
 }
 
 /// Positions and shows the overlay, sized to its content (logical pixels).
@@ -307,17 +311,24 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
 
     let width = ((content_width * scale).round() as i32).min(game.width).max(1);
     let height = ((content_height * scale).ceil() as i32).min(game.height).max(1);
-    let (x, y) = match settings::current(&app).overlay.position {
-        // Where the user last put it, kept inside the game window.
-        Some(p) => (
-            (game.left + p.x).clamp(game.left, (game.left + game.width - width).max(game.left)),
-            (game.top + p.y).clamp(game.top, (game.top + game.height - height).max(game.top)),
-        ),
-        // Default: dead-center of the game window.
-        None => (
-            game.left + ((game.width - width) / 2).max(0),
+    let (x, y) = if let Some(right_x) = how.beside_x {
+        (
+            (right_x + (12.0 * scale).round() as i32).clamp(game.left, (game.left + game.width - width).max(game.left)),
             game.top + ((game.height - height) / 2).max(0),
-        ),
+        )
+    } else {
+        match settings::current(&app).overlay.position {
+            // Where the user last put it, kept inside the game window.
+            Some(p) => (
+                (game.left + p.x).clamp(game.left, (game.left + game.width - width).max(game.left)),
+                (game.top + p.y).clamp(game.top, (game.top + game.height - height).max(game.top)),
+            ),
+            // Default: dead-center of the game window.
+            None => (
+                game.left + ((game.width - width) / 2).max(0),
+                game.top + ((game.height - height) / 2).max(0),
+            ),
+        }
     };
     let (x, y) = beside_pinned(&app, &window, (x, y), width, height, game);
     let (x, y) = if how.in_place && already_shown {
@@ -331,12 +342,18 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     crate::debug::line(format!(
         "[overlay] shown{}: {width}x{height} at {x},{y} (content {content_width:.0}x{content_height:.0}, display scale {scale}, position {})",
         if state.pinned.load(Ordering::SeqCst) { " (pinned, kept as is)" } else { "" },
-        if settings::current(&app).overlay.position.is_some() { "saved by the user" } else { "default" }
+        if how.beside_x.is_some() { "beside stash" } else if settings::current(&app).overlay.position.is_some() { "saved by the user" } else { "default" }
     ));
     // A pinned overlay keeps the position and size the user gave it.
     if !state.pinned.load(Ordering::SeqCst) {
         window.set_size(PhysicalSize::new(width, height)).map_err(|e| e.to_string())?;
         window.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    }
+    if how.auto_pin && !state.pinned.load(Ordering::SeqCst) {
+        state.pinned.store(true, Ordering::SeqCst);
+        if settings::current(&app).overlay.pinned_stays {
+            prepare_spare(&app);
+        }
     }
     if how.refit {
         return Ok(()); // On screen and watched already.
