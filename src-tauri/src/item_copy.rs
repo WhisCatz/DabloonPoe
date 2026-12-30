@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_C,
-    VK_CONTROL, VK_F, VK_MENU, VK_SHIFT, VK_V,
+    VK_CONTROL, VK_F, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT, VK_V,
 };
 
 use crate::win::is_key_down;
@@ -27,7 +27,7 @@ const SEQUENCE_POLL: Duration = Duration::from_millis(10);
 /// Once the number moved, how long it must hold still (the game done writing) before the one read.
 const SETTLE: Duration = Duration::from_millis(60);
 /// Wait between Ctrl+F (focuses PoE2's search box) and Ctrl+V (pastes the regex).
-const FIND_PASTE_GAP: Duration = Duration::from_millis(45);
+const FIND_PASTE_GAP: Duration = Duration::from_millis(70);
 /// Wait after Ctrl+V before restoring the user's previous clipboard text so PoE2 finishes reading it.
 const CLIPBOARD_RESTORE_WAIT: Duration = Duration::from_millis(150);
 
@@ -159,39 +159,47 @@ fn send_copy() {
 }
 
 /// Presses Ctrl+F (focuses and selects PoE2's vendor/stash search box) followed by Ctrl+V.
+/// Releases left/right Shift and Alt explicitly (games polling side-specific VKs can otherwise
+/// see Ctrl+Shift+F and ignore it) and checks Ctrl before each chord in case the user releases
+/// a Ctrl-based shortcut mid-sequence.
 fn send_find_and_paste() {
-    let ctrl_held = is_key_down(VK_CONTROL);
-
-    let mut before_find = Vec::new();
-    for vk in [VK_SHIFT, VK_MENU] {
-        if is_key_down(vk) {
-            crate::hotkeys::released_by_copy(vk.0);
-            before_find.push(key(vk, true));
-        }
-    }
-    if !ctrl_held {
-        before_find.push(key(VK_CONTROL, false));
-    }
-    before_find.push(key(VK_F, false));
-    before_find.push(key(VK_F, true));
-
-    for (i, input) in before_find.iter().enumerate() {
-        if i > 0 {
-            sleep(KEY_GAP);
-        }
-        // SAFETY: a fully initialised keyboard event.
-        unsafe {
-            SendInput(std::slice::from_ref(input), std::mem::size_of::<INPUT>() as i32);
-        }
-    }
-
+    send_ctrl_chord(VK_F);
     sleep(FIND_PASTE_GAP);
+    send_ctrl_chord(VK_V);
+}
 
-    let mut paste = vec![key(VK_V, false), key(VK_V, true)];
-    if !ctrl_held {
-        paste.push(key(VK_CONTROL, true));
+fn send_ctrl_chord(target: VIRTUAL_KEY) {
+    let mut inputs = Vec::new();
+    for (left, right, generic) in [
+        (VK_LSHIFT, VK_RSHIFT, VK_SHIFT),
+        (VK_LMENU, VK_RMENU, VK_MENU),
+    ] {
+        let mut released_side = false;
+        for specific in [left, right] {
+            if is_key_down(specific) {
+                crate::hotkeys::released_by_copy(specific.0);
+                crate::hotkeys::released_by_copy(generic.0);
+                inputs.push(key(specific, true));
+                released_side = true;
+            }
+        }
+        if !released_side && is_key_down(generic) {
+            crate::hotkeys::released_by_copy(generic.0);
+            inputs.push(key(generic, true));
+        }
     }
-    for (i, input) in paste.iter().enumerate() {
+
+    let ctrl_held = is_key_down(VK_LCONTROL) || is_key_down(VK_RCONTROL) || is_key_down(VK_CONTROL);
+    if !ctrl_held {
+        inputs.push(key(VK_LCONTROL, false));
+    }
+    inputs.push(key(target, false));
+    inputs.push(key(target, true));
+    if !ctrl_held {
+        inputs.push(key(VK_LCONTROL, true));
+    }
+
+    for (i, input) in inputs.iter().enumerate() {
         if i > 0 {
             sleep(KEY_GAP);
         }
