@@ -356,7 +356,7 @@ describe("rarity filter", () => {
   it("searches the rarity picked, or every rarity but unique", () => {
     expect(rarityOf("magic")).toBe("magic");
     expect(rarityOf("any")).toBe("nonunique");
-    expect(rarityOf(undefined)).toBe("rare");
+    expect(rarityOf(undefined)).toBe("nonunique");
   });
   it("starts with the item's own rarity by default, or as the options say", () => {
     const option = (q: object) => (q as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters.type_filters.filters.rarity.option;
