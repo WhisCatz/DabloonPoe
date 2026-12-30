@@ -32,10 +32,12 @@ import {
   SALE_TYPES,
   UNKNOWN_BASE,
   flexibleModRows,
+  scaleUpgradePicks,
   tradeQuery,
   tradeRows,
   tradeUrl,
   upgradeSearch,
+  upgradeTradeOptions,
   type Picks,
   type Preset,
   type RowGroup,
@@ -747,30 +749,93 @@ watch([found, () => props.league], () => {
   }
 }, { immediate: true });
 
-const rightTab = ref<"info" | "trade" | "wiki" | "upgrade">("trade");
+const rightTab = ref<"info" | "trade" | "upgrade" | "wiki">("trade");
 const UPGRADE_BUMPS = [105, 110, 115, 120] as const;
 const upgradeMinPercent = ref<number>(DEFAULT_UPGRADE_MIN_PERCENT);
 const canUpgrade = computed(() => found.value.searchable && !props.item.gem && found.value.category !== "map.waystone");
-const upgradePreview = computed(() =>
-  canUpgrade.value ? upgradeSearch(props.item, modData, opts.value, props.rules, upgradeMinPercent.value) : null,
+const upgradeBase = computed(() =>
+  canUpgrade.value ? upgradeSearch(props.item, modData, opts.value, props.rules, DEFAULT_UPGRADE_MIN_PERCENT) : null,
 );
-const upgradeRows = computed(() => {
-  const prev = upgradePreview.value;
-  if (!prev) return [];
-  return prev.found.rows
-    .filter((r) => prev.picks[r.key]?.checked)
+const upgradeChecked = ref<Record<string, boolean>>({});
+watch(
+  [() => props.item, () => props.rules],
+  () => {
+    rightTab.value = "trade";
+    const base = upgradeBase.value;
+    const next: Record<string, boolean> = {};
+    if (base) {
+      for (const r of base.found.rows) next[r.key] = !!base.picks[r.key]?.checked;
+    }
+    upgradeChecked.value = next;
+  },
+  { immediate: true },
+);
+const upgradeCoreKeys = computed(() => {
+  const base = upgradeBase.value;
+  const set = new Set<string>();
+  if (base) {
+    for (const r of base.found.rows) if (base.picks[r.key]?.checked) set.add(r.key);
+  }
+  return set;
+});
+const upgradePicks = computed<Picks>(() => {
+  const base = upgradeBase.value;
+  if (!base) return {};
+  const merged: Picks = {};
+  for (const r of base.found.rows) {
+    const p = base.picks[r.key] ?? { checked: false };
+    merged[r.key] = { ...p, checked: !!upgradeChecked.value[r.key] };
+  }
+  return scaleUpgradePicks(base.found, merged, upgradeMinPercent.value);
+});
+type UpgradeRowEntry = { row: TradeRow; checked: boolean; min?: number; max?: number; covered: boolean; coverTip: string };
+const upgradeCoreRows = computed<UpgradeRowEntry[]>(() => {
+  const base = upgradeBase.value;
+  if (!base) return [];
+  return base.found.rows
+    .filter((r) => upgradeCoreKeys.value.has(r.key))
     .map((r) => {
-      const p = prev.picks[r.key]!;
-      return { row: r, min: p.min, max: p.max };
+      const p = upgradePicks.value[r.key];
+      return { row: r, checked: !!p?.checked, min: p?.min, max: p?.max, covered: false, coverTip: "" };
     });
 });
+const upgradeOptionalRows = computed<UpgradeRowEntry[]>(() => {
+  const base = upgradeBase.value;
+  if (!base) return [];
+  const entries = base.found.rows
+    .filter((r) => !upgradeCoreKeys.value.has(r.key) && r.group !== "socket")
+    .map((r) => {
+      const p = upgradePicks.value[r.key];
+      const coverLabels = (r.partOf ?? [])
+        .filter((tk) => upgradeChecked.value[tk])
+        .map((tk) => t(labelOf({ key: tk } as TradeRow)));
+      return {
+        row: r,
+        checked: !!p?.checked,
+        min: p?.min,
+        max: p?.max,
+        covered: coverLabels.length > 0,
+        coverTip: coverLabels.length ? t("Counted in {totals}", { totals: coverLabels.join(", ") }) : "",
+      };
+    });
+  // Uncovered optional stats first, already-covered stats dimmed at the bottom.
+  return entries.sort((a, b) => Number(a.covered) - Number(b.covered));
+});
+const upgradeCheckedCount = computed(() =>
+  Object.values(upgradeChecked.value).filter(Boolean).length,
+);
+function toggleUpgradeRow(key: string) {
+  upgradeChecked.value = { ...upgradeChecked.value, [key]: !upgradeChecked.value[key] };
+}
 function openUpgradeSearch() {
-  if (!upgradePreview.value || !props.league || props.league === LEAGUE_UNKNOWN) return;
-  openUrl(tradeUrl(upgradePreview.value.query, props.league));
+  const base = upgradeBase.value;
+  if (!base || !upgradeCheckedCount.value || !props.league || props.league === LEAGUE_UNKNOWN) return;
+  const query = tradeQuery(base.found, upgradePicks.value, upgradeTradeOptions(opts.value), props.item, true);
+  openUrl(tradeUrl(query, props.league));
 }
 function applyUpgradeSearch() {
-  const prev = upgradePreview.value;
-  if (!prev) return;
+  const base = upgradeBase.value;
+  if (!base || !upgradeCheckedCount.value) return;
   sameBase.value = false;
   rarity.value = "any";
   useItemLevel.value = false;
@@ -779,16 +844,13 @@ function applyUpgradeSearch() {
   states.value = startStates();
   const next: Picks = {};
   for (const r of found.value.rows) {
-    const p = prev.picks[r.key];
+    const p = upgradePicks.value[r.key];
     next[r.key] = p ? { ...p } : { checked: false };
   }
   picks.value = next;
   rightTab.value = "trade";
   searchPrices();
 }
-watch(() => props.item, () => {
-  rightTab.value = "trade";
-});
 const wikiUrl = computed(() => poe2WikiUrl(props.item));
 const reliabilityHint = computed(() => {
   const rel = ballpark.value?.reliability;
@@ -1084,11 +1146,11 @@ const chaosToExText = computed(() => {
             <button type="button" role="tab" :aria-selected="rightTab === 'trade'" :class="{ active: rightTab === 'trade' }" @click="rightTab = 'trade'">
               {{ t("Trade") }}
             </button>
-            <button type="button" role="tab" :aria-selected="rightTab === 'wiki'" :class="{ active: rightTab === 'wiki' }" @click="rightTab = 'wiki'">
-              {{ t("Wiki") }}
-            </button>
             <button v-if="canUpgrade" type="button" role="tab" :aria-selected="rightTab === 'upgrade'" :class="{ active: rightTab === 'upgrade' }" @click="rightTab = 'upgrade'">
               {{ t("Upgrade") }}
+            </button>
+            <button type="button" role="tab" :aria-selected="rightTab === 'wiki'" :class="{ active: rightTab === 'wiki' }" @click="rightTab = 'wiki'">
+              {{ t("Wiki") }}
             </button>
           </div>
         </div>
@@ -1144,7 +1206,7 @@ const chaosToExText = computed(() => {
           <div class="wiki-body">
             <h3>{{ t("Find an Upgrade") }}</h3>
             <p class="wiki-meta">
-              {{ t("Searches for a stronger {cls} with scaled stat minimums.", { cls: item.itemClass }) }}
+              {{ t("Find a stronger item with scaled stat minimums.") }}
             </p>
             <div class="upgrade-bumps" role="group" :aria-label="t('Upgrade threshold')">
               <span class="upgrade-bump-label">{{ t("Target") }}</span>
@@ -1159,24 +1221,51 @@ const chaosToExText = computed(() => {
                 +{{ pct - 100 }}%
               </button>
             </div>
-            <div v-if="upgradeRows.length" class="wiki-section">
-              <div class="info-group-title">{{ t("Upgrade criteria ({n})", { n: upgradeRows.length }) }}</div>
-              <div v-for="entry in upgradeRows" :key="`upg-${entry.row.key}`" class="info-row">
-                <span class="info-text">{{ isComputed(entry.row) ? t(entry.row.label) : entry.row.label }}</span>
+            <div v-if="upgradeCoreRows.length" class="wiki-section">
+              <div class="info-group-title">{{ t("Core stats ({n})", { n: upgradeCoreRows.length }) }}</div>
+              <label
+                v-for="entry in upgradeCoreRows"
+                :key="`upg-core-${entry.row.key}`"
+                class="info-row upgrade-row"
+                :class="{ off: !entry.checked }"
+              >
+                <span class="upgrade-check">
+                  <input type="checkbox" :checked="entry.checked" @change="toggleUpgradeRow(entry.row.key)" />
+                  <span class="info-text">{{ isComputed(entry.row) ? t(entry.row.label) : entry.row.label }}</span>
+                </span>
                 <span v-if="entry.min !== undefined || entry.max !== undefined" class="upgrade-target">
                   <template v-if="entry.min !== undefined">≥ {{ entry.min }}</template>
                   <template v-else-if="entry.max !== undefined">≤ {{ entry.max }}</template>
                 </span>
-              </div>
+              </label>
             </div>
-            <p v-else class="wiki-meta">{{ t("No scalable stats detected on this item.") }}</p>
+            <div v-if="upgradeOptionalRows.length" class="wiki-section">
+              <div class="info-group-title">{{ t("Optional stats ({n})", { n: upgradeOptionalRows.length }) }}</div>
+              <label
+                v-for="entry in upgradeOptionalRows"
+                :key="`upg-opt-${entry.row.key}`"
+                class="info-row upgrade-row"
+                :class="{ off: !entry.checked, dim: entry.covered && !entry.checked }"
+                :title="entry.coverTip || undefined"
+              >
+                <span class="upgrade-check">
+                  <input type="checkbox" :checked="entry.checked" @change="toggleUpgradeRow(entry.row.key)" />
+                  <span class="info-text">{{ isComputed(entry.row) ? t(entry.row.label) : entry.row.label }}</span>
+                </span>
+                <span v-if="entry.min !== undefined || entry.max !== undefined" class="upgrade-target">
+                  <template v-if="entry.min !== undefined">≥ {{ entry.min }}</template>
+                  <template v-else-if="entry.max !== undefined">≤ {{ entry.max }}</template>
+                </span>
+              </label>
+            </div>
+            <p v-else-if="!upgradeCoreRows.length" class="wiki-meta">{{ t("No scalable stats detected on this item.") }}</p>
           </div>
           <div class="upgrade-actions">
-            <button type="button" class="primary wiki-open" :disabled="!upgradePreview || !league || league === LEAGUE_UNKNOWN" @click="openUpgradeSearch">
-              <span>{{ t("Open on Trade Site") }}</span>
+            <button type="button" class="primary wiki-open" :disabled="!upgradeBase || !upgradeCheckedCount || !league || league === LEAGUE_UNKNOWN" @click="openUpgradeSearch">
+              <span>{{ t("Open on Trade Site") }}<template v-if="upgradeCheckedCount"> ({{ upgradeCheckedCount }})</template></span>
               <AppIcon name="external-link" />
             </button>
-            <button type="button" class="wiki-open" :disabled="!upgradePreview" @click="applyUpgradeSearch">
+            <button type="button" class="wiki-open" :disabled="!upgradeBase || !upgradeCheckedCount" @click="applyUpgradeSearch">
               <span>{{ t("Search in Overlay") }}</span>
             </button>
           </div>
@@ -1508,6 +1597,12 @@ p { margin: 0; }
 .upgrade-bump-label { font-size: calc(var(--u) * 0.82); color: var(--muted); margin-right: 0.15em; }
 .upgrade-bump-btn { padding: 0.18em 0.52em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.8); font-weight: 600; font-variant-numeric: tabular-nums; }
 .upgrade-bump-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--field)); color: var(--accent); }
+.upgrade-row { cursor: pointer; }
+.upgrade-check { display: inline-flex; align-items: center; gap: 0.42em; min-width: 0; }
+.upgrade-row.off .info-text { color: var(--muted); }
+.upgrade-row.off .upgrade-target { color: var(--muted); font-weight: 500; }
+.upgrade-row.dim { opacity: 0.55; }
+.upgrade-row.dim:hover { opacity: 0.88; }
 .upgrade-target { flex: none; font-size: calc(var(--u) * 0.82); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .upgrade-actions { display: flex; flex-wrap: wrap; gap: 0.4em; }
 
