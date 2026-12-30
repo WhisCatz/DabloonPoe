@@ -17,7 +17,7 @@ import CrashDialog from "../components/CrashDialog.vue";
 import UpdateDialog from "../components/UpdateDialog.vue";
 import WhatsNew from "../components/WhatsNew.vue";
 import { invoke } from "@tauri-apps/api/core";
-import { applyTextColors, getSettings, saveSettings, type Settings, type StashBadgeMode } from "../settings";
+import { applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { loadStashStore, scannedTabCount } from "../stash-value";
 import { marketName } from "../item/market";
@@ -51,9 +51,6 @@ const savedGearCount = computed(() =>
 );
 const activeLeague = computed(() => settings.value?.prices?.league || prices.snapshot?.league || "Standard");
 const stashCount = computed(() => scannedTabCount(activeLeague.value));
-async function setStashBadges(badges: StashBadgeMode) {
-  settings.value = await saveSettings({ stashValue: { badges } });
-}
 const priceCheckKey = computed(() => {
   const b = settings.value?.shortcuts?.tradeSearch;
   return b?.code ? b.label : "Ctrl + D";
@@ -218,7 +215,6 @@ onUnmounted(() => {
           :gear-count="savedGearCount"
           :stash-count="stashCount"
           @switch-mode="(m) => (coreMode = m)"
-          @set-badges="setStashBadges"
         />
         <MarketView
           v-else-if="item && market"

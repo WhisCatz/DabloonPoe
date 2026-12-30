@@ -143,12 +143,14 @@ export const stashState = reactive<{
   store: StashStore;
   loaded: boolean;
   lastScanTab: string | null;
+  lastScanSeq: number;
   lastScanNotice: string | null;
   lastLearnedNote: string | null;
 }>({
   store: emptyStore(),
   loaded: false,
   lastScanTab: null,
+  lastScanSeq: 0,
   lastScanNotice: null,
   lastLearnedNote: null,
 });
@@ -275,6 +277,7 @@ export function evaluateTab(
   learned: StashStore["learned"],
   priceSnapshot: PriceSnapshotLike | null | undefined,
   minChaos: number,
+  showUnnamed = false,
 ): EvaluatedTabSummary {
   const threshold = Math.max(0, Number.isFinite(minChaos) ? minChaos : 0);
   let totalPrimary = 0;
@@ -319,14 +322,15 @@ export function evaluateTab(
     return (b.count ?? 0) - (a.count ?? 0);
   });
 
-  const visibleRows = rows.filter((r) => !r.hiddenByThreshold);
+  const visibleRows = rows.filter((r) => !r.hiddenByThreshold && (showUnnamed || r.name !== null || r.unreadable));
+  const hiddenCount = rows.filter((r) => r.hiddenByThreshold).length;
   return {
     tab: snap.tab,
     scannedAt: snap.scannedAt,
     totalPrimary,
     rows,
     visibleRows,
-    hiddenCount: rows.length - visibleRows.length,
+    hiddenCount,
     unnamedCount,
     unreadableCount,
     coveredCount,
@@ -338,23 +342,25 @@ export function evaluateAllTabs(
   learned: StashStore["learned"],
   priceSnapshot: PriceSnapshotLike | null | undefined,
   minChaos: number,
+  showUnnamed = false,
 ): EvaluatedStashOverview {
   if (!leagueTabs) {
     return { grandTotalPrimary: 0, tabs: [], allRows: [], allVisibleRows: [], allHiddenCount: 0 };
   }
   const tabs = Object.values(leagueTabs)
-    .map((snap) => evaluateTab(snap, learned, priceSnapshot, minChaos))
+    .map((snap) => evaluateTab(snap, learned, priceSnapshot, minChaos, showUnnamed))
     .sort((a, b) => (TAB_ORDER_MAP.get(a.tab) ?? 999) - (TAB_ORDER_MAP.get(b.tab) ?? 999));
 
   const grandTotalPrimary = tabs.reduce((sum, t) => sum + t.totalPrimary, 0);
   const allRows = tabs.flatMap((t) => t.rows).sort((a, b) => b.totalPrimary - a.totalPrimary);
-  const allVisibleRows = allRows.filter((r) => !r.hiddenByThreshold);
+  const allVisibleRows = allRows.filter((r) => !r.hiddenByThreshold && (showUnnamed || r.name !== null || r.unreadable));
+  const allHiddenCount = allRows.filter((r) => r.hiddenByThreshold).length;
   return {
     grandTotalPrimary,
     tabs,
     allRows,
     allVisibleRows,
-    allHiddenCount: allRows.length - allVisibleRows.length,
+    allHiddenCount,
   };
 }
 
@@ -455,6 +461,7 @@ export async function recordStashScan(league: string, result: StashScanResult, n
     slots,
   };
   stashState.lastScanTab = result.tab;
+  stashState.lastScanSeq += 1;
   stashState.lastScanNotice = null;
   await persistStore();
   return true;
