@@ -43,6 +43,8 @@ pub enum Action {
     ExpeditionCheatsheet,
     /// Captures and prices the currently open specialty stash tab; sends nothing to the game.
     StashScan,
+    /// Pastes the user's Nth regex preset into PoE2's vendor/stash search box.
+    Regex(usize),
 }
 
 /// Keyboard shortcuts currently registered, with their action.
@@ -94,6 +96,13 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.show_window, Action::ShowWindow));
         }
     }
+    if in_game {
+        for (index, preset) in current.regex_presets.into_iter().enumerate() {
+            if preset.shortcut.is_set() && !preset.pattern.trim().is_empty() {
+                active.push((preset.shortcut, Action::Regex(index)));
+            }
+        }
+    }
     active.retain(|(binding, _)| binding.is_set());
     active
 }
@@ -108,6 +117,7 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::ExpeditionCheatsheet => crate::on_expedition_cheatsheet(app),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::StashScan => crate::on_stash_scan(app),
+        Action::Regex(index) => crate::on_regex_paste(app, index),
         Action::CloseOverlay => overlay::hide(app, "its close shortcut"),
         Action::ShowWindow => crate::tray::show_main_window(app),
     }

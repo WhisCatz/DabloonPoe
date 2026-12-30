@@ -642,6 +642,29 @@ impl Default for StashValueSettings {
     }
 }
 
+/// One user-defined regex highlight preset pasted into PoE2's vendor/stash search box via shortcut.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RegexPreset {
+    pub name: String,
+    pub pattern: String,
+    pub shortcut: Binding,
+}
+
+impl Default for RegexPreset {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            pattern: String::new(),
+            shortcut: Binding::none(),
+        }
+    }
+}
+
+fn default_regex_presets() -> Vec<RegexPreset> {
+    vec![RegexPreset::default()]
+}
+
 /// Currencies ticked by default on each new item: the basic crafting orbs that only add (no Chaos Orb).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -701,6 +724,9 @@ pub struct Settings {
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
     pub alt_shortcuts: Shortcuts,
+    /// User-defined regex highlight presets pasted into PoE2's vendor/stash search box.
+    #[serde(default = "default_regex_presets")]
+    pub regex_presets: Vec<RegexPreset>,
     pub overlay: OverlaySettings,
     pub hot_corner: HotCorner,
     /// Interface language: "en".
@@ -758,6 +784,7 @@ impl Default for Settings {
             relax_step_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
+            regex_presets: default_regex_presets(),
             overlay: OverlaySettings::default(),
             hot_corner: HotCorner::default(),
             language: "en".into(),
@@ -1796,5 +1823,23 @@ mod shortcut_tests {
         assert!(cleared.migrate_stash_value_shortcut_v2());
         assert!(!cleared.shortcuts.stash_scan.is_set());
         assert!(cleared.stash_value_shortcut_v2_migrated);
+    }
+
+    #[test]
+    fn regex_presets_default_and_round_trip() {
+        // Legacy settings JSON without regexPresets initializes with one empty preset row.
+        let legacy: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.regex_presets.len(), 1);
+        assert!(legacy.regex_presets[0].name.is_empty());
+        assert!(legacy.regex_presets[0].pattern.is_empty());
+        assert!(!legacy.regex_presets[0].shortcut.is_set());
+
+        // Custom presets round-trip through JSON cleanly.
+        let json = r#"{"regexPresets":[{"name":"Vendor","pattern":"movement speed|spirit","shortcut":{"code":"Digit1","vk":49,"modifiers":["Alt"],"label":"Alt + 1"}}]}"#;
+        let parsed: Settings = serde_json::from_str(json).unwrap();
+        assert_eq!(parsed.regex_presets.len(), 1);
+        assert_eq!(parsed.regex_presets[0].name, "Vendor");
+        assert_eq!(parsed.regex_presets[0].pattern, "movement speed|spirit");
+        assert_eq!(parsed.regex_presets[0].shortcut.label, "Alt + 1");
     }
 }
