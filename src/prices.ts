@@ -315,7 +315,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         if (!s.uniquesFetchedAt || Date.now() - s.uniquesFetchedAt >= MAX_AGE) {
           void refreshUniquePrices(league, mine);
         }
-        if (!prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+        if (!prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || !prices.exchange.low_rates || !prices.exchange.high_rates || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
           void refreshExchangeDigest(league, mine);
         }
         return;
@@ -375,7 +375,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         if (force || !prices.snapshot.uniquesFetchedAt || now - prices.snapshot.uniquesFetchedAt >= MAX_AGE) {
           await refreshUniquePrices(league, mine);
         }
-        if (force || !prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
+        if (force || !prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || !prices.exchange.low_rates || !prices.exchange.high_rates || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
           void refreshExchangeDigest(league, mine);
         }
       }
