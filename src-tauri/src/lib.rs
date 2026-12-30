@@ -14,6 +14,8 @@ mod overlay_watch;
 mod prices;
 mod saved;
 mod settings;
+mod stash_scan;
+mod stash_store;
 mod trade;
 mod tray;
 mod updater;
@@ -28,7 +30,7 @@ use tauri_plugin_global_shortcut::ShortcutState;
 #[serde(tag = "status", rename_all = "camelCase")]
 enum ItemCopyEvent {
     /// trade: "panel" (price check in the overlay) or "site" (search opened in the browser).
-    Copied { text: String, trade: Option<&'static str>, window: String },
+    Copied { text: String, trade: Option<&'static str>, window: String, cursor: [i32; 2] },
     /// trade: "advanced" when that view was asked for: the overlay says what to do, or opens it empty.
     Failed { error: String, trade: Option<&'static str>, window: String },
 }
@@ -150,7 +152,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
                 debug::line(format!("[copy] item text received:\n{text}"));
                 // Pinned overlay: shown in another overlay window, if the user wants the pinned one kept.
                 let window = overlay::target_for_new_item(&app);
-                ItemCopyEvent::Copied { text, trade: shown, window }
+                ItemCopyEvent::Copied { text, trade: shown, window, cursor: [anchor.cursor.0, anchor.cursor.1] }
             }
             Err(error) => {
                 debug::line(format!("[copy] failed: {error}"));
@@ -287,6 +289,85 @@ fn screen_read(app: &AppHandle) {
     });
 }
 
+static STASH_SCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StashScanEvent {
+    session: u64,
+    result: Option<stash_scan::StashScanResult>,
+    error: Option<String>,
+    window: String,
+}
+
+/// Stash Value scan: one capture of the game window on the user's key press, read with our
+/// native pure-Rust fixed-layout cell & digit matcher. Nothing is sent to the game.
+pub fn on_stash_scan(app: &AppHandle) {
+    if !settings::current(app).stash_value.enabled {
+        return;
+    }
+    debug::line("[stash] scan pressed");
+    if !win::is_game_focused() && !overlay::is_focused(app) {
+        debug::line("[stash] ignored: the game isn't in front");
+        return;
+    }
+    let Some(busy) = Busy::start(&STASH_SCANNING) else {
+        debug::line("[stash] ignored: a scan is already in progress");
+        return;
+    };
+    let Some(game) = win::game_client_rect() else {
+        debug::line("[stash] ignored: no game window");
+        return;
+    };
+    let session = labels::start_read(app);
+    overlay::set_anchor(app, overlay::Anchor { cursor: win::cursor_pos(), game, sticky: true, trade: false });
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        let hidden = overlay::hide_for_capture(&app);
+        if !hidden.is_empty() || labels::just_cleared() {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        if !settings::current(&app).stash_value.enabled || (!win::is_game_focused() && !overlay::is_focused(&app)) {
+            overlay::show_after_capture(&app, &hidden);
+            drop(busy);
+            return;
+        }
+        let captured = ocr::capture(game);
+        overlay::show_after_capture(&app, &hidden);
+        let scanned = captured.and_then(|img| {
+            let view = stash_scan::BgraView {
+                width: img.width as usize,
+                height: img.height as usize,
+                pixels: &img.pixels,
+            };
+            stash_scan::scan(&view, (game.left, game.top))
+        });
+        drop(busy);
+        let window = overlay::current_label(&app);
+        let event = match scanned {
+            Ok(result) => {
+                log::line(format!(
+                    "Stash scan: tab={} cells={} method={} in {} ms.",
+                    result.tab.as_deref().unwrap_or("none"),
+                    result.cells_detected,
+                    result.method,
+                    start.elapsed().as_millis()
+                ));
+                StashScanEvent { session, result: Some(result), error: None, window }
+            }
+            Err(error) => {
+                debug::line(format!("[stash] failed: {error}"));
+                log::line(format!("Stash scan: {error}"));
+                StashScanEvent { session, result: None, error: Some(error), window }
+            }
+        };
+        if labels::session_current(session) && settings::current(&app).stash_value.enabled {
+            let _ = app.emit("stash-scan", event);
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -341,6 +422,8 @@ pub fn run() {
             saved::saved_put,
             saved::saved_rename,
             saved::saved_delete,
+            stash_store::stash_store_get,
+            stash_store::stash_store_save,
             settings::get_settings,
             settings::save_settings,
             log::log_message,

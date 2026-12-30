@@ -31,6 +31,8 @@ const COMMANDS: &[&str] = &[
     "saved_put",
     "saved_rename",
     "saved_delete",
+    "stash_store_get",
+    "stash_store_save",
     "get_settings",
     "save_settings",
     "log_message",

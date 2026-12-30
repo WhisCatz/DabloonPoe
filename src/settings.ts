@@ -116,6 +116,8 @@ export interface Settings {
     compare: Binding;
     /** Toggles the Expedition cheatsheet overlay; code "" = not set. */
     expeditionCheatsheet: Binding;
+    /** Scans the open specialty stash tab for Stash Value; code "" = not set. */
+    stashScan: Binding;
     keepOpen: Binding;
     closeOverlay: Binding;
     /** Opens the DabloonPoe window from anywhere; code "" = not set. */
@@ -181,6 +183,13 @@ export interface Settings {
   /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
   screenReadBest: boolean;
   screenReadBestColor: string;
+  /** Stash Value: on-demand specialty stash tab scanner priced with poe.ninja. */
+  stashValue: {
+    enabled: boolean;
+    openAndPin: boolean;
+    badges: "unit" | "total" | "off";
+    minChaos: number;
+  };
   /** Text colours of the item view ("#rrggbb"). */
   textColors: { currentMods: string; possibleMods: string; canRoll: string; destructive: string; priceBars: string };
   /** Currency prices from poe.ninja: league ("" = current softcore league) and units shown. */
@@ -200,6 +209,8 @@ export interface Settings {
   autoCheckUpdates: boolean;
 }
 
+export type StashBadgeMode = Settings["stashValue"]["badges"];
+
 /** The trade site's listing types ("status"): Instant Buyout, Instant Buyout and In Person, In Person… */
 export type SaleType = "securable" | "available" | "onlineleague" | "online" | "any";
 
@@ -216,6 +227,7 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
   expeditionCheatsheet: { code: "KeyG", vk: 0x47, modifiers: ["Ctrl"], label: "Ctrl + G" },
+  stashScan: { code: "KeyS", vk: 0x53, modifiers: ["Alt"], label: "Alt + S" },
   keepOpen: NO_BINDING,
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
   showWindow: { code: "Space", vk: 0x20, modifiers: ["Shift"], label: "Shift + Space" },

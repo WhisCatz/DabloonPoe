@@ -81,6 +81,9 @@ pub struct Shortcuts {
     pub compare: Binding,
     /// Toggles the Expedition cheatsheet overlay.
     pub expedition_cheatsheet: Binding,
+    /// Scans the currently open specialty stash tab (Currency, Essence, Abyss, …) for Stash Value.
+    #[serde(default = "default_stash_scan")]
+    pub stash_scan: Binding,
 }
 
 impl Default for Shortcuts {
@@ -96,19 +99,20 @@ impl Default for Shortcuts {
             screen_read: default_screen_read(),
             compare: Binding::none(),
             expedition_cheatsheet: default_expedition_cheatsheet(),
+            stash_scan: default_stash_scan(),
         }
     }
 }
 
 impl Shortcuts {
     /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
-    fn pressed(&mut self) -> [(&'static str, &mut Binding); 9] {
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 10] {
         // Every field named: a new shortcut doesn't compile until it is listed here.
-        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, expedition_cheatsheet } = self;
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, expedition_cheatsheet, stash_scan } = self;
         [
             ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
             ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare),
-            ("expedition cheatsheet", expedition_cheatsheet),
+            ("expedition cheatsheet", expedition_cheatsheet), ("scan stash tab", stash_scan),
         ]
     }
 
@@ -125,6 +129,7 @@ impl Shortcuts {
             screen_read: Binding::none(),
             compare: Binding::none(),
             expedition_cheatsheet: Binding::none(),
+            stash_scan: Binding::none(),
         }
     }
 }
@@ -247,6 +252,10 @@ fn default_screen_read() -> Binding {
 
 fn default_expedition_cheatsheet() -> Binding {
     Binding::key("KeyG", 0x47, &["Ctrl"], "Ctrl + G")
+}
+
+fn default_stash_scan() -> Binding {
+    Binding::key("KeyS", 0x53, &["Alt"], "Alt + S")
 }
 
 /// Overlay position, in physical pixels, relative to the game window's top-left corner.
@@ -606,6 +615,31 @@ impl Default for TradeSettings {
     }
 }
 
+/// Stash Value: on-demand specialty stash tab scanner priced with poe.ninja.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StashValueSettings {
+    /// Enable Stash Value scanning shortcut and tab.
+    pub enabled: bool,
+    /// Open and pin the overlay on the Stash tab beside the stash after each scan.
+    pub open_and_pin: bool,
+    /// On-tab click-through price badges: "unit" (default), "total", or "off".
+    pub badges: String,
+    /// Minimum item value in Chaos Orbs shown in the Stash list and on-tab badges (0 = show all).
+    pub min_chaos: f64,
+}
+
+impl Default for StashValueSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            open_and_pin: true,
+            badges: "unit".into(),
+            min_chaos: 1.0,
+        }
+    }
+}
+
 /// Currencies ticked by default on each new item: the basic crafting orbs that only add (no Chaos Orb).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -643,6 +677,9 @@ pub struct Settings {
     /// Expedition cheatsheet default shortcut (Ctrl + G) applied once if unset; future manual choices stay.
     #[serde(default)]
     pub expedition_shortcut_v1_migrated: bool,
+    /// Stash Value default shortcut (Alt + S) applied once if unset; future manual choices stay.
+    #[serde(default)]
+    pub stash_value_v1_migrated: bool,
     /// Settings overhaul v1: disables removed Hot corner and clears removed Keep overlay open shortcut once.
     #[serde(default)]
     pub settings_overhaul_v1_migrated: bool,
@@ -668,6 +705,8 @@ pub struct Settings {
     /// The most expensive line's price label stands out, in this colour ("#rrggbb").
     pub screen_read_best: bool,
     pub screen_read_best_color: String,
+    /// Stash Value specialty tab scanner settings.
+    pub stash_value: StashValueSettings,
     pub text_colors: TextColors,
     pub prices: PriceSettings,
     pub trade: TradeSettings,
@@ -706,6 +745,7 @@ impl Default for Settings {
             stat_ranking_v1_migrated: true,
             auto_search_v1_migrated: true,
             expedition_shortcut_v1_migrated: true,
+            stash_value_v1_migrated: true,
             settings_overhaul_v1_migrated: true,
             rarity_migrated: true,
             rarity_v2_migrated: true,
@@ -718,6 +758,7 @@ impl Default for Settings {
             screen_read: true,
             screen_read_best: true,
             screen_read_best_color: "#2fd6a6".into(),
+            stash_value: StashValueSettings::default(),
             text_colors: TextColors::default(),
             prices: PriceSettings::default(),
             trade: TradeSettings::default(),
@@ -986,6 +1027,19 @@ impl Settings {
         self.relax_step_v1_migrated = true;
         true
     }
+
+    /// True when something changed. Sets Alt + S for Scan stash tab once if unset;
+    /// future manual changes (including clearing it) stay.
+    fn migrate_stash_value_v1(&mut self) -> bool {
+        if self.stash_value_v1_migrated {
+            return false;
+        }
+        if !self.shortcuts.stash_scan.is_set() {
+            self.shortcuts.stash_scan = default_stash_scan();
+        }
+        self.stash_value_v1_migrated = true;
+        true
+    }
 }
 
 /// Weapons saved by 0.3.19 and 0.3.20 under their own type ("Daggers", "Daggers #2") move to the
@@ -1025,6 +1079,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let stat_ranking_changed = settings.migrate_stat_ranking_v1();
                 let auto_search_changed = settings.migrate_auto_search_v1();
                 let expedition_shortcut_changed = settings.migrate_expedition_shortcut_v1();
+                let stash_value_changed = settings.migrate_stash_value_v1();
                 let overhaul_changed = settings.migrate_settings_overhaul_v1();
                 let rarity_changed = settings.migrate_rarity();
                 let rarity_v2_changed = settings.migrate_rarity_v2();
@@ -1033,7 +1088,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || stash_value_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);

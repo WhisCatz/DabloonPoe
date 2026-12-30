@@ -7,6 +7,7 @@ import OptionsPanel from "../components/OptionsPanel.vue";
 import ItemView from "../components/ItemView.vue";
 import TradePanel from "../components/TradePanel.vue";
 import GearPaperDoll from "../components/GearPaperDoll.vue";
+import StashView from "../components/StashView.vue";
 import CoreModeSwitch, { type CoreMode } from "../components/CoreModeSwitch.vue";
 import { scoreSkipped } from "../item/item-rules";
 import { canPriceCheck } from "../item/gem-trade";
@@ -16,8 +17,9 @@ import CrashDialog from "../components/CrashDialog.vue";
 import UpdateDialog from "../components/UpdateDialog.vue";
 import WhatsNew from "../components/WhatsNew.vue";
 import { invoke } from "@tauri-apps/api/core";
-import { applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
+import { applyTextColors, getSettings, saveSettings, type Settings, type StashBadgeMode } from "../settings";
 import { prices, refreshPrices } from "../prices";
+import { loadStashStore, scannedTabCount } from "../stash-value";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
 import RecentStrip from "../components/RecentStrip.vue";
@@ -47,6 +49,11 @@ watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep
 const savedGearCount = computed(() =>
   Object.entries(settings.value?.myGear ?? {}).filter(([slot, text]) => Boolean(text) && slot !== "Weapon 2" && slot !== "Offhand 2").length,
 );
+const activeLeague = computed(() => settings.value?.prices?.league || prices.snapshot?.league || "Standard");
+const stashCount = computed(() => scannedTabCount(activeLeague.value));
+async function setStashBadges(badges: StashBadgeMode) {
+  settings.value = await saveSettings({ stashValue: { badges } });
+}
 const priceCheckKey = computed(() => {
   const b = settings.value?.shortcuts?.tradeSearch;
   return b?.code ? b.label : "Ctrl + D";
@@ -131,6 +138,7 @@ function dismissMainView() {
 }
 onMounted(async () => {
   watchDebugState();
+  void loadStashStore();
   try {
     settings.value = await getSettings();
     refreshPrices(settings.value.prices);
@@ -201,8 +209,19 @@ onUnmounted(() => {
       <template v-else>
         <p v-if="error" class="error note-bad">{{ error }}</p>
 
+        <StashView
+          v-if="coreMode === 'stash'"
+          class="workspace-panel"
+          :league="activeLeague"
+          :settings="settings"
+          :disable-comparison="!item || settings?.itemCheck?.compare === false"
+          :gear-count="savedGearCount"
+          :stash-count="stashCount"
+          @switch-mode="(m) => (coreMode = m)"
+          @set-badges="setStashBadges"
+        />
         <MarketView
-          v-if="item && market"
+          v-else-if="item && market"
           :item="item"
           :name="market"
           :units="settings?.prices?.units"
@@ -220,6 +239,7 @@ onUnmounted(() => {
           :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
           :can-compare="settings?.itemCheck?.compare !== false"
           :gear-count="savedGearCount"
+          :stash-count="stashCount"
           @switch-mode="(m) => (coreMode = m)"
         />
         <ItemView
@@ -237,6 +257,7 @@ onUnmounted(() => {
           :initial-mode="coreMode === 'gear' ? 'gear' : coreMode === 'comparison' ? 'comparison' : undefined"
           :show-mode-switch="tradeable"
           :gear-count="savedGearCount"
+          :stash-count="stashCount"
           :compare="settings?.itemCheck?.compare !== false"
           @rules="async (r) => (settings = await saveProfileRules(r))"
           @save-gear="saveGear"
@@ -254,7 +275,8 @@ onUnmounted(() => {
                 :mode="coreMode === 'gear' ? 'gear' : 'trade'"
                 disable-comparison
                 :gear-count="savedGearCount"
-                @select="(m) => (coreMode = m === 'gear' ? 'gear' : 'trade')"
+                :stash-count="stashCount"
+                @select="(m) => (coreMode = m === 'gear' ? 'gear' : m === 'stash' ? 'stash' : 'trade')"
               />
             </div>
           </header>

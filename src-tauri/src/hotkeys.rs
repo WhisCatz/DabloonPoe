@@ -41,6 +41,8 @@ pub enum Action {
     Compare,
     /// Toggles the Expedition cheatsheet overlay.
     ExpeditionCheatsheet,
+    /// Captures and prices the currently open specialty stash tab; sends nothing to the game.
+    StashScan,
 }
 
 /// Keyboard shortcuts currently registered, with their action.
@@ -81,6 +83,9 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             if current.screen_read {
                 active.push((shortcuts.screen_read, Action::ScreenRead));
             }
+            if current.stash_value.enabled {
+                active.push((shortcuts.stash_scan, Action::StashScan));
+            }
         }
         if in_game && overlay::is_visible(app) {
             active.push((shortcuts.close_overlay, Action::CloseOverlay));
@@ -102,6 +107,7 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
         Action::ExpeditionCheatsheet => crate::on_expedition_cheatsheet(app),
         Action::ScreenRead => crate::on_screen_read(app),
+        Action::StashScan => crate::on_stash_scan(app),
         Action::CloseOverlay => overlay::hide(app, "its close shortcut"),
         Action::ShowWindow => crate::tray::show_main_window(app),
     }
@@ -223,7 +229,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
                     .into_iter()
                     .find(|(b, _)| b.code == button && modifiers_match(b))
                     .map(|(_, a)| a);
-                if action != Some(Action::ScreenRead) {
+                if !matches!(action, Some(Action::ScreenRead | Action::StashScan)) {
                     crate::labels::note_input();
                 }
                 if let Some(action) = action {
@@ -360,7 +366,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                     .filter(|(binding, _)| binding.vk == info.vkCode && !binding.is_mouse() && modifiers_match(binding))
                     .map(|(binding, action)| (to_shortcut(&binding), action))
                     .collect();
-                if touches_page(info.vkCode, slot.load(Ordering::SeqCst), pressed.iter().any(|(_, action)| *action == Action::ScreenRead)) {
+                if touches_page(info.vkCode, slot.load(Ordering::SeqCst), pressed.iter().any(|(_, action)| matches!(*action, Action::ScreenRead | Action::StashScan))) {
                     crate::labels::note_input();
                 }
                 let matched = pressed.iter().any(|(shortcut, _)| {

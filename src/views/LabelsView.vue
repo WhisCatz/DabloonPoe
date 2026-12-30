@@ -57,7 +57,7 @@ function close() {
 onMounted(async () => {
   document.documentElement.classList.add("labels");
   const applySettings = (s: Settings | null) => {
-    enabled = s?.screenRead ?? false;
+    enabled = (s?.screenRead ?? false) || (s?.stashValue?.enabled ?? false);
     if (!enabled) close();
     const own = chosenBestColor(s?.screenReadBestColor);
     bestColor.value = own ? readable(own) : "var(--accent)";
