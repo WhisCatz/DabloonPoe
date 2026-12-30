@@ -44,12 +44,12 @@ describe("findCurrencyFlips", () => {
     expect(gem.routeLabel).toBe("Ex → Div");
     expect(gem.lowestLegVolume).toBe(524);
     expect(gem.liquidity).toBe("high");
-    expect(gem.playbook.sellQty).toBe(2);
-    expect(gem.playbook.itemQty).toBe(23);
-    expect(gem.playbook.buyQty).toBe(259);
+    expect(gem.playbook.sellQty).toBe(3);
+    expect(gem.playbook.itemQty).toBe(35);
+    expect(gem.playbook.buyQty).toBe(395);
     expect(gem.playbook.realizedProfitPct).toBeGreaterThan(180);
-    expect(gem.playbook.buyStepText).toContain("259 Exalted");
-    expect(gem.playbook.sellStepText).toContain("2 Divine");
+    expect(gem.playbook.buyStepText).toContain("395 Exalted");
+    expect(gem.playbook.sellStepText).toContain("3 Divine");
 
     const rib = res.flips[1]!;
     expect(rib.buyUnit).toBe("exalted");
