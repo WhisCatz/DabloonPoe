@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "price_leagues",
     "price_overview",
     "price_unique_overview",
+    "price_exchange_digest",
     "open_options",
     "back_to_overlay",
     "screen_reread",

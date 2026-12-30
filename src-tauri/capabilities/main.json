@@ -48,6 +48,7 @@
     "allow-price-leagues",
     "allow-price-overview",
     "allow-price-unique-overview",
+    "allow-price-exchange-digest",
     "allow-back-to-overlay",
     "allow-diagnostic-info",
     "allow-take-pending-crash",

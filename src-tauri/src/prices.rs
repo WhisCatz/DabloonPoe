@@ -1,15 +1,23 @@
-//! Prices from poe.ninja's public PoE2 API (economy overviews). Fetched here and not in the
-//! webview, which poe.ninja doesn't allow (no CORS). Read-only, a few requests an hour at most.
+//! Prices from poe.ninja's public PoE2 API (economy overviews) and GGG's public hourly Currency
+//! Exchange digest. Fetched here and not in the webview (no CORS). Read-only, cached hourly.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri_plugin_http::reqwest;
 
 const API: &str = "https://poe.ninja/poe2/api";
-/// Exchange overviews: every stackable category of poe.ninja's PoE2 economy (currency, fragments,
-/// abyssal bones, uncut and lineage gems, essences, soul cores, idols, runes, omens, expedition,
-/// liquid emotions, catalysts, verisium, forgemarks).
+const EXCHANGE_API: &str = "https://web.poecdn.com/api/currency-exchange/poe2";
+/// Official GGG metadata IDs for the three reference currencies: [Exalted, Chaos, Divine].
+const EXCHANGE_UNITS: [&str; 3] = [
+    "Metadata/Items/Currency/CurrencyAddModToRare",
+    "Metadata/Items/Currency/CurrencyRerollRare",
+    "Metadata/Items/Currency/CurrencyModValues",
+];
+/// Exchange overviews: every stackable category of poe.ninja's PoE2 economy (must match prices.rs).
 const CATEGORIES: [&str; 15] = ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols", "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"];
 /// Stash item overviews: unique equipment/jewel/relic/tablet categories on poe.ninja's PoE2 economy.
 const UNIQUE_CATEGORIES: [&str; 8] = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"];
@@ -21,7 +29,7 @@ fn client() -> Result<reqwest::Client, String> {
         .get_or_init(|| {
             reqwest::Client::builder()
                 .user_agent(concat!("DabloonPoe/", env!("CARGO_PKG_VERSION"), " (contact: https://github.com/WhisCatz/DabloonPoe)"))
-                .timeout(std::time::Duration::from_secs(15))
+                .timeout(std::time::Duration::from_secs(20))
                 .build()
                 .map_err(|e| e.to_string())
         })
@@ -35,6 +43,67 @@ async fn get(url: reqwest::Url) -> Result<Value, String> {
     }
     let body = response.bytes().await.map_err(|e| e.to_string())?;
     serde_json::from_slice(&body).map_err(|e| e.to_string())
+}
+
+/// Compact hourly GGG Currency Exchange rates for one league:
+/// `rates[metadata_id]` = `[exalted_per_unit, chaos_per_unit, divine_per_unit]` (`0.0` when absent).
+#[derive(Debug, Clone, Serialize)]
+pub struct ExchangeDigest {
+    pub league: String,
+    pub hour: u64,
+    pub rates: HashMap<String, [f64; 3]>,
+}
+
+#[derive(Deserialize)]
+struct RawExchangeDigest {
+    #[serde(default)]
+    next_change_id: u64,
+    #[serde(default)]
+    markets: Vec<RawExchangeMarket>,
+}
+
+#[derive(Deserialize)]
+struct RawExchangeMarket {
+    #[serde(default)]
+    league: String,
+    #[serde(default)]
+    market_pair: Vec<String>,
+    #[serde(default)]
+    volume_traded: HashMap<String, u64>,
+}
+
+fn parse_exchange_digest(league: &str, hour: u64, body: &[u8]) -> Result<ExchangeDigest, String> {
+    let raw: RawExchangeDigest = serde_json::from_slice(body).map_err(|e| e.to_string())?;
+    if raw.next_change_id != hour.saturating_add(3600) || raw.markets.is_empty() {
+        return Err("exchange hour unavailable".to_string());
+    }
+    let mut rates: HashMap<String, [f64; 3]> = HashMap::new();
+    for market in raw.markets {
+        if market.market_pair.len() != 2 || !market.league.eq_ignore_ascii_case(league) {
+            continue;
+        }
+        let a = &market.market_pair[0];
+        let b = &market.market_pair[1];
+        let va = market.volume_traded.get(a).copied().unwrap_or(0);
+        let vb = market.volume_traded.get(b).copied().unwrap_or(0);
+        if va == 0 || vb == 0 {
+            continue;
+        }
+        for (item_id, unit_id, item_vol, unit_vol) in [(a, b, va, vb), (b, a, vb, va)] {
+            if let Some(idx) = EXCHANGE_UNITS.iter().position(|u| *u == unit_id) {
+                let entry = rates.entry(item_id.clone()).or_insert([0.0; 3]);
+                entry[idx] = unit_vol as f64 / item_vol as f64;
+            }
+        }
+    }
+    if rates.is_empty() {
+        return Err(format!("no exchange data for {league}"));
+    }
+    Ok(ExchangeDigest {
+        league: league.to_string(),
+        hour,
+        rates,
+    })
 }
 
 /// Trade leagues poe.ninja has prices for (current league, its hardcore version, Standard…).
@@ -73,9 +142,110 @@ pub async fn price_unique_overview(league: String, category: String) -> Result<V
     get(url).await
 }
 
+/// Latest completed hourly GGG Currency Exchange digest for one league (direct pair rates).
+#[tauri::command]
+pub async fn price_exchange_digest(league: String) -> Result<ExchangeDigest, String> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let current_hour = (now / 3600) * 3600;
+    let mut last_err = "exchange digest unavailable".to_string();
+    for offset in [3600_u64, 7200, 10800] {
+        let ts = current_hour.saturating_sub(offset);
+        let url = reqwest::Url::parse(&format!("{EXCHANGE_API}/{ts}")).map_err(|e| e.to_string())?;
+        let response = match client()?.get(url).send().await {
+            Ok(resp) => resp,
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        if !response.status().is_success() {
+            last_err = format!("GGG exchange answered {}", response.status());
+            continue;
+        }
+        let body = match response.bytes().await {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        match parse_exchange_digest(&league, ts, &body) {
+            Ok(digest) => return Ok(digest),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_direct_exchange_pairs_for_matching_league() {
+        let hour = 1_767_052_800_u64;
+        let payload = serde_json::json!({
+            "next_change_id": hour + 3600,
+            "markets": [
+                {
+                    "league": "Conquerors of Wraeclast",
+                    "market_pair": [
+                        "Metadata/Items/Currency/CurrencyModValues",
+                        "Metadata/Items/Currency/CurrencyAddModToRare"
+                    ],
+                    "volume_traded": {
+                        "Metadata/Items/Currency/CurrencyModValues": 100,
+                        "Metadata/Items/Currency/CurrencyAddModToRare": 31400
+                    }
+                },
+                {
+                    "league": "Conquerors of Wraeclast",
+                    "market_pair": [
+                        "Metadata/Items/Currency/CurrencyModValues",
+                        "Metadata/Items/Currency/CurrencyRerollRare"
+                    ],
+                    "volume_traded": {
+                        "Metadata/Items/Currency/CurrencyModValues": 50,
+                        "Metadata/Items/Currency/CurrencyRerollRare": 5000
+                    }
+                },
+                {
+                    "league": "Standard",
+                    "market_pair": [
+                        "Metadata/Items/Currency/CurrencyModValues",
+                        "Metadata/Items/Currency/CurrencyAddModToRare"
+                    ],
+                    "volume_traded": {
+                        "Metadata/Items/Currency/CurrencyModValues": 10,
+                        "Metadata/Items/Currency/CurrencyAddModToRare": 9990
+                    }
+                }
+            ]
+        });
+        let parsed = parse_exchange_digest(
+            "Conquerors of Wraeclast",
+            hour,
+            payload.to_string().as_bytes(),
+        )
+        .expect("parsed digest");
+        let div = parsed.rates["Metadata/Items/Currency/CurrencyModValues"];
+        assert!((div[0] - 314.0).abs() < 1e-6);
+        assert!((div[1] - 100.0).abs() < 1e-6);
+        assert_eq!(div[2], 0.0);
+        // Symmetric entry: Exalted Orb in Divine Orbs.
+        let ex = parsed.rates["Metadata/Items/Currency/CurrencyAddModToRare"];
+        assert!((ex[2] - (1.0 / 314.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rejects_incomplete_exchange_hour() {
+        let hour = 1_767_052_800_u64;
+        let payload = serde_json::json!({ "next_change_id": hour, "markets": [] });
+        assert!(parse_exchange_digest("Standard", hour, payload.to_string().as_bytes()).is_err());
+    }
 
     /// Reaches poe.ninja: run with `cargo test -- --ignored`.
     #[test]
