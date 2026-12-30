@@ -445,8 +445,13 @@ export function relaxPicks(found: TradeRows, picks: Picks, stepPercent = 10): Pi
       continue;
     }
     if (p.min !== undefined && Number.isFinite(p.min)) {
-      // Discrete integer +Level mods and granted skill levels stay whole numbers on Relax (step down by 1, floor 1) instead of 0.1 decimals.
-      if (r.group === "skill" || (Number.isInteger(r.value) && r.value > 0 && /\blevel of\b/i.test(r.label))) {
+      // Discrete integer +Level mods, granted skill levels, and open affix counts stay whole numbers on Relax (step down by 1, floor 1).
+      if (
+        r.group === "skill" ||
+        r.key === "t-pseudo_number_of_empty_prefix_mods" ||
+        r.key === "t-pseudo_number_of_empty_suffix_mods" ||
+        (Number.isInteger(r.value) && r.value > 0 && /\blevel of\b/i.test(r.label))
+      ) {
         next[r.key] = { checked: true, min: Math.max(1, Math.floor(p.min) - 1) };
         continue;
       }

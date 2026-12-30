@@ -219,7 +219,7 @@ onUnmounted(() => unlistenGame?.());
 <style scoped>
 .titlebar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 0.6em;
   min-height: 2.75em;

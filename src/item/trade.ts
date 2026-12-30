@@ -5,7 +5,7 @@
 import tradeData from "../data/trade-data.json";
 import { classLabel, statKey } from "./stat-key";
 import { readInstilled } from "./instilling";
-import { type Defences, type ParsedItem } from "./parser";
+import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, isRelic, type ModData, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
@@ -887,6 +887,32 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       });
   }
 
+  // Open affix slots on Magic/Rare equipment & jewels (advanced copies only): offered unticked so
+  // crafting bases and 4–5 mod rares can filter for an open prefix or suffix on Trade2.
+  if (!isSimpleCopy(item) && !item.unidentified && !item.gem && !isWaystone && !relic && (item.rarity === "Magic" || item.rarity === "Rare")) {
+    const slots = affixSlots(item);
+    const openPrefixes = Math.max(0, slots.prefixes.max - slots.prefixes.used);
+    const openSuffixes = Math.max(0, slots.suffixes.max - slots.suffixes.used);
+    if (openPrefixes > 0) {
+      rows.push({
+        key: "t-pseudo_number_of_empty_prefix_mods",
+        group: "total",
+        label: "Empty Prefix Modifiers",
+        target: { kind: "stat", id: "pseudo.pseudo_number_of_empty_prefix_mods" },
+        value: openPrefixes,
+      });
+    }
+    if (openSuffixes > 0) {
+      rows.push({
+        key: "t-pseudo_number_of_empty_suffix_mods",
+        group: "total",
+        label: "Empty Suffix Modifiers",
+        target: { kind: "stat", id: "pseudo.pseudo_number_of_empty_suffix_mods" },
+        value: openSuffixes,
+      });
+    }
+  }
+
   rows.push(...modRows);
   return { rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, craftable, rarity: item.rarity, exceptionalQuality };
 }
@@ -981,6 +1007,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       r.group === "skill" ||
       r.key === "t-pseudo_number_of_affix_mods" ||
       r.key === "t-pseudo_number_of_uses_remaining" ||
+      r.key === "t-pseudo_number_of_empty_prefix_mods" ||
+      r.key === "t-pseudo_number_of_empty_suffix_mods" ||
       (r.group === "waystone" && (r.target.id === "map_tier" || r.target.id === "map_revives"))
     ) {
       // Discrete counts & granted skill levels keep their exact integer value on initial search.

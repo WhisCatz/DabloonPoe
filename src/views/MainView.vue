@@ -20,6 +20,8 @@ import { applyTextColors, getSettings, saveSettings, type Settings } from "../se
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
+import RecentStrip from "../components/RecentStrip.vue";
+import { pushRecentItem, recentItemKey, type RecentItemEntry } from "../recent-items";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
 import { modData, modDataVersion, readItem } from "../mod-data";
@@ -64,6 +66,8 @@ watch(optionsOpen, (options) => {
 });
 
 const itemText = ref("");
+const recentItems = ref<RecentItemEntry[]>([]);
+const activeRecentKey = computed(() => (itemText.value ? recentItemKey(itemText.value) : ""));
 const accountDraft = ref("");
 const showAccountPrompt = computed(
   () => !!settings.value && !settings.value.trade?.account?.trim() && !settings.value.trade?.accountPromptDismissed,
@@ -101,7 +105,16 @@ function showItem(text: string, fromGame = false) {
   }
   itemText.value = text;
   item.value = readItem(text);
+  if (item.value) recentItems.value = pushRecentItem(recentItems.value, item.value, text);
   error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
+}
+
+function selectRecent(entry: RecentItemEntry) {
+  openedFrom = null;
+  optionsOpen.value = false;
+  itemText.value = entry.text;
+  item.value = entry.item;
+  error.value = null;
 }
 
 let unlisten: UnlistenFn | undefined;
@@ -283,6 +296,8 @@ onUnmounted(() => {
             </div>
           </div>
         </section>
+
+        <RecentStrip v-if="item" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
 
         <details v-if="item" class="pane debug">
           <summary>{{ t("Paste another item") }}</summary>
