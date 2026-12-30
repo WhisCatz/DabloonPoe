@@ -253,6 +253,7 @@ export function buildFlipPlaybook(
   sellRate: number,
   buyToEx: number,
   sellToEx: number,
+  maxItemsPerCycle = Infinity,
 ): FlipPlaybook | null {
   const candidates: { itemQty: number; sellQty: number }[] = [];
 
@@ -295,6 +296,7 @@ export function buildFlipPlaybook(
 
   for (let i = 0; i < candidates.length; i++) {
     const { itemQty, sellQty } = candidates[i]!;
+    if (itemQty > maxItemsPerCycle) continue;
     const buyQty = Math.max(1, Math.round(itemQty * buyRate));
     const sellErr = Math.abs(itemQty * sellRate - sellQty) / sellQty;
     const buyErr = Math.abs(itemQty * buyRate - buyQty) / buyQty;
@@ -451,7 +453,7 @@ export function findCurrencyFlips(
         const profitPct = ((sellRevenueEx - buyCostEx) / buyCostEx) * 100;
         if (profitPct < minProfitPct || profitPct > maxProfitPct) continue;
 
-        const playbook = buildFlipPlaybook(itemName, buyUnit, sellUnit, buyRate, sellRate, buyToEx, sellToEx);
+        const playbook = buildFlipPlaybook(itemName, buyUnit, sellUnit, buyRate, sellRate, buyToEx, sellToEx, maxItemsPerCycle);
         if (!playbook || playbook.realizedProfitPct < minProfitPct || playbook.realizedProfitPct > maxProfitPct) continue;
         if (playbook.itemQty > maxItemsPerCycle) continue;
 
