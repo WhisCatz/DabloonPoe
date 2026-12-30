@@ -912,7 +912,7 @@ async function findGearUpgrade(text: string) {
       @layout="onLayout"
     />
     <RecentStrip
-      v-if="item && !expeditionOpen && !screenRead && !stashMode && !flipsMode"
+      v-if="item && !market && !expeditionOpen && !screenRead && !stashMode && !flipsMode"
       :entries="recentItems"
       :active-key="activeRecentKey"
       @select="selectRecent"

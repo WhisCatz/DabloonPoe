@@ -473,7 +473,13 @@ function rowTitle(r: TradeRow): string {
   const m = /^m(\d+)l/.exec(r.key);
   const index = m ? Number(m[1]) : -1;
   const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
-  return [untickedReason(r), countedIn(r), tiers].filter(Boolean).join("\n\n");
+  const q20 =
+    r.note === "Q20"
+      ? t("Searched at 20% quality, as the trade site counts it ({now} at current quality).", {
+          now: Math.round((r.now ?? 0) * 10) / 10,
+        })
+      : "";
+  return [q20, untickedReason(r), countedIn(r), tiers].filter(Boolean).join("\n\n");
 }
 
 /** A total or a defence shows its value; a modifier line already has it. */
@@ -1080,11 +1086,6 @@ const chaosToExText = computed(() => {
                     <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
                     <template v-else>{{ r.label }}</template>
                     <span
-                      v-if="r.note === 'Q20'"
-                      class="note q20"
-                      :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
-                    >Q20</span>
-                    <span
                       v-if="r.usual !== undefined"
                       class="note exceptional"
                       :title="t('Above the usual {usual} sockets for this item', { usual: r.usual })"
@@ -1329,8 +1330,8 @@ const chaosToExText = computed(() => {
           <div v-else-if="results && onlyOwnListings && opts.showEstimate !== false" class="estimate-card est-own">
             <div class="est-note">{{ t("Only your own listing matched") }}</div>
             <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
-              <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-              <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+              <button v-if="checkedCount" type="button" class="action-btn action-primary" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+              <button v-if="canSuggestFlexible" type="button" class="action-btn action-secondary" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
             </div>
           </div>
 
@@ -1383,10 +1384,10 @@ const chaosToExText = computed(() => {
               }}
             </p>
             <div v-if="isSessionError" class="error-actions">
-              <button type="button" class="small-btn" @click="emit('openOption', 'POESESSID')">
+              <button type="button" class="action-btn action-primary" @click="emit('openOption', 'POESESSID')">
                 <AppIcon name="settings" /> {{ hasSession ? t("Update POESESSID") : t("Add POESESSID") }}
               </button>
-              <button v-if="isComplexError" type="button" class="small-btn complex-open" @click="search">
+              <button v-if="isComplexError" type="button" class="action-btn action-secondary complex-open" @click="search">
                 <AppIcon name="external-link" /> {{ t("Open on Trade Site") }}
               </button>
             </div>
@@ -1421,16 +1422,16 @@ const chaosToExText = computed(() => {
                 <div v-if="otherSellerCount <= 1 && !onlyOwnListings && !loading && (checkedCount || canSuggestFlexible)" class="empty-box">
                   <p class="empty">{{ t("Few matching listings.") }}</p>
                   <div class="empty-actions">
-                    <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-                    <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+                    <button v-if="checkedCount" type="button" class="action-btn action-primary" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                    <button v-if="canSuggestFlexible" type="button" class="action-btn action-secondary" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
                   </div>
                 </div>
               </template>
               <div v-else-if="!loading" class="empty-box">
                 <p class="empty">{{ t("No matching listings.") }}</p>
                 <div v-if="checkedCount || canSuggestFlexible" class="empty-actions">
-                  <button v-if="checkedCount" type="button" class="small-btn" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
-                  <button v-if="canSuggestFlexible" type="button" class="small-btn" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
+                  <button v-if="checkedCount" type="button" class="action-btn action-primary" @click="relax">{{ t("Relax filters (-{n}%)", { n: relaxStep }) }}</button>
+                  <button v-if="canSuggestFlexible" type="button" class="action-btn action-secondary" :title="pinnedFlexKeys.size ? t('Keeps S+ mods required while matching at least {k} of {n} other mods', { k: nextFlexMin, n: flexRows.length }) : t('Match at least {k} of {n} ticked mods', { k: nextFlexMin, n: flexRows.length })" @click="applyFlexible">{{ t("Match ≥ {k} of {n}", { k: nextFlexMin, n: flexRows.length }) }}</button>
                 </div>
               </div>
             </div>
@@ -1506,8 +1507,8 @@ const chaosToExText = computed(() => {
                   </span>
                   <span class="ex-val"><strong>{{ chaosToExText }}</strong></span>
                 </div>
-                <div v-if="divineExchange.spreadText && divineExchange.bestBuy && divineExchange.bestSell" class="exchange-foot">
-                  <span>{{ t("Buy Div w/ {buy} · Sell Div for {sell} (+{save})", { buy: divineExchange.bestBuy.short, sell: divineExchange.bestSell.short, save: divineExchange.spreadText }) }}</span>
+                <div v-if="divineExchange.spreadFullText && divineExchange.bestBuy && divineExchange.bestSell" class="exchange-foot">
+                  <span>{{ t("Buy {buy} · Sell {sell} (+{save})", { buy: divineExchange.bestBuy.name.replace(/ Orb$/, ""), sell: divineExchange.bestSell.name.replace(/ Orb$/, ""), save: divineExchange.spreadFullText }) }}</span>
                 </div>
               </div>
             </div>
@@ -1579,7 +1580,6 @@ p { margin: 0; }
 .row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 1px dotted var(--accent); }
 .tag-stack { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.14em; }
 .hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
-.note.q20 { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 500; cursor: help; white-space: nowrap; }
 .note.exceptional { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.66); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; opacity: 0.75; }
 .origin-tag.on { opacity: 1; }
@@ -1589,7 +1589,7 @@ p { margin: 0; }
 .origin-tag.corrupted.on { border-color: var(--bad); color: var(--bad); }
 .error-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4em; }
 .error-hint { margin: 0; font-size: calc(var(--u) * 0.82); color: var(--muted); line-height: 1.35; }
-.error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
+.error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em; }
 .complex-open { align-self: flex-start; }
 .tier { height: 1.45em; min-width: 1.45em; font-size: calc(var(--u) * 0.72); font-weight: 700; }
 .tier + .tier { margin-left: -0.1em; }
@@ -1603,6 +1603,11 @@ p { margin: 0; }
 .drawer-body select { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-block: 0.08em; font-size: calc(var(--u) * 0.82); }
 .drawer-body .span-all { grid-column: 1 / -1; }
 .small-btn { display: inline-flex; align-items: center; gap: 0.2em; padding: 0.14em 0.5em; font-size: calc(var(--u) * 0.82); font-weight: 500; }
+.action-btn { display: inline-flex; align-items: center; gap: 0.35em; padding: 0.32em 0.72em; border-radius: 4px; font-size: calc(var(--u) * 0.85); font-weight: 600; line-height: 1.2; cursor: pointer; }
+.action-primary { background: color-mix(in srgb, var(--accent) 18%, var(--raised)); border: 1px solid color-mix(in srgb, var(--accent) 62%, var(--line)); color: var(--accent); }
+.action-primary:hover { background: color-mix(in srgb, var(--accent) 28%, var(--raised)); border-color: var(--accent); color: var(--text); }
+.action-secondary { background: var(--raised); border: 1px solid var(--line2); color: var(--text); }
+.action-secondary:hover { background: var(--btn-hover); border-color: var(--silver); }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(7em, 1fr)); gap: 0.18em 0.45em; margin-top: 0.28em; }
 .unknown { font-size: calc(var(--u) * 0.8); }
 .actions { flex: none; display: flex; gap: 0.3em; }

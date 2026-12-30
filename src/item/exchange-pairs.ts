@@ -65,6 +65,8 @@ export interface ExchangeComparison {
   spreadPct?: number;
   /** Compact spread label (e.g. "4 ex" or "1.3%"). */
   spreadText?: string;
+  /** Full-name spread label (e.g. "17.7 Exalted" or "49.6%"). */
+  spreadFullText?: string;
 }
 
 export function exchangeMetaId(itemName: string): string | undefined {
@@ -147,6 +149,7 @@ export function compareExchangePairs(
   let spreadEx: number | undefined;
   let spreadPct: number | undefined;
   let spreadText: string | undefined;
+  let spreadFullText: string | undefined;
 
   const comparable = rows.filter((r) => r.equivalentEx !== undefined && r.equivalentEx > 0);
   if (comparable.length >= 2) {
@@ -166,6 +169,7 @@ export function compareExchangePairs(
       spreadEx = diffEx;
       spreadPct = Math.round(pct * 10) / 10;
       spreadText = diffEx >= 0.5 ? `${formatExchangeRate(diffEx)} ex` : `${spreadPct}%`;
+      spreadFullText = diffEx >= 0.5 ? `${formatExchangeRate(diffEx)} Exalted` : `${spreadPct}%`;
     }
   }
 
@@ -179,6 +183,7 @@ export function compareExchangePairs(
     spreadEx,
     spreadPct,
     spreadText,
+    spreadFullText,
   };
 }
 

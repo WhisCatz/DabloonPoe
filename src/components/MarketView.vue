@@ -50,7 +50,38 @@ const change = computed(() => {
   const c = trend.value?.change;
   return c === undefined ? "" : `${c > 0 ? "+" : ""}${Math.round(c)}%`;
 });
-const volume = computed(() => (trend.value?.volume ? valueLabel(trend.value.volume, units.value) : ""));
+const volume = computed(() => {
+  const raw = trend.value?.volume;
+  const s = prices.snapshot;
+  if (!raw || !Number.isFinite(raw) || raw <= 0 || !s) return "";
+  const divUnit = s.units.divine;
+  if (Number.isFinite(divUnit) && divUnit! > 0) {
+    const inDiv = raw / divUnit!;
+    if (inDiv >= 1) {
+      const formatted =
+        inDiv >= 100
+          ? Math.round(inDiv).toLocaleString("en-US")
+          : inDiv >= 10
+            ? inDiv.toFixed(1).replace(/\.0$/, "")
+            : inDiv.toFixed(2).replace(/\.?0+$/, "");
+      return `${formatted} ${t("Divine")}`;
+    }
+  }
+  const exUnit = s.units.exalted;
+  if (Number.isFinite(exUnit) && exUnit! > 0) {
+    const inEx = raw / exUnit!;
+    const formatted =
+      inEx >= 100
+        ? Math.round(inEx).toLocaleString("en-US")
+        : inEx >= 10
+          ? inEx.toFixed(1).replace(/\.0$/, "")
+          : inEx.toFixed(2).replace(/\.?0+$/, "");
+    return `${formatted} ${t("Exalted")}`;
+  }
+  return valueLabel(raw, units.value);
+});
+
+const unitShortName = (name: string) => name.replace(/ Orb$/, "");
 
 onMounted(layout);
 watch([one, stack, sparkline, exchange], layout);
@@ -59,7 +90,19 @@ watch([one, stack, sparkline, exchange], layout);
 <template>
   <section class="market">
     <header class="item-head">
-      <h2>{{ item.name ?? item.baseType }}</h2>
+      <div class="head-top">
+        <h2>{{ item.name ?? item.baseType }}</h2>
+        <button
+          v-if="ninjaPage"
+          type="button"
+          class="ninja-icon-btn"
+          :title="t('Open on poe.ninja ({league})', { league: prices.snapshot?.league ?? league })"
+          :aria-label="t('Open on poe.ninja')"
+          @click="openUrl(ninjaPage)"
+        >
+          <AppIcon name="external-link" />
+        </button>
+      </div>
       <p class="meta">
         {{ item.itemClassLabel ?? item.itemClass }}<span v-if="item.stackSize"> · {{ t("Stack of {n}", { n: item.stackSize }) }}</span>
       </p>
@@ -83,12 +126,6 @@ watch([one, stack, sparkline, exchange], layout);
         <p v-if="volume" class="price">
           <span class="label">{{ t("Volume an hour") }}</span> <span class="volume">{{ volume }}</span>
         </p>
-        <p class="source">
-          <a v-if="ninjaPage" :href="ninjaPage" :title="t('Open this item on poe.ninja')" @click.prevent="openUrl(ninjaPage)"
-            >{{ t("poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }} <AppIcon name="external-link" /></a
-          >
-          <template v-else>{{ t("poe.ninja ({league})", { league: prices.snapshot?.league ?? league }) }}</template>
-        </p>
       </div>
 
       <div v-if="exchange" class="pane exchange">
@@ -104,7 +141,7 @@ watch([one, stack, sparkline, exchange], layout);
         >
           <span class="ex-unit">
             <img v-if="currencyIcon(r.unit)" :src="currencyIcon(r.unit)" :alt="r.name" />
-            <span>{{ r.name.replace(/ Orb$/, "") }}</span>
+            <span>{{ unitShortName(r.name) }}</span>
           </span>
           <span class="ex-val">
             <strong>{{ r.rateText }}</strong>
@@ -112,8 +149,8 @@ watch([one, stack, sparkline, exchange], layout);
             <span v-else-if="r.bestBuy" class="ex-tag buy">{{ t("Buy") }}</span>
           </span>
         </div>
-        <p v-if="exchange.spreadText && exchange.bestBuy && exchange.bestSell" class="ex-spread">
-          {{ t("Buy w/ {buy} · Sell for {sell} (+{spread})", { buy: exchange.bestBuy.short, sell: exchange.bestSell.short, spread: exchange.spreadText }) }}
+        <p v-if="exchange.spreadFullText && exchange.bestBuy && exchange.bestSell" class="ex-spread">
+          {{ t("Buy {buy} · Sell {sell} (+{spread})", { buy: unitShortName(exchange.bestBuy.name), sell: unitShortName(exchange.bestSell.name), spread: exchange.spreadFullText }) }}
         </p>
       </div>
     </div>
@@ -128,7 +165,10 @@ watch([one, stack, sparkline, exchange], layout);
 <style scoped>
 .market { display: flex; flex-direction: column; gap: 0.25em; }
 .item-head { margin: 0; }
-h2 { font-size: calc(var(--u) * 1.3); }
+.head-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
+h2 { font-size: calc(var(--u) * 1.3); min-width: 0; }
+.ninja-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.85em; height: 1.85em; padding: 0; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--muted); cursor: pointer; }
+.ninja-icon-btn:hover { background: var(--btn-hover); border-color: var(--line2); color: var(--text); }
 p { margin: 0; }
 .meta { color: var(--text); font-size: calc(var(--u) * 0.87); }
 .market-grid { display: flex; flex-direction: column; gap: 0.4em; }
@@ -139,9 +179,8 @@ p { margin: 0; }
 .price b { color: var(--accent); font-size: calc(var(--u) * 1.08); font-weight: 800; font-variant-numeric: tabular-nums; }
 .price.trend b { color: var(--good); }
 .price.trend b.down { color: var(--bad); }
+.volume { color: var(--text); font-variant-numeric: tabular-nums; }
 .source { color: var(--muted); font-size: calc(var(--u) * 0.84); }
-.quote .source { margin-top: auto; padding-top: 0.3em; }
-.source a { color: var(--link); text-underline-offset: 2px; cursor: pointer; }
 
 .exchange { padding-block: 0.45em; display: flex; flex-direction: column; gap: 0.22em; }
 .ex-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4em; padding-bottom: 0.18em; border-bottom: 1px solid var(--line); }
@@ -157,6 +196,6 @@ p { margin: 0; }
 .ex-tag { padding: 0.02em 0.36em; border-radius: 3px; font-size: calc(var(--u) * 0.68); font-weight: 700; line-height: 1.25; }
 .ex-tag.sell { background: color-mix(in srgb, var(--good) 22%, var(--field)); color: var(--good); }
 .ex-tag.buy { background: color-mix(in srgb, var(--info) 20%, var(--field)); color: var(--info); }
-.ex-spread { margin-top: 0.1em; font-size: calc(var(--u) * 0.78); color: var(--good); font-weight: 600; }
+.ex-spread { margin-top: auto; padding-top: 0.32em; border-top: 1px solid var(--line); font-size: calc(var(--u) * 0.78); color: var(--good); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ex-foot { margin-top: auto; padding-top: 0.15em; font-size: calc(var(--u) * 0.72); color: var(--muted); }
 </style>
