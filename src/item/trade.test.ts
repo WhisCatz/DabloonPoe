@@ -1100,6 +1100,50 @@ describe("upgradeSearch", () => {
     expect(q.filters.type_filters.filters.rarity).toEqual({ option: "unique" });
     expect(q.filters.type_filters.filters.category).toBeUndefined();
   });
+
+  it("exposes weapon crit, aps, and reload_time as opt-in equipment rows (reload_time uses max)", () => {
+    const bow = parseItem(rareCrossbow)!;
+    expect(bow.weapon?.criticalChance).toBe(5);
+    expect(bow.weapon?.attacksPerSecond).toBe(1.55);
+    expect(bow.weapon?.reloadTime).toBe(1);
+    const found = tradeRows(bow, data);
+    const picks = presetPicks(found, "similar", OPTIONS);
+    expect(found.rows.find((r) => r.key === "w-crit")).toMatchObject({ group: "weapon", target: { kind: "equipment", id: "crit" }, value: 5 });
+    expect(found.rows.find((r) => r.key === "w-aps")).toMatchObject({ group: "weapon", target: { kind: "equipment", id: "aps" }, value: 1.55 });
+    expect(found.rows.find((r) => r.key === "w-reload_time")).toMatchObject({ group: "weapon", target: { kind: "equipment", id: "reload_time" }, value: 1 });
+    // Opt-in on Similar: unticked by default, reload_time uses max instead of min.
+    expect(picks["w-crit"]?.checked).toBe(false);
+    expect(picks["w-aps"]?.checked).toBe(false);
+    expect(picks["w-reload_time"]).toEqual({ checked: false, max: 1 });
+    const query = tradeQuery(found, { ...picks, "w-crit": { checked: true, min: 5 }, "w-reload_time": { checked: true, max: 1 } }, OPTIONS, bow) as Query;
+    expect(query.query.filters.equipment_filters.filters.crit).toEqual({ min: 5 });
+    expect(query.query.filters.equipment_filters.filters.reload_time).toEqual({ max: 1 });
+  });
+
+  it("exposes shield Block Chance and Sceptre/Armour base Spirit as opt-in equipment rows", () => {
+    const shield = parseItem([
+      "Item Class: Shields", "Rarity: Rare", "Grim Wall", "Splintered Tower Shield", "--------",
+      "Block chance: 26% (augmented)", "Armour: 120 (augmented)", "--------", "Item Level: 70",
+    ].join("\n"))!;
+    expect(shield.defences?.block).toBe(26);
+    const sFound = tradeRows(shield, data);
+    const sPicks = presetPicks(sFound, "similar", OPTIONS);
+    expect(sFound.rows.find((r) => r.key === "d-block")).toMatchObject({ group: "defence", target: { kind: "equipment", id: "block" }, value: 26 });
+    expect(sPicks["d-block"]?.checked).toBe(false);
+    expect(sPicks["d-ar"]?.checked).toBe(true);
+
+    const sceptre = parseItem([
+      "Item Class: Sceptres", "Rarity: Rare", "Soul Call", "Rattling Sceptre", "--------",
+      "Spirit: 145 (augmented)", "--------", "Item Level: 75",
+    ].join("\n"))!;
+    expect(sceptre.spirit).toBe(145);
+    const spFound = tradeRows(sceptre, data);
+    const spPicks = presetPicks(spFound, "similar", OPTIONS);
+    expect(spFound.rows.find((r) => r.key === "d-spirit")).toMatchObject({ group: "weapon", target: { kind: "equipment", id: "spirit" }, value: 145 });
+    expect(spPicks["d-spirit"]?.checked).toBe(false);
+    const query = tradeQuery(spFound, { ...spPicks, "d-spirit": { checked: true, min: 145 } }, OPTIONS, sceptre) as Query;
+    expect(query.query.filters.equipment_filters.filters.spirit).toEqual({ min: 145 });
+  });
 });
 
 

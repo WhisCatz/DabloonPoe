@@ -1,4 +1,3 @@
-mod backup;
 mod crash;
 mod game_exit;
 mod debug;
@@ -12,7 +11,6 @@ mod ocr;
 mod overlay;
 mod overlay_watch;
 mod prices;
-mod saved;
 mod settings;
 mod stash_scan;
 mod stash_store;
@@ -248,15 +246,6 @@ struct ScreenReadEvent {
     auto: bool,
 }
 
-/// The list under the price labels changed (a new stash page; Options → Experimental, "read
-/// again"): only that part of the screen read again, without the key. Only while the game is in
-/// front; nothing is sent to the game. The labels sit right of it, so they aren't read.
-#[tauri::command]
-fn screen_reread(app: AppHandle, area: labels::Area) {
-    // Automatic screen capture is disabled: GGG requires a manual key press per read.
-    let _ = (app, area);
-}
-
 /// Screen read: one capture of the game window, read with Windows' OCR, for what can't be
 /// copied (the Well of Souls' options…). Nothing is sent to the game.
 pub fn on_screen_read(app: &AppHandle) {
@@ -444,7 +433,6 @@ pub fn run() {
         // Must be the first plugin: a second launch just shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main_window(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -471,8 +459,6 @@ pub fn run() {
             overlay::overlay_ready,
             labels::show_labels,
             labels::hide_labels,
-            labels::read_region,
-            labels::region_signature,
             trade::trade_search,
             trade::trade_fetch,
             trade::trade_rate_limit,
@@ -482,16 +468,7 @@ pub fn run() {
             prices::price_exchange_digest,
             tray::open_options,
             tray::back_to_overlay,
-            screen_reread,
             overlay::overlay_keyboard,
-            backup::export_settings,
-            backup::import_pick,
-            backup::import_apply,
-            saved::saved_list,
-            saved::saved_get,
-            saved::saved_put,
-            saved::saved_rename,
-            saved::saved_delete,
             stash_store::stash_store_get,
             stash_store::stash_store_save,
             settings::get_settings,
@@ -499,9 +476,7 @@ pub fn run() {
             log::log_message,
             crash::report_crash,
             crash::take_pending_crash,
-            crash::test_crash,
             diagnostics::diagnostic_info,
-            diagnostics::open_log,
             debug::debug_status,
             debug::debug_record,
             debug::debug_line,

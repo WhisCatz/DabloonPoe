@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import distorted from "./fixtures/distorted-amulet.txt?raw";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
-import { activeFilters, buildQuery, emptyExchange, SECTIONS, searchFromQuery, startFromItem, startFromPriceCheck, STATS, statText } from "./advanced-trade";
+import { activeFilters, buildQuery, SECTIONS, searchFromQuery, startFromItem, startFromPriceCheck, STATS, statText } from "./advanced-trade";
 import { compareEffects, compareTotals } from "./compare-effects";
 import { INSTIL_PASSIVES } from "./instilling";
 import { parseItem, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { openTrade, packTrade } from "./saved-work";
 import { DEFAULT_TRADE_OPTIONS, ITEM_STATES, presetPicks, startStates, tradeQuery, tradeRows, tradeSearch, tradeUrl, type TradeOptions } from "./trade";
 
 const data = modData as unknown as ModData;
@@ -27,7 +26,7 @@ describe("the state of the item searched", () => {
     { ...fractured, corrupted: true, mirrored: true, sanctified: true }, { ...gloves, rarity: "Unique", name: "Test" }, { ...gloves, unidentified: true },
     gem, { ...gem, corrupted: true },
   ];
-  const STATE_FILTER = /corrupted|mirrored|sanctified|fractured/;
+  const STATE_FILTER = /corrupted|mirrored|sanctified|fractured|desecrated/;
   it("no kind of item is left out by itself: query, link and Advanced Trading, whatever the item and the preset", () => {
     for (const item of inEveryState) {
       const found = tradeRows(item, data);
@@ -48,14 +47,14 @@ describe("the state of the item searched", () => {
     }
   });
   it("the user's choice is searched as it is, and the others ask nothing", () => {
-    expect(misc({ ...gloves, mirrored: true }, { states: { ...startStates(), mirrored: "false", fractured_item: "true" } })).toEqual({ mirrored: no, fractured_item: yes });
+    expect(misc({ ...gloves, mirrored: true }, { states: { ...startStates(), mirrored: "false", fractured_item: "true", desecrated: "true" } })).toEqual({ mirrored: no, fractured_item: yes, desecrated: yes });
     expect(misc(gem, { states: { ...startStates(), corrupted: "true" } })).toEqual({ gem_level: { min: 13, max: 13 }, corrupted: yes });
   });
   it("uses filters the site has", () => {
     const ids = SECTIONS.find((s) => s.id === "misc_filters")!.filters.map((f) => f.id);
     for (const s of ITEM_STATES) expect(ids).toContain(s.id);
   });
-  it("Advanced Trading takes the user's choice from the price check, and a saved trade keeps it", () => {
+  it("Advanced Trading takes the user's choice from the price check", () => {
     const item = { ...gloves, sanctified: true };
     const found = tradeRows(item, data);
     const opts = { ...DEFAULT_TRADE_OPTIONS, states: { ...startStates(), mirrored: "false" as const, sanctified: "true" as const } };
@@ -63,10 +62,6 @@ describe("the state of the item searched", () => {
     const { search } = startFromPriceCheck(item, found, picks, tradeQuery(found, picks, opts, item));
     expect(search.filters.misc_filters).toEqual({ mirrored: no, sanctified: yes });
     expect(activeFilters(search).map((a) => a.key)).toContain("misc_filters.mirrored");
-    const reopened = (s: typeof search) =>
-      openTrade(JSON.parse(JSON.stringify(packTrade({ tab: "items", search: s, exchange: emptyExchange(), league: "" }))), 1, "any")!.form.search.filters.misc_filters ?? {};
-    expect(reopened(search)).toEqual({ mirrored: no, sanctified: yes });
-    expect(reopened(startFromItem(item, data).search)).toEqual({});
   });
 });
 
