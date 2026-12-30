@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { prices, refreshPrices } from "../prices";
 import type { Settings } from "../settings";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
+import AppIcon from "./AppIcon.vue";
 import {
   clearLeagueSnapshots,
   clearTabSnapshot,
@@ -34,6 +35,7 @@ const emit = defineEmits<{
 
 const activeTab = ref<string>("all");
 const showDust = ref(false);
+const searchQuery = ref("");
 const editingKey = ref<string | null>(null);
 const editDraft = ref("");
 const editInput = ref<HTMLInputElement | null>(null);
@@ -80,9 +82,21 @@ const currentTabSummary = computed(() =>
   activeTab.value === "all" ? null : overview.value.tabs.find((x) => x.tab === activeTab.value) ?? null,
 );
 
-const rows = computed<EvaluatedStashRow[]>(() =>
-  currentTabSummary.value ? currentTabSummary.value.visibleRows : overview.value.allVisibleRows,
-);
+const trimmedSearch = computed(() => searchQuery.value.trim().toLowerCase());
+
+const rows = computed<EvaluatedStashRow[]>(() => {
+  const q = trimmedSearch.value;
+  if (!q) {
+    return currentTabSummary.value ? currentTabSummary.value.visibleRows : overview.value.allVisibleRows;
+  }
+  // Auto-include low-value items while searching so any scanned currency/item can be found directly.
+  const source = currentTabSummary.value ? currentTabSummary.value.rows : overview.value.allRows;
+  return source.filter((r) => {
+    if (r.name && r.name.toLowerCase().includes(q)) return true;
+    if (activeTab.value === "all" && stashTabLabel(r.tab).toLowerCase().includes(q)) return true;
+    return false;
+  });
+});
 
 const hiddenCount = computed(() =>
   currentTabSummary.value ? currentTabSummary.value.hiddenCount : overview.value.allHiddenCount,
@@ -267,6 +281,27 @@ onMounted(() => {
           ×
         </button>
       </div>
+      <div class="stash-search">
+        <AppIcon name="search" class="search-icon" />
+        <input
+          v-model="searchQuery"
+          type="text"
+          class="search-input"
+          :placeholder="t('Search items…')"
+          :aria-label="t('Search stash items')"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="search-clear"
+          :aria-label="t('Clear search')"
+          @click="searchQuery = ''"
+        >
+          <AppIcon name="x" />
+        </button>
+      </div>
     </div>
 
     <p v-if="showDust && unnamedCount > 0" class="hint-line">
@@ -332,10 +367,10 @@ onMounted(() => {
           </span>
         </div>
         <p v-if="rows.length === 0" class="no-rows">
-          {{ t("No items above the current minimum value.") }}
+          {{ trimmedSearch ? t('No items match "{query}".', { query: searchQuery.trim() }) : t("No items above the current minimum value.") }}
         </p>
       </div>
-      <div v-if="hasHiddenRows || showDust" class="list-foot">
+      <div v-if="!trimmedSearch && (hasHiddenRows || showDust)" class="list-foot">
         <span>{{ hiddenSummary }}</span>
         <button type="button" class="link-btn" @click="showDust = !showDust">
           {{ showDust ? t("Hide extras") : t("Show all") }}
@@ -450,7 +485,59 @@ onMounted(() => {
   flex: none;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.3em;
+}
+.stash-search {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.14em 0.42em;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--muted);
+  min-width: 10.5em;
+  max-width: 14.5em;
+  flex: 1 1 10.5em;
+}
+.stash-search:focus-within {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.search-icon {
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  opacity: 0.75;
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: calc(var(--u) * 0.8);
+  padding: 0.04em 0;
+  outline: none;
+}
+.search-input::placeholder {
+  color: var(--muted);
+}
+.search-clear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.08em;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.search-clear:hover {
+  color: var(--text);
 }
 .tab-pill {
   display: inline-flex;
@@ -568,7 +655,6 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  max-height: 52vh;
 }
 .item-row {
   border-radius: 4px;

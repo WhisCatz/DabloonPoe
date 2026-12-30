@@ -315,13 +315,7 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <RecentStrip v-if="item" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
-
-        <details v-if="item" class="pane debug">
-          <summary>{{ t("Paste another item") }}</summary>
-          <textarea v-model="pasted" rows="6" :placeholder="t('Paste the text copied with Ctrl+C')"></textarea>
-          <button @click="showItem(pasted)">{{ t("Price Check") }}</button>
-        </details>
+        <RecentStrip v-if="item && coreMode !== 'stash'" :entries="recentItems" :active-key="activeRecentKey" @select="selectRecent" />
       </template>
     </main>
     <UpdateDialog />
@@ -361,7 +355,4 @@ onUnmounted(() => {
 .guide-lead { margin: 0; color: var(--text2); font-size: calc(var(--u) * 0.94); line-height: 1.5; }
 .guide-sub { margin: 0; color: var(--muted); font-size: calc(var(--u) * 0.86); line-height: 1.4; }
 .data { margin: auto 0 0; color: var(--muted); font-size: calc(var(--u) * 0.8); }
-
-.debug { flex: none; padding: 0.3em 0.65em; background: var(--pane-solid); font-size: calc(var(--u) * 0.84); }
-.debug textarea { width: 100%; margin: 0.4em 0; }
 </style>
