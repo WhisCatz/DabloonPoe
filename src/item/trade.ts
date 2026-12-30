@@ -784,7 +784,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   if (item.spirit) {
     rows.push({
       key: "d-spirit",
-      group: isWeapon ? "weapon" : "defence",
+      group: isWeapon || category?.startsWith("weapon.") ? "weapon" : "defence",
       label: "Spirit",
       target: { kind: "equipment", id: "spirit" },
       value: item.spirit,
