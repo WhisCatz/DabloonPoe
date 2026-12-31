@@ -35,8 +35,13 @@ on:
         type: boolean
         required: false
         default: true
+      from_run_id:
+        description: "Optional workflow run ID to replay saved meta-weights-refresh artifacts (skips live Trade2 sampling)"
+        required: false
+        default: ""
 
 permissions:
+  actions: read
   contents: write
   pull-requests: write
 
@@ -51,8 +56,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Download saved refresh artifacts for replay
+        if: ${{ inputs.from_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: meta-weights-refresh
+          run-id: ${{ inputs.from_run_id }}
+          github-token: ${{ github.token }}
+          path: .replay-artifacts
       - name: Sample poe.ninja PoE2 ladder builds (best-effort)
-        if: ${{ inputs.include_poe_ninja }}
+        if: ${{ inputs.include_poe_ninja && inputs.from_run_id == '' }}
         env:
           INPUT_LEAGUE: ${{ inputs.league }}
         run: |
@@ -66,15 +79,26 @@ jobs:
           INPUT_SAMPLE_SIZE: ${{ inputs.sample_size }}
           INPUT_HIGH_MIN: ${{ inputs.high_min_exalt }}
           INPUT_DELAY: ${{ inputs.delay_ms }}
+          INPUT_FROM_RUN_ID: ${{ inputs.from_run_id }}
         run: |
           args=(--delay-ms "${INPUT_DELAY:-2000}" --sample-size "${INPUT_SAMPLE_SIZE:-50}")
           if [ -n "$INPUT_LEAGUE" ]; then args+=(--league "$INPUT_LEAGUE"); fi
           if [ -n "$INPUT_HIGH_MIN" ] && [ "$INPUT_HIGH_MIN" != "0" ]; then args+=(--high-min "$INPUT_HIGH_MIN"); fi
+          if [ -n "$INPUT_FROM_RUN_ID" ]; then
+            cp .replay-artifacts/meta-snapshot.json meta-snapshot.json
+            args+=(--from-snapshot meta-snapshot.json)
+            if [ -f .replay-artifacts/ninja-builds-snapshot.json ]; then
+              cp .replay-artifacts/ninja-builds-snapshot.json ninja-builds-snapshot.json
+            fi
+          fi
           if [ -f ninja-builds-snapshot.json ]; then args+=(--ninja-snapshot ninja-builds-snapshot.json); fi
           if [ "$INPUT_MODE" = "benchmark-snapshot" ]; then
             args+=(--save-snapshot meta-snapshot.json --snapshot-only)
           else
-            args+=(--save-snapshot meta-snapshot.json --summary-out meta-summary.md)
+            if [ -z "$INPUT_FROM_RUN_ID" ]; then
+              args+=(--save-snapshot meta-snapshot.json)
+            fi
+            args+=(--summary-out meta-summary.md)
           fi
           node scripts/update-meta-weights.mjs "${args[@]}"
           if [ -f meta-summary.md ]; then
