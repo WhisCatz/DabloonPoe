@@ -295,15 +295,15 @@ const itemStatKeys = computed(() => {
   return [...new Set(all.map((l) => statKey(bare(l))))];
 });
 
-/** Collapsible groups: Waystone stats, Prefixes & Suffixes start open; others start open whenever any stat inside is checked. */
-const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["waystone", "weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix", "skill"];
+/** Collapsible groups: Waystone stats, Modifiers, Prefixes, Suffixes & Granted skills start open; others start open whenever any stat inside is checked. */
+const COLLAPSIBLE_GROUPS: readonly RowGroup[] = ["waystone", "weapon", "defence", "total", "socket", "rune", "enchant", "implicit", "prefix", "suffix", "unique", "skill"];
 const groupOpen = ref<Record<string, boolean>>({});
 const isCollapsible = (id: RowGroup) => COLLAPSIBLE_GROUPS.includes(id);
 const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id];
 function syncGroupOpen() {
   const next: Record<string, boolean> = {};
   for (const id of COLLAPSIBLE_GROUPS) {
-    next[id] = id === "waystone" || id === "prefix" || id === "suffix" || id === "skill" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
+    next[id] = id === "waystone" || id === "prefix" || id === "suffix" || id === "unique" || id === "skill" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
   }
   groupOpen.value = next;
 }

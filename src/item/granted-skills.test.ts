@@ -118,10 +118,21 @@ describe("granted skills parsing and trade auto-ticking", () => {
       target: { kind: "stat", id: "skill.blazing_vortex" },
       value: 17,
     });
-    expect(found.unknown.some((u) => u.includes("Blazing Vortex"))).toBe(false);
+    expect(found.unknown).toEqual([]);
+    const igniteSpread = found.rows.find((r) => r.target.id === "explicit.stat_2619717864");
+    expect(igniteSpread).toMatchObject({
+      group: "unique",
+      label: "Ignites inflicted with this Weapon Spread to other Enemies that stay within 2 metres for 0.5 seconds",
+      flag: true,
+      value: 0,
+    });
 
     const picksAll = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" });
     expect(picksAll[skillRow!.key]).toEqual({ checked: true, min: 17 });
+    expect(picksAll[igniteSpread!.key]).toEqual({ checked: false });
+
+    const picksExact = presetPicks(found, "exact", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" });
+    expect(picksExact[igniteSpread!.key]).toEqual({ checked: true });
 
     const picksHigh = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" });
     expect(picksHigh[skillRow!.key]?.checked).toBe(false);
