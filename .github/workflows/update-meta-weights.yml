@@ -30,6 +30,11 @@ on:
         description: "Fallback delay between Trade2 API requests in ms (adaptive rate-limit headers take precedence)"
         required: false
         default: "2000"
+      include_poe_ninja:
+        description: "Also sample poe.ninja PoE2 ladder builds to blend equipped demand & refresh meta archetypes"
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -46,6 +51,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Sample poe.ninja PoE2 ladder builds (best-effort)
+        if: ${{ inputs.include_poe_ninja }}
+        env:
+          INPUT_LEAGUE: ${{ inputs.league }}
+        run: |
+          ninja_args=(--out ninja-builds-snapshot.json --max-archetypes 12 --per-archetype 25 --delay-ms 600)
+          if [ -n "$INPUT_LEAGUE" ]; then ninja_args+=(--league "$INPUT_LEAGUE"); fi
+          node scripts/fetch-poe-ninja-builds.mjs "${ninja_args[@]}" || echo "::warning::poe.ninja builds fetch failed; falling back to Trade2 only."
       - name: Sample Trade2 meta weights
         env:
           INPUT_MODE: ${{ inputs.mode }}
@@ -57,6 +70,7 @@ jobs:
           args=(--delay-ms "${INPUT_DELAY:-2000}" --sample-size "${INPUT_SAMPLE_SIZE:-50}")
           if [ -n "$INPUT_LEAGUE" ]; then args+=(--league "$INPUT_LEAGUE"); fi
           if [ -n "$INPUT_HIGH_MIN" ] && [ "$INPUT_HIGH_MIN" != "0" ]; then args+=(--high-min "$INPUT_HIGH_MIN"); fi
+          if [ -f ninja-builds-snapshot.json ]; then args+=(--ninja-snapshot ninja-builds-snapshot.json); fi
           if [ "$INPUT_MODE" = "benchmark-snapshot" ]; then
             args+=(--save-snapshot meta-snapshot.json --snapshot-only)
           else

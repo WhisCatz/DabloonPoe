@@ -9,7 +9,9 @@ import { t } from "../i18n";
 import { canSpawn, findBaseName, isRelic, type ModData, type ModDef } from "./possible-mods";
 import type { ParsedItem } from "./parser";
 import { displayText, ruleKey, synergyAdjustedRule } from "./stat-synergy";
+import { evaluateArchetypeFit, type ArchetypeFit } from "./meta-archetypes";
 export { ruleKey };
+export type { ArchetypeFit };
 
 export type RuleMode = "global" | "exceptions" | "perType";
 
@@ -180,21 +182,31 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
 }
 
 /** Each modifier's points on this item, by the profile's rules (undefined: no points), and their sum (whole number). */
-export function itemScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined): { total: number; parts: (number | undefined)[] } {
+export function itemScore(
+  item: ParsedItem,
+  data: ModData,
+  rules: ItemRules | undefined,
+): { total: number; parts: (number | undefined)[]; fit?: ArchetypeFit } {
   const types = modTypes(item, data);
   const allStatKeys: string[] = [];
   item.mods.forEach((mod, i) => {
     if (types[i]) allStatKeys.push(types[i]!);
     for (const l of mod.lines) allStatKeys.push(ruleKey(l));
   });
+  const scoredMods: { key: string; score: number }[] = [];
   const parts = item.mods.map((mod, i) => {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
     const type = types[i] ?? (mod.tier ? ruleKey(mod.lines.join("\n")) : undefined);
     if (!type) return undefined;
     const rule = synergyAdjustedRule(ruleFor(rules, type, item.itemClass), type, item.itemClass, allStatKeys);
-    return tierScore(rule, mod.tier);
+    const pts = tierScore(rule, mod.tier);
+    if (typeof pts === "number") scoredMods.push({ key: type, score: pts });
+    return pts;
   });
-  return { total: Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0)), parts };
+  const rawTotal = parts.reduce<number>((a, b) => a + (b ?? 0), 0);
+  const fit = rules?.preset === "market" ? evaluateArchetypeFit(item.itemClass, scoredMods) : undefined;
+  const total = Math.round(rawTotal * (fit?.multiplier ?? 1));
+  return fit ? { total, parts, fit } : { total, parts };
 }
 
 type ListingSections = { kind: string; lines: { text: string; tier?: string }[] }[];
@@ -205,8 +217,13 @@ type ListingSections = { kind: string; lines: { text: string; tier?: string }[] 
  * modifier's two lines are matched together first so hybrid rules apply consistently with itemScore.
  */
 export function listingLinePoints(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): (number | undefined)[][] {
+  return evaluateListingLines(sections, itemClass, rules).points;
+}
+
+function evaluateListingLines(sections: ListingSections, itemClass: string, rules: ItemRules | undefined) {
   const allStatKeys = sections.flatMap((s) => s.lines.map((l) => ruleKey(l.text)));
-  return sections.map((s) => {
+  const scoredMods: { key: string; score: number }[] = [];
+  const points = sections.map((s) => {
     if (s.kind !== "explicit" && s.kind !== "fractured" && s.kind !== "desecrated" && s.kind !== "crafted") return s.lines.map(() => undefined);
     return s.lines.map((line, i) => {
       const tier = Number(/\d+/.exec(line.tier ?? "")?.[0]);
@@ -217,18 +234,21 @@ export function listingLinePoints(sections: ListingSections, itemClass: string, 
       const matchedKey = hybridRule && hybridKey ? hybridKey : ruleKey(line.text);
       const rawRule = hybridRule ?? ruleFor(rules, matchedKey, itemClass);
       const rule = synergyAdjustedRule(rawRule, matchedKey, itemClass, allStatKeys);
-      return tierScore(rule, tier);
+      const pts = tierScore(rule, tier);
+      if (typeof pts === "number") scoredMods.push({ key: matchedKey, score: pts });
+      return pts;
     });
   });
+  return { points, scoredMods };
 }
 
 /** A trade listing's score: its lines' points added up and rounded to a whole number. */
 export function listingScore(sections: ListingSections, itemClass: string, rules: ItemRules | undefined): number | undefined {
   if (!hasScores(rules)) return undefined;
-  const total = listingLinePoints(sections, itemClass, rules)
-    .flat()
-    .reduce<number>((a, b) => a + (b ?? 0), 0);
-  return Math.round(total);
+  const { points, scoredMods } = evaluateListingLines(sections, itemClass, rules);
+  const rawTotal = points.flat().reduce<number>((a, b) => a + (b ?? 0), 0);
+  const fit = rules?.preset === "market" ? evaluateArchetypeFit(itemClass, scoredMods) : undefined;
+  return Math.round(rawTotal * (fit?.multiplier ?? 1));
 }
 
 /** The colours of the tier marks (★ good, ⚠ fair, ⛔ low). */

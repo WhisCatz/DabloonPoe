@@ -758,5 +758,346 @@
         "#% increased armour, evasion and energy shield from equipped shield": null
       }
     }
+  },
+  "archetypes": [
+    {
+      "id": "stormweaver-spark",
+      "name": "Spark Stormweaver",
+      "ascendancy": "Stormweaver",
+      "mainSkill": "Spark",
+      "share": 0.16,
+      "coreStats": [
+        "# to level of all lightning spell skills",
+        "# to level of all spell skills",
+        "# to maximum mana",
+        "#% increased maximum mana",
+        "#% increased cast speed",
+        "#% increased spell damage",
+        "#% increased lightning damage",
+        "# to maximum energy shield",
+        "#% increased energy shield",
+        "#% increased mana regeneration rate",
+        "# to intelligence",
+        "# to spirit"
+      ],
+      "byClass": {
+        "Wands": {
+          "# to level of all lightning spell skills": 0.85,
+          "# to level of all spell skills": 0.65,
+          "#% increased cast speed": 0.78,
+          "#% increased spell damage": 0.72,
+          "#% increased lightning damage": 0.68,
+          "# to maximum mana": 0.62,
+          "gain #% of damage as extra lightning damage": 0.52
+        },
+        "Foci": {
+          "# to level of all spell skills": 0.82,
+          "#% increased spell damage": 0.74,
+          "#% increased cast speed": 0.7,
+          "# to maximum energy shield": 0.75,
+          "#% increased energy shield": 0.72,
+          "# to maximum mana": 0.6
+        },
+        "Rings": {
+          "# to maximum mana": 0.84,
+          "#% increased cast speed": 0.74,
+          "#% increased lightning damage": 0.58,
+          "#% increased mana regeneration rate": 0.55,
+          "# to intelligence": 0.5,
+          "#% to chaos resistance": 0.48
+        },
+        "Amulets": {
+          "# to level of all spell skills": 0.78,
+          "# to spirit": 0.72,
+          "# to maximum mana": 0.7,
+          "#% increased maximum energy shield": 0.66,
+          "#% increased cast speed": 0.52
+        }
+      }
+    },
+    {
+      "id": "deadeye-lightning-arrow",
+      "name": "Lightning Arrow Deadeye",
+      "ascendancy": "Deadeye",
+      "mainSkill": "Lightning Arrow",
+      "share": 0.14,
+      "coreStats": [
+        "# to level of all projectile skills",
+        "# to level of all attack skills",
+        "#% increased attack speed",
+        "#% increased physical damage",
+        "adds # to # lightning damage",
+        "adds # to # lightning damage to attacks",
+        "adds # to # physical damage",
+        "adds # to # physical damage to attacks",
+        "#% increased critical hit chance",
+        "#% increased critical damage bonus",
+        "# to evasion rating",
+        "#% increased evasion rating",
+        "#% increased movement speed",
+        "# to dexterity"
+      ],
+      "byClass": {
+        "Bows": {
+          "#% increased physical damage": 0.84,
+          "adds # to # physical damage": 0.78,
+          "adds # to # lightning damage": 0.74,
+          "#% increased attack speed": 0.72,
+          "#% increased critical hit chance": 0.66,
+          "# to level of all attack skills": 0.62
+        },
+        "Quivers": {
+          "# to level of all projectile skills": 0.84,
+          "#% increased damage with bow skills": 0.78,
+          "#% increased attack speed": 0.72,
+          "adds # to # lightning damage to attacks": 0.68,
+          "adds # to # physical damage to attacks": 0.64,
+          "#% increased projectile speed": 0.55
+        },
+        "Rings": {
+          "adds # to # lightning damage to attacks": 0.82,
+          "adds # to # physical damage to attacks": 0.72,
+          "adds # to # cold damage to attacks": 0.62,
+          "# to maximum life": 0.64,
+          "#% to chaos resistance": 0.52
+        },
+        "Gloves": {
+          "#% increased attack speed": 0.78,
+          "adds # to # lightning damage to attacks": 0.72,
+          "adds # to # physical damage to attacks": 0.66,
+          "#% increased critical damage bonus": 0.55,
+          "# to evasion rating": 0.58
+        }
+      }
+    },
+    {
+      "id": "invoker-tempest-flurry",
+      "name": "Crit Invoker",
+      "ascendancy": "Invoker",
+      "mainSkill": "Tempest Flurry",
+      "share": 0.13,
+      "coreStats": [
+        "# to level of all melee skills",
+        "# to level of all attack skills",
+        "#% increased attack speed",
+        "#% increased critical hit chance",
+        "#% increased critical damage bonus",
+        "#% increased physical damage",
+        "adds # to # physical damage",
+        "adds # to # lightning damage",
+        "adds # to # cold damage",
+        "adds # to # lightning damage to attacks",
+        "adds # to # cold damage to attacks",
+        "# to maximum energy shield",
+        "#% increased energy shield",
+        "#% increased evasion and energy shield",
+        "# to spirit"
+      ],
+      "byClass": {
+        "Quarterstaves": {
+          "#% increased physical damage": 0.86,
+          "adds # to # physical damage": 0.82,
+          "#% increased attack speed": 0.78,
+          "#% increased critical hit chance": 0.74,
+          "#% increased critical damage bonus": 0.68,
+          "adds # to # lightning damage": 0.58
+        },
+        "Rings": {
+          "adds # to # lightning damage to attacks": 0.76,
+          "adds # to # cold damage to attacks": 0.74,
+          "adds # to # physical damage to attacks": 0.7,
+          "# to all attributes": 0.64,
+          "# to intelligence": 0.56,
+          "# to dexterity": 0.54
+        },
+        "Body Armours": {
+          "# to maximum energy shield": 0.8,
+          "#% increased evasion and energy shield": 0.78,
+          "# to evasion rating": 0.74,
+          "# to spirit": 0.72,
+          "#% to chaos resistance": 0.55
+        }
+      }
+    },
+    {
+      "id": "infernalist-minions",
+      "name": "Minion Infernalist",
+      "ascendancy": "Infernalist",
+      "mainSkill": "Skeletal Arsonists",
+      "share": 0.11,
+      "coreStats": [
+        "# to level of all minion skills",
+        "# to spirit",
+        "#% increased spirit",
+        "allies in your presence deal #% increased damage",
+        "allies in your presence have #% increased attack speed",
+        "allies in your presence have #% increased cast speed",
+        "allies in your presence have #% increased critical hit chance",
+        "minions deal #% increased damage",
+        "minions have #% increased maximum life",
+        "# to maximum energy shield",
+        "#% increased energy shield",
+        "# to maximum life"
+      ],
+      "byClass": {
+        "Sceptres": {
+          "# to level of all minion skills": 0.92,
+          "#% increased spirit": 0.84,
+          "allies in your presence deal #% increased damage": 0.78,
+          "allies in your presence have #% increased attack speed": 0.68,
+          "allies in your presence deal # to # added attack fire damage": 0.56
+        },
+        "Helmets": {
+          "# to level of all minion skills": 0.88,
+          "# to maximum energy shield": 0.76,
+          "#% increased energy shield": 0.72,
+          "# to maximum life": 0.55
+        },
+        "Amulets": {
+          "# to level of all minion skills": 0.86,
+          "# to spirit": 0.84,
+          "#% increased maximum energy shield": 0.65,
+          "# to maximum life": 0.55
+        }
+      }
+    },
+    {
+      "id": "titan-slam",
+      "name": "Slam Titan",
+      "ascendancy": "Titan",
+      "mainSkill": "Stampede",
+      "share": 0.09,
+      "coreStats": [
+        "# to level of all melee skills",
+        "#% increased physical damage",
+        "adds # to # physical damage",
+        "adds # to # physical damage to attacks",
+        "#% increased attack speed",
+        "# to strength",
+        "# to maximum life",
+        "#% increased armour",
+        "# to armour",
+        "#% of armour also applies to elemental damage",
+        "#% additional physical damage reduction"
+      ],
+      "byClass": {
+        "Two Hand Maces": {
+          "#% increased physical damage": 0.9,
+          "adds # to # physical damage": 0.86,
+          "# to level of all melee skills": 0.78,
+          "#% increased attack speed": 0.62,
+          "# to strength": 0.54
+        },
+        "Body Armours": {
+          "# to maximum life": 0.86,
+          "#% increased armour": 0.84,
+          "# to armour": 0.8,
+          "#% of armour also applies to elemental damage": 0.74,
+          "#% additional physical damage reduction": 0.62
+        }
+      }
+    },
+    {
+      "id": "gemling-crossbow",
+      "name": "Crossbow Mercenary",
+      "ascendancy": "Gemling Legionnaire",
+      "mainSkill": "Galvanic Shards",
+      "share": 0.09,
+      "coreStats": [
+        "# to level of all projectile skills",
+        "# to level of all attack skills",
+        "#% increased physical damage",
+        "adds # to # physical damage",
+        "adds # to # lightning damage",
+        "adds # to # fire damage",
+        "adds # to # physical damage to attacks",
+        "adds # to # lightning damage to attacks",
+        "#% increased attack speed",
+        "# to all attributes",
+        "# to maximum life"
+      ],
+      "byClass": {
+        "Crossbows": {
+          "#% increased physical damage": 0.86,
+          "adds # to # physical damage": 0.8,
+          "adds # to # lightning damage": 0.72,
+          "# to level of all projectile skills": 0.7,
+          "#% increased attack speed": 0.68
+        },
+        "Gloves": {
+          "#% increased attack speed": 0.76,
+          "adds # to # physical damage to attacks": 0.72,
+          "adds # to # lightning damage to attacks": 0.68,
+          "# to maximum life": 0.64
+        }
+      }
+    },
+    {
+      "id": "blood-mage-crit-spell",
+      "name": "Crit Spell Blood Mage",
+      "ascendancy": "Blood Mage",
+      "mainSkill": "Detonate Dead",
+      "share": 0.08,
+      "coreStats": [
+        "# to level of all spell skills",
+        "# to level of all physical spell skills",
+        "#% increased critical hit chance for spells",
+        "#% increased critical spell damage bonus",
+        "#% increased spell damage",
+        "#% increased cast speed",
+        "# to maximum life",
+        "#% increased maximum life",
+        "# to maximum energy shield",
+        "# to spirit"
+      ],
+      "byClass": {
+        "Wands": {
+          "# to level of all spell skills": 0.82,
+          "#% increased spell damage": 0.76,
+          "#% increased critical hit chance for spells": 0.74,
+          "#% increased critical spell damage bonus": 0.7,
+          "#% increased cast speed": 0.68
+        },
+        "Amulets": {
+          "# to level of all spell skills": 0.8,
+          "# to spirit": 0.74,
+          "# to maximum life": 0.72,
+          "#% increased critical hit chance": 0.64,
+          "#% increased critical damage bonus": 0.62
+        }
+      }
+    }
+  ],
+  "synergyPairs": {
+    "Wands": [
+      ["# to level of all lightning spell skills", "#% increased cast speed"],
+      ["# to level of all spell skills", "#% increased cast speed"],
+      ["#% increased spell damage", "#% increased critical hit chance for spells"]
+    ],
+    "Bows": [
+      ["#% increased physical damage", "adds # to # physical damage"],
+      ["#% increased attack speed", "#% increased critical hit chance"]
+    ],
+    "Crossbows": [
+      ["#% increased physical damage", "adds # to # physical damage"],
+      ["# to level of all projectile skills", "#% increased attack speed"]
+    ],
+    "Quarterstaves": [
+      ["#% increased physical damage", "adds # to # physical damage"],
+      ["#% increased critical hit chance", "#% increased critical damage bonus"]
+    ],
+    "Sceptres": [
+      ["# to level of all minion skills", "#% increased spirit"],
+      ["# to level of all minion skills", "allies in your presence deal #% increased damage"]
+    ],
+    "Rings": [
+      ["# to maximum mana", "#% increased cast speed"],
+      ["adds # to # lightning damage to attacks", "adds # to # physical damage to attacks"]
+    ],
+    "Amulets": [
+      ["# to level of all spell skills", "# to spirit"],
+      ["# to level of all minion skills", "# to spirit"]
+    ]
   }
 }
+
