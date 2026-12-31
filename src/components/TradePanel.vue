@@ -370,18 +370,18 @@ watch(
 );
 
 const GROUPS: { id: RowGroup; title: string }[] = [
-  { id: "waystone", title: "Waystone stats" },
+  { id: "waystone", title: "Waystone" },
   { id: "weapon", title: "Weapon" },
   { id: "defence", title: "Defences" },
-  { id: "total", title: "Pseudo Filters" },
+  { id: "total", title: "Pseudo" },
   { id: "socket", title: "Sockets" },
   { id: "rune", title: "Augments" },
-  { id: "enchant", title: "Enchantments" },
-  { id: "implicit", title: "Implicit" },
+  { id: "enchant", title: "Enchants" },
+  { id: "implicit", title: "Implicits" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
-  { id: "unique", title: "Modifiers" },
-  { id: "skill", title: "Granted skills" },
+  { id: "unique", title: "Unique" },
+  { id: "skill", title: "Skills" },
 ];
 const groups = computed(() =>
   GROUPS.map((g) => ({
