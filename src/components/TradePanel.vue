@@ -375,7 +375,7 @@ const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "defence", title: "Defences" },
   { id: "total", title: "Pseudo Filters" },
   { id: "socket", title: "Sockets" },
-  { id: "rune", title: "Runes" },
+  { id: "rune", title: "Augments" },
   { id: "enchant", title: "Enchantments" },
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
@@ -392,8 +392,8 @@ const groups = computed(() =>
 /** Sockets promoted inline under Item Level; Total Augment Sockets lives in Filters & Currency. */
 const socketRow = computed(() => found.value.rows.find((r) => r.key === "s-rune_sockets"));
 const totalSocketRow = computed(() => found.value.rows.find((r) => r.key === "s-total_augment_sockets"));
-/** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes, Granted skills stay always visible). */
-const SECONDARY_GROUPS = new Set<RowGroup>(["implicit", "rune", "enchant"]);
+/** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes, Augments & Granted skills stay always visible). */
+const SECONDARY_GROUPS = new Set<RowGroup>(["implicit", "enchant"]);
 const secondaryGroups = computed(() => groups.value.filter((g) => SECONDARY_GROUPS.has(g.id)));
 const hiddenSecondaryGroups = computed(() =>
   showSecondary.value ? [] : secondaryGroups.value.filter((g) => groupCheckedCount(g.rows) === 0),

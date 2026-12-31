@@ -443,6 +443,33 @@ function enchantId(line: string, english: string, local: boolean): { id?: string
   return { id: find(key.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more")), sign: -1 };
 }
 
+/** The trade site's Augment (rune/soul core/talisman/idol) stats by text (see statKey); `local`: its "(Local)" ones. */
+let runeStats: { global: Map<string, string>; local: Map<string, string> } | undefined;
+function readRuneStats() {
+  const group = tradeData.statGroups.findIndex((g) => g.id === "rune");
+  const found = { global: new Map<string, string>(), local: new Map<string, string>() };
+  for (const [id, text, groups] of tradeData.stats as [string, string, number[]][]) {
+    if (!groups.includes(group) || id.includes("|")) continue;
+    const local = / \(Local\)$/.test(text);
+    found[local ? "local" : "global"].set(statKey(text.replace(/ \(Local\)$/, "")).replace(/\u2019/g, "'"), `rune.${id}`);
+  }
+  return found;
+}
+/** An augment's stat directly from Trade2's official Augment group, falling back to mod-data explicit lookup. */
+function runeId(english: string, local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
+  const stats = (runeStats ??= readRuneStats());
+  const find = (key: string) => (local ? stats.local.get(key) ?? stats.global.get(key) : stats.global.get(key) ?? stats.local.get(key));
+  const key = TRADE_SINGULAR[english] ?? english;
+  const direct = find(key);
+  if (direct) return { id: direct, sign: 1 };
+  const opposite = key.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
+  if (opposite !== key) {
+    const neg = find(opposite);
+    if (neg) return { id: neg, sign: -1 };
+  }
+  return statId(english, "rune", local, data);
+}
+
 /** Two-line Tablet implicits ("Adds Irradiated to a Map\n# use remaining"), keyed by first line's statKey. */
 let tabletImplicits: Map<string, string> | undefined;
 function tabletImplicitId(effectEnglish: string): string | undefined {
@@ -663,7 +690,14 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     (list ?? []).forEach((line, l) => {
       const lookupLine = prefix === "skill" ? stripGrantedSkillNotes(line) : line;
       const english = statKey(lookupLine).replace(/’/g, "'");
-      const { id, sign, alts } = kind === "enchant" ? enchantId(lookupLine, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
+      const { id, sign, alts } =
+        kind === "enchant"
+          ? enchantId(lookupLine, english, localStat(english))
+          : kind === "rune"
+            ? runeId(english, localStat(english), data)
+            : relic
+              ? relicStatId(english, data)
+              : statId(english, kind, localStat(english), data);
       const { value, range } = lineValue(lookupLine);
       if (!id) {
         // Innate level-less weapon skills (e.g. "Grants Skill: Spear Throw") have no Trade2 stat filter; don't spam the unknown banner.
@@ -673,8 +707,9 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       const isCorruptedEnchant = kind === "enchant" && (forceOrigin === "corrupted" || (item.corrupted && !readInstilled(line)));
       const origin: ModOrigin | undefined = isCorruptedEnchant ? "corrupted" : forceOrigin;
       const explicitId = isCorruptedEnchant ? statId(english, "explicit", localStat(english), data).id : undefined;
-      const more = kind === "enchant" ? { range, alts, reduced: sign < 0, origin, explicitId } : {};
-      lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, ...more });
+      const flag = value === undefined || (kind === "rune" && isFlagOnlyStat(id));
+      const more = kind === "enchant" ? { range, alts, reduced: sign < 0, origin, explicitId } : kind === "rune" ? { reduced: sign < 0 } : {};
+      lines.push({ key: `${prefix}${l}`, line, english, group, id, value: flag ? 0 : (value ?? 0) * sign, flag, ...more });
     });
   // Allocations use the official explicit stat with a discrete option, never an invented ID.
   extra("alloc", "skill", item.allocations, "explicit");
