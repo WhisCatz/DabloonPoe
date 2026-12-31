@@ -74,7 +74,7 @@ jobs:
           if [ "$INPUT_MODE" = "benchmark-snapshot" ]; then
             args+=(--save-snapshot meta-snapshot.json --snapshot-only)
           else
-            args+=(--summary-out meta-summary.md)
+            args+=(--save-snapshot meta-snapshot.json --summary-out meta-summary.md)
           fi
           node scripts/update-meta-weights.mjs "${args[@]}"
           if [ -f meta-summary.md ]; then
@@ -93,6 +93,18 @@ jobs:
           path: |
             meta-snapshot.json
             benchmark-report.md
+          retention-days: 14
+      - name: Upload refresh artifacts (always preserved)
+        if: ${{ always() && inputs.mode != 'benchmark-snapshot' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-weights-refresh
+          if-no-files-found: ignore
+          path: |
+            src/data/stat-presets.json
+            meta-summary.md
+            meta-snapshot.json
+            ninja-builds-snapshot.json
           retention-days: 14
       - name: Run unit tests
         if: ${{ inputs.mode != 'benchmark-snapshot' }}

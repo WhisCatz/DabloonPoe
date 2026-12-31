@@ -9,6 +9,7 @@ import {
   countExtraSockets,
   createRateLimiter,
   deduplicateListings,
+  discoverTradeSynergyPairs,
   evaluateAlgorithm,
   extractSnapshotEntry,
   knownModKeys,
@@ -294,5 +295,56 @@ describe("meta-weights-lib", () => {
     const stab = bootstrapStability(entries, scoreRidgeLogPrice, known, rangeIndex, { rounds: 5, seed: 7 });
     expect(stab).toBeGreaterThan(0.5);
     expect(spearmanCorrelation([1, 2, 3, 4], [1, 2, 3, 4])).toBeCloseTo(1, 6);
+  });
+
+  it("spaces unknown shared-IP curHits across the earlier half of the window instead of stalling a full window", () => {
+    const limiter = createRateLimiter({ minDelayMs: 350, safetyMarginMs: 250 });
+    const headers = new Map([
+      ["x-rate-limit-rules", "Ip"],
+      ["x-rate-limit-ip", "15:60:120"],
+      ["x-rate-limit-ip-state", "14:60:0"],
+    ]);
+    limiter.recordRequest("fetch", 100_000);
+    limiter.learnFromHeaders("fetch", headers, 100_000);
+    const waitMs = limiter.getWaitMs("fetch", 100_000);
+    // Should wait ~30s (half window + safety margin) rather than a full 60s.
+    expect(waitMs).toBeGreaterThan(25_000);
+    expect(waitMs).toBeLessThan(35_000);
+  });
+
+  it("discovers high-lift slot synergy pairs directly from Trade2 high-value snapshots while skipping universal filler", () => {
+    const known = new Set([
+      "#% increased physical damage",
+      "adds # to # physical damage",
+      "#% increased attack speed",
+      "# to maximum life",
+      "#% to fire resistance",
+    ]);
+    const entries = [];
+    for (let i = 0; i < 20; i++) {
+      const hasPhysCombo = i < 8;
+      const mods = ["+80 to Maximum Life", "+35% to Fire Resistance"];
+      if (hasPhysCombo) {
+        mods.push("150% increased Physical Damage", "Adds 20 to 40 Physical Damage");
+      } else {
+        mods.push("20% increased Attack Speed");
+      }
+      entries.push({
+        id: `b${i}`,
+        band: "high",
+        account: `seller_${i}`,
+        indexed: "2026-12-30T12:00:00Z",
+        priceEx: 300,
+        mods,
+      });
+    }
+    const pairs = discoverTradeSynergyPairs({ Bows: entries }, known);
+    expect(pairs.Bows).toBeDefined();
+    expect(pairs.Bows[0]).toEqual(["#% increased physical damage", "adds # to # physical damage"]);
+    // Universal filler like Life/Res must never appear in discovered synergy pairs.
+    for (const [a, b] of pairs.Bows) {
+      expect(a).not.toContain("maximum life");
+      expect(b).not.toContain("fire resistance");
+    }
   });
 });

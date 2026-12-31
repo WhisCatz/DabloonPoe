@@ -66,10 +66,39 @@ const UNIVERSAL_STAT = new Set([
   "# to intelligence",
   "# to spirit",
   "#% increased mana regeneration rate",
+  "# to armour",
+  "#% increased armour",
+  "# to evasion rating",
+  "#% increased evasion rating",
+  "# to maximum energy shield",
+  "#% increased energy shield",
+  "#% increased maximum energy shield",
+  "#% increased armour and evasion",
+  "#% increased armour and energy shield",
+  "#% increased evasion and energy shield",
+  "#% increased block chance",
+  "#% to block chance",
 ]);
 
 export function isUniversalStat(key: string): boolean {
   return UNIVERSAL_STAT.has(key);
+}
+
+export type OffensiveDomain = "spell" | "attack" | "minion";
+
+/**
+ * Classifies unambiguous build-exclusive offensive stat keys into mutually incompatible domains
+ * so Franken-item penalties only fire on genuine cross-build conflicts (e.g. Spell + Attack or
+ * Minion + Attack) rather than falsely penalizing valid off-meta or pure-defense gear.
+ */
+export function offensiveDomainOf(key: string): OffensiveDomain | null {
+  const k = ruleKey(key);
+  if (/\b(minions?|allies in your presence)\b/.test(k)) return "minion";
+  if (/\b(cast speed|spell skills?|spell damage|for spells|critical spell)\b/.test(k)) return "spell";
+  if (/\b(attack speed|attack skills?|to attacks|attack damage|melee skills?|with bows|with crossbows|accuracy rating)\b/.test(k)) {
+    return "attack";
+  }
+  return null;
 }
 
 /**
@@ -87,13 +116,21 @@ export function evaluateArchetypeFit(
   const neutral: ArchetypeFit = { multiplier: 1, status: "neutral" };
   if (!archetypes.length || scoredMods.length < 3) return neutral;
 
-  const mods = scoredMods.map((m) => ({
-    key: ruleKey(m.key),
-    score: m.score,
-    universal: isUniversalStat(ruleKey(m.key)),
-  }));
+  const mods = scoredMods.map((m) => {
+    const key = ruleKey(m.key);
+    return {
+      key,
+      score: m.score,
+      universal: isUniversalStat(key),
+      domain: offensiveDomainOf(key),
+    };
+  });
   const modKeySet = new Set(mods.map((m) => m.key));
   const highSpecificMods = mods.filter((m) => !m.universal && m.score >= 100);
+  const conflictingDomains = new Set<OffensiveDomain>();
+  for (const m of highSpecificMods) {
+    if (m.domain) conflictingDomains.add(m.domain);
+  }
 
   let best: {
     arch: MetaArchetype;
@@ -144,10 +181,11 @@ export function evaluateArchetypeFit(
     }
   }
 
-  // Franken-item detection: 3+ high-tier build-specific mods that no single meta archetype wants together.
-  if (highSpecificMods.length >= 3 && (!best || best.offArchetypeHigh >= 2)) {
+  // Franken-item detection: 3+ high-tier build-specific mods spanning 2+ mutually incompatible
+  // offensive domains (Spell / Attack / Minion) that no single meta archetype wants together.
+  if (highSpecificMods.length >= 3 && conflictingDomains.size >= 2 && (!best || best.offArchetypeHigh >= 2)) {
     const offCount = best ? best.offArchetypeHigh : highSpecificMods.length;
-    const multiplier = offCount >= 3 ? 0.78 : 0.84;
+    const multiplier = conflictingDomains.size >= 3 || offCount >= 3 ? 0.78 : 0.84;
     return {
       multiplier,
       status: "mixed",

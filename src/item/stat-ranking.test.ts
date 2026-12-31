@@ -213,7 +213,7 @@ describe("synergyAdjust", () => {
   });
 
   it("applies synergy adjustment inside Gear Score (listingScore) and keeps saved market presets live", async () => {
-    const { listingScore } = await import("./item-rules");
+    const { listingScore, tierScore } = await import("./item-rules");
     const market = defaultMarketPresetRules();
 
     // Saved market profile with stale rules still resolves live to bundled Market Value preset.
@@ -225,7 +225,9 @@ describe("synergyAdjust", () => {
     };
     expect(resolveProfileRules(staleSaved).rules.length).toBe(market.rules.length);
 
-    // Ring with standalone T1 % Cold Damage gets B-tier (60 pts) instead of S-tier (150 pts).
+    // Ring with standalone T1 % Cold Damage gets demoted to B-tier (60 pts); pairing with flat Cold keeps full market T1 value.
+    const coldPctT1 = tierScore(ruleFor(market, "#% increased cold damage", "Rings"), 1) ?? 0;
+    const flatColdT1 = tierScore(ruleFor(market, "adds # to # cold damage to attacks", "Rings"), 1) ?? 0;
     const aloneScore = listingScore(
       [{ kind: "explicit", lines: [{ text: "37% increased Cold Damage", tier: "P1" }] }],
       "Rings",
@@ -244,7 +246,9 @@ describe("synergyAdjust", () => {
       "Rings",
       market,
     );
+    expect(coldPctT1).toBeGreaterThanOrEqual(150);
+    expect(flatColdT1).toBeGreaterThanOrEqual(150);
     expect(aloneScore).toBe(60);
-    expect(pairedScore).toBe(300);
+    expect(pairedScore).toBe(coldPctT1 + flatColdT1);
   });
 });

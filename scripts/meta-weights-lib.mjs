@@ -312,7 +312,14 @@ export function createRateLimiter({ fallbackDelayMs = 2000, minDelayMs = 350, sa
         pruneArray(rule.hits, now - windowMs);
         if (curHits > rule.hits.length) {
           const missing = curHits - rule.hits.length;
-          for (let i = 0; i < missing; i++) rule.hits.push(now);
+          // External hits on a shared IP occurred earlier in the window; spacing them across
+          // the first half of the window avoids stalling for the full windowMs unnecessarily.
+          const spanMs = Math.floor(windowMs * 0.5);
+          for (let i = 0; i < missing; i++) {
+            const frac = missing === 1 ? 0.5 : i / (missing - 1);
+            rule.hits.push(now - spanMs + Math.round(frac * spanMs));
+          }
+          rule.hits.sort((a, b) => a - b);
         }
       }
       for (const key of b.rules.keys()) {
@@ -903,3 +910,81 @@ export function bootstrapStability(entries, scorerFn, knownKeys, rangeIndex, { r
   if (!corrs.length) return null;
   return corrs.reduce((a, b) => a + b, 0) / corrs.length;
 }
+
+const SYNERGY_SKIP_FILLER = new Set([
+  "# to maximum life",
+  "#% to fire resistance",
+  "#% to cold resistance",
+  "#% to lightning resistance",
+  "#% to chaos resistance",
+  "#% to all elemental resistances",
+  "#% increased rarity of items found",
+  "# to strength",
+  "# to dexterity",
+  "# to intelligence",
+  "# to all attributes",
+]);
+
+/**
+ * Discovers slot-level co-occurring mod synergy pairs directly from the Trade2 high-value band.
+ * Keeps pairs that appear together frequently on expensive rares with positive statistical lift
+ * over independence, excluding universal filler stats (resistances, flat life, attributes, rarity).
+ */
+export function discoverTradeSynergyPairs(
+  snapshotCategories,
+  knownKeys,
+  { minHighItems = 12, minCoCount = 5, minCoRate = 0.15, minLift = 1.25, maxPerSlot = 4 } = {},
+) {
+  const result = {};
+  for (const [itemClass, entries] of Object.entries(snapshotCategories || {})) {
+    const highEntries = deduplicateListings(
+      (entries || []).filter((e) => e.band === "high"),
+      { maxPerAccount: 2 },
+    );
+    const n = highEntries.length;
+    if (n < minHighItems) continue;
+
+    const singleCounts = new Map();
+    const pairCounts = new Map();
+
+    for (const entry of highEntries) {
+      const modKeys = new Set();
+      for (const rawLine of entry.mods || []) {
+        const k = ruleKey(modLineText(rawLine));
+        if (!k || SYNERGY_SKIP_FILLER.has(k)) continue;
+        if (knownKeys && !knownKeys.has(k)) continue;
+        modKeys.add(k);
+      }
+      const sorted = [...modKeys].sort();
+      for (let i = 0; i < sorted.length; i++) {
+        const a = sorted[i];
+        singleCounts.set(a, (singleCounts.get(a) || 0) + 1);
+        for (let j = i + 1; j < sorted.length; j++) {
+          const b = sorted[j];
+          const pairKey = `${a}\0${b}`;
+          pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + 1);
+        }
+      }
+    }
+
+    const candidates = [];
+    for (const [pairKey, count] of pairCounts.entries()) {
+      if (count < minCoCount) continue;
+      const coRate = count / n;
+      if (coRate < minCoRate) continue;
+      const [a, b] = pairKey.split("\0");
+      const pA = (singleCounts.get(a) || 1) / n;
+      const pB = (singleCounts.get(b) || 1) / n;
+      const lift = coRate / (pA * pB);
+      if (lift < minLift) continue;
+      candidates.push({ pair: [a, b], score: coRate * Math.log2(1 + lift) });
+    }
+
+    candidates.sort((x, y) => y.score - x.score);
+    if (candidates.length) {
+      result[itemClass] = candidates.slice(0, maxPerSlot).map((c) => c.pair);
+    }
+  }
+  return result;
+}
+
