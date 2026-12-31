@@ -31,6 +31,7 @@ import {
   knownModKeys,
   scoreRidgeLogPrice,
 } from "./meta-weights-lib.mjs";
+import { analyzeNinjaBuilds, blendTradeAndNinjaSlot } from "./poe-ninja-builds-lib.mjs";
 import { GGG_USER_AGENT } from "./user-agent.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,7 @@ function parseArgs(argv) {
     sampleSize: DEFAULT_SAMPLE_SIZE,
     divineRate: DEFAULT_CURRENCY_RATES.divine,
     fromSnapshot: "",
+    ninjaSnapshot: "",
     saveSnapshot: "",
     snapshotOnly: false,
     summaryOut: "",
@@ -91,6 +93,7 @@ function parseArgs(argv) {
     else if (a === "--sample-size" && argv[i + 1]) args.sampleSize = Math.max(10, Math.min(100, Number(argv[++i]) || DEFAULT_SAMPLE_SIZE));
     else if (a === "--divine-rate" && argv[i + 1]) args.divineRate = Math.max(1, Number(argv[++i]) || DEFAULT_CURRENCY_RATES.divine);
     else if (a === "--from-snapshot" && argv[i + 1]) args.fromSnapshot = argv[++i];
+    else if (a === "--ninja-snapshot" && argv[i + 1]) args.ninjaSnapshot = argv[++i];
     else if (a === "--save-snapshot" && argv[i + 1]) args.saveSnapshot = argv[++i];
     else if (a === "--snapshot-only") args.snapshotOnly = true;
     else if (a === "--summary-out" && argv[i + 1]) args.summaryOut = argv[++i];
@@ -360,6 +363,23 @@ async function main() {
     );
   }
 
+  let ninjaAnalysis = null;
+  let ninjaCharCount = 0;
+  if (args.ninjaSnapshot) {
+    if (fs.existsSync(args.ninjaSnapshot)) {
+      const ninjaSnap = JSON.parse(fs.readFileSync(args.ninjaSnapshot, "utf8"));
+      ninjaCharCount = Array.isArray(ninjaSnap.characters) ? ninjaSnap.characters.length : 0;
+      if (ninjaCharCount > 0) {
+        ninjaAnalysis = analyzeNinjaBuilds(ninjaSnap.characters, knownKeys, rangeIndex);
+        console.log(
+          `Loaded poe.ninja builds snapshot (${ninjaCharCount} chars, ${ninjaAnalysis.archetypes.length} archetypes, ${ninjaAnalysis.perSlotAdoption.size} slots).`,
+        );
+      }
+    } else {
+      console.warn(`poe.ninja snapshot not found at ${args.ninjaSnapshot}, continuing with Trade2 only.`);
+    }
+  }
+
   let totalHighItems = 0;
   let totalMidItems = 0;
   const nextByClass = structuredClone(current.byClass || {});
@@ -371,25 +391,33 @@ async function main() {
     const entries = snapshotCategories[cat.itemClass] || [];
     const highCount = entries.filter((e) => e.band === "high").length;
     const midCount = entries.filter((e) => e.band === "mid").length;
-    if (highCount < MIN_BAND_ITEMS || midCount < MIN_BAND_ITEMS) {
+    const hasTradeSlot = highCount >= MIN_BAND_ITEMS && midCount >= MIN_BAND_ITEMS;
+    const ninjaSlot = ninjaAnalysis?.perSlotAdoption?.get(cat.itemClass) || null;
+
+    if (!hasTradeSlot && !ninjaSlot) {
       if (prevAutoByClass[cat.itemClass]) nextAutoByClass[cat.itemClass] = prevAutoByClass[cat.itemClass];
       continue;
     }
 
-    totalHighItems += highCount;
-    totalMidItems += midCount;
+    let ridgeResults = null;
+    if (hasTradeSlot) {
+      totalHighItems += highCount;
+      totalMidItems += midCount;
+      ridgeResults = scoreRidgeLogPrice(entries, knownKeys, rangeIndex, {
+        nowMs,
+        lambda: RIDGE_LAMBDA,
+      });
+      perSlotRidge[cat.itemClass] = ridgeResults;
+    }
 
-    const ridgeResults = scoreRidgeLogPrice(entries, knownKeys, rangeIndex, {
-      nowMs,
-      lambda: RIDGE_LAMBDA,
-    });
-    perSlotRidge[cat.itemClass] = ridgeResults;
+    const slotResults = ninjaSlot ? blendTradeAndNinjaSlot(ridgeResults, ninjaSlot) : ridgeResults;
+    if (!slotResults) continue;
 
     const classMap = stripAutoPromoted(nextByClass[cat.itemClass], prevAutoByClass[cat.itemClass]);
     const classAuto = {};
     const promotedList = [];
 
-    const ranked = [...ridgeResults.entries()]
+    const ranked = [...slotResults.entries()]
       .filter(([, v]) => v.rank != null)
       .sort((a, b) => (RANK_ORDER[b[1].rank] - RANK_ORDER[a[1].rank]) || (b[1].score - a[1].score));
 
@@ -448,15 +476,32 @@ async function main() {
     Object.assign(nextAutoGlobal, prevAutoGlobal);
   }
 
+  const nextArchetypes = ninjaAnalysis?.archetypes?.length ? ninjaAnalysis.archetypes : current.archetypes;
+  const nextSynergyPairs =
+    ninjaAnalysis && Object.keys(ninjaAnalysis.synergyPairs || {}).length > 0
+      ? ninjaAnalysis.synergyPairs
+      : current.synergyPairs;
+
   const hasAuto = Object.keys(nextAutoGlobal).length > 0 || Object.keys(nextAutoByClass).length > 0;
+  const nextSource =
+    totalHighItems >= 40 && ninjaCharCount > 0
+      ? "trade2-ridge+poe-ninja"
+      : totalHighItems >= 40
+        ? "trade2-ridge"
+        : ninjaCharCount > 0
+          ? "poe-ninja-builds"
+          : current.source || "curated-baseline";
+
   const updated = {
     version: current.version || 1,
     league,
     updatedAt: new Date().toISOString(),
-    source: totalHighItems >= 40 ? "trade2-ridge" : current.source || "curated-baseline",
+    source: nextSource,
     global: nextGlobal,
     byClass: nextByClass,
     ...(hasAuto ? { autoPromoted: { global: nextAutoGlobal, byClass: nextAutoByClass } } : {}),
+    ...(nextArchetypes?.length ? { archetypes: nextArchetypes } : {}),
+    ...(nextSynergyPairs && Object.keys(nextSynergyPairs).length ? { synergyPairs: nextSynergyPairs } : {}),
   };
 
   if (args.summaryOut) {

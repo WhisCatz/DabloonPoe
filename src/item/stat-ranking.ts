@@ -78,6 +78,8 @@ export function higherRank(a: StatRank | undefined, b: StatRank): StatRank {
   return RANK_ORDER[a] >= RANK_ORDER[b] ? a : b;
 }
 
+import type { MetaArchetype } from "./meta-archetypes";
+
 export interface MetaPresetFile {
   version: number;
   league: string;
@@ -85,6 +87,8 @@ export interface MetaPresetFile {
   source: string;
   global: Record<string, StatRank>;
   byClass: Record<string, Record<string, StatRank>>;
+  archetypes?: MetaArchetype[];
+  synergyPairs?: Record<string, [string, string][]>;
 }
 
 export const META_PRESET_DATA = metaPresetsRaw as unknown as MetaPresetFile;

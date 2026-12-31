@@ -399,8 +399,14 @@ onUnmounted(() => headObserver.disconnect());
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       {{ item.itemClass }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
       <span v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</span>
-      <span v-if="score" class="meta-score" :style="{ color: readable(scoreVerdict?.color ?? 'var(--muted)') }">
+      <span v-if="score" class="meta-score" :style="{ color: readable(scoreVerdict?.color ?? 'var(--muted)') }" :title="score.fit?.reason">
         · <b>{{ t("Gear score") }} {{ score.total }}</b><template v-if="scoreVerdict"> · {{ t(scoreVerdict.label) }}</template>
+      </span>
+      <span v-if="score?.fit?.status === 'aligned' && score.fit.archetype" class="meta-fit" :title="score.fit.reason">
+        · {{ t("Fits {name}", { name: score.fit.archetype.name }) }}
+      </span>
+      <span v-else-if="score?.fit?.status === 'mixed'" class="meta-fit" :title="score.fit.reason">
+        · {{ t("Mixed stats") }}
       </span>
       <span v-if="item.corrupted" class="warn"> · {{ t(item.twiceCorrupted ? "Twice Corrupted" : "Corrupted") }}</span>
       <span v-if="item.unidentified" class="warn">
@@ -734,6 +740,7 @@ h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; lett
 .facts p, .facts .current { margin: 0; }
 .meta { color: var(--text); font-size: calc(var(--u) * 0.88); line-height: 1.35; }
 .meta-score { white-space: nowrap; }
+.meta-fit { white-space: nowrap; color: var(--muted); cursor: help; }
 .warn { color: var(--warn); }
 ul { list-style: none; padding: 0; margin: 0; }
 .hint { cursor: help; }
