@@ -11,5 +11,7 @@ export default defineConfig(async (env) => mergeConfig(await viteConfig(env), {
   test: {
     include: ["**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"],
     exclude: [...configDefaults.exclude, "**/.ai/**", "**/private/**"],
+    // Windows GitHub Actions runners occasionally exceed Vitest's 5s default during parallel JSON-heavy test startup.
+    testTimeout: 15000,
   },
 }));
