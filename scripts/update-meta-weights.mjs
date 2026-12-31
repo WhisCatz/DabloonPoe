@@ -201,12 +201,7 @@ async function resolveLeague(explicit, delayMs) {
 async function fetchLiveCurrencyRates(league) {
   try {
     const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=Currency`;
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(15_000),
-      headers: { "User-Agent": GGG_USER_AGENT, Accept: "application/json" },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
+    const data = await fetchJson(url, { signal: AbortSignal.timeout(15_000) }, "ninja", 500);
     const primary = String(data?.core?.primary || "").toLowerCase();
     const rates = data?.core?.rates || {};
     const toPrimary = (cur) => (primary === cur ? 1 : rates[cur] > 0 ? 1 / rates[cur] : null);
