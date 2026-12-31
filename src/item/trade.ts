@@ -397,6 +397,20 @@ function statId(english: string, kind: "explicit" | "implicit" | "rune", local: 
   return { id: short ? (short.includes(".") ? short : `${kind}.stat_${short}`) : undefined, sign, ...(alts ? { alts } : {}) };
 }
 
+/** Trade2 stats whose official text has no "#" placeholder (fixed constants, searched as presence flags). */
+let flagOnlyStats: Set<string> | undefined;
+function isFlagOnlyStat(id: string | undefined): boolean {
+  if (!id) return false;
+  if (!flagOnlyStats) {
+    flagOnlyStats = new Set();
+    for (const [short, text] of tradeData.stats as [string, string, number[]][]) {
+      if (!text.includes("#")) flagOnlyStats.add(short);
+    }
+  }
+  const short = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
+  return flagOnlyStats.has(short);
+}
+
 /** The trade site's enchantments by text (see statKey), without the passives; `local`: its "(Local)" ones. */
 let enchantStats: { global: Map<string, string>; local: Map<string, string> } | undefined;
 function readEnchantStats() {
@@ -562,6 +576,10 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   const unique = item.rarity === "Unique";
   const unknown: string[] = [];
 
+  const stripLine = (s: string) =>
+    s
+      .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+      .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
   // Every stat line; the same stat on several modifiers (a hybrid and a pure one) is one row.
   const lines: StatLine[] = [];
   let tabletUses: number | undefined;
@@ -572,22 +590,18 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
     // Tablets have a 2-line implicit ("Adds Irradiated to a Map" + "4 uses remaining") that maps to
     // both a single trade-site implicit stat and the official "# uses remaining (Tablets)" pseudo stat.
     if (group === "implicit") {
-      const strip = (s: string) =>
-        s
-          .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-          .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
-      const usesIdx = mod.lines.findIndex((l) => /^\d+(?:\([^)]*\))?\s+uses? remaining$/i.test(strip(l)));
+      const usesIdx = mod.lines.findIndex((l) => /^\d+(?:\([^)]*\))?\s+uses? remaining$/i.test(stripLine(l)));
       if (usesIdx >= 0) {
         const usesVal = lineValue(mod.lines[usesIdx]!).value;
         if (usesVal !== undefined) tabletUses = usesVal;
         const other = mod.lines.filter((_, i) => i !== usesIdx);
         const effectLine = other[0];
-        const combinedId = effectLine ? tabletImplicitId(statKey(strip(effectLine)).replace(/\u2019/g, "'")) : undefined;
+        const combinedId = effectLine ? tabletImplicitId(statKey(stripLine(effectLine)).replace(/\u2019/g, "'")) : undefined;
         if (combinedId && effectLine) {
           lines.push({
             key: `m${m}l0`,
-            line: `${strip(effectLine)} (${strip(mod.lines[usesIdx]!)})`,
-            english: statKey(strip(effectLine)),
+            line: `${stripLine(effectLine)} (${stripLine(mod.lines[usesIdx]!)})`,
+            english: statKey(stripLine(effectLine)),
             group: "implicit",
             id: combinedId,
             value: usesVal ?? 0,
@@ -600,11 +614,17 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         if (other.length === 0) return;
       }
     }
-    mod.lines.forEach((line, l) => {
+    // Multi-line PoE2 stats (e.g. Unique mods wrapped across 2 lines in the tooltip) are stored joined in mod-data.
+    const modLines = (() => {
+      if (mod.lines.length < 2) return mod.lines;
+      const joinedEnglish = statKey(mod.lines.map(stripLine).join(" ")).replace(/\u2019/g, "'");
+      const joinedKind = /^allocates /.test(joinedEnglish) ? "explicit" : group === "implicit" ? "implicit" : "explicit";
+      const joinedMatch = relic ? relicStatId(joinedEnglish, data) : statId(joinedEnglish, joinedKind, localStat(joinedEnglish), data);
+      return joinedMatch.id ? [mod.lines.join(" ")] : mod.lines;
+    })();
+    modLines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
-      const bare = line
-        .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
-        .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|corrupted|augmented)\)$/i, "");
+      const bare = stripLine(line);
       if (group === "implicit" && /^\d+(?:\([^)]*\))?\s+uses? remaining$/i.test(bare)) {
         const v = lineValue(line).value;
         if (v !== undefined) tabletUses = v;
@@ -623,8 +643,9 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       const origin = id?.startsWith("explicit.") ? rawOrigin : undefined;
       const { value, range } = lineValue(line);
       if (!id) unknown.push(line);
+      const flag = value === undefined || (modLines.length === 1 && mod.lines.length >= 2 && isFlagOnlyStat(id));
       const same = id ? lines.find((x) => x.id === id && x.group === group && x.origin === origin) : undefined;
-      if (same && value !== undefined) {
+      if (same && !flag && value !== undefined) {
         same.sourceKeys = [...(same.sourceKeys ?? [same.key]), `m${m}l${l}`];
         same.value = round(same.value + value * sign);
         same.line += ` + ${line}`;
@@ -632,7 +653,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         same.tier = Math.min(same.tier ?? 99, mod.tier ?? 99);
         return;
       }
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, origin, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0 });
+      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, origin, value: flag ? 0 : (value ?? 0) * sign, flag, range: flag ? undefined : range, tier: mod.tier, reduced: sign < 0 });
     });
   });
 
