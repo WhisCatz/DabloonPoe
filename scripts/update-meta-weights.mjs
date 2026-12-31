@@ -368,40 +368,114 @@ async function main() {
   } else {
     const samplingStartedAt = Date.now();
     league = await resolveLeague(args.league, args.delayMs);
+    if (!args.explicitDivineRate) {
+      const liveRates = await fetchLiveCurrencyRates(league);
+      if (liveRates) {
+        Object.assign(currencyRates, liveRates);
+        console.log(
+          `Loaded live poe.ninja currency rates for ${league} (divine=${currencyRates.divine}ex${currencyRates.chaos ? `, chaos=${currencyRates.chaos}ex` : ""}).`,
+        );
+      }
+    }
     console.log(
-      `Sampling PoE2 league: ${league} (sample=${args.sampleSize}/band, delay=${args.delayMs}ms, divine=${args.divineRate}ex)...`,
+      `Sampling PoE2 league: ${league} (sample=${args.sampleSize}/band, delay=${args.delayMs}ms, divine=${currencyRates.divine}ex, pipelined search+fetch)...`,
     );
     const sampleOpts = { delayMs: args.delayMs, sampleSize: args.sampleSize, currencyRates };
 
-    for (const cat of CATEGORIES) {
-      try {
-        let highItems;
-        if (args.highMin > 0) {
-          highItems = await sampleBand(league, cat, "high", args.highMin, null, "exalted", sampleOpts);
-        } else {
-          // Prefer >= 2 Divine to avoid noisy 1-Div floor listings, with graceful early-league fallbacks.
-          // Pass minRequired so sparse results don't burn fetch quota before being discarded by the fallback.
-          highItems = await sampleBand(league, cat, "high", 2, null, "divine", sampleOpts, MIN_BAND_ITEMS);
-          if (highItems.length < MIN_BAND_ITEMS) {
-            highItems = await sampleBand(league, cat, "high", 1, null, "divine", sampleOpts, 5);
-          }
-          if (highItems.length < 5) {
-            highItems = await sampleBand(league, cat, "high", 40, null, "exalted", sampleOpts);
-          }
-        }
-        const midItems = await sampleBand(league, cat, "mid", 3, 20, "exalted", sampleOpts);
-        console.log(`  ${cat.itemClass}: ${highItems.length} high, ${midItems.length} mid`);
-        if (highItems.length || midItems.length) {
-          snapshotCategories[cat.itemClass] = [...highItems, ...midItems];
-        }
-      } catch (err) {
-        console.warn(`  Skipping ${cat.itemClass}: ${err.message}`);
+    const writeCheckpoint = () => {
+      if (!args.saveSnapshot) return;
+      const snapshot = {
+        version: 1,
+        league,
+        capturedAt: new Date(nowMs).toISOString(),
+        sampleSize: args.sampleSize,
+        currencyRates,
+        categories: snapshotCategories,
+      };
+      fs.writeFileSync(args.saveSnapshot, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+    };
+
+    // 2-lane producer/consumer: `search` and `fetch` have independent GGG rate-limit buckets,
+    // so running searches ahead of fetches overlaps their cooldowns with zero extra API load.
+    const fetchQueue = [];
+    let searchesDone = false;
+    let wakeConsumer = null;
+    const notifyConsumer = () => {
+      if (wakeConsumer) {
+        const fn = wakeConsumer;
+        wakeConsumer = null;
+        fn();
       }
-    }
+    };
+
+    const searchProducer = (async () => {
+      for (const cat of CATEGORIES) {
+        try {
+          let highSearch = null;
+          if (args.highMin > 0) {
+            highSearch = await findBandIds(league, cat, args.highMin, null, "exalted", sampleOpts);
+          } else {
+            // Prefer >= 2 Divine to avoid noisy 1-Div floor listings, with graceful early-league fallbacks.
+            highSearch = await findBandIds(league, cat, 2, null, "divine", sampleOpts, MIN_BAND_ITEMS);
+            if (!highSearch) {
+              highSearch = await findBandIds(league, cat, 1, null, "divine", sampleOpts, 5);
+            }
+            if (!highSearch) {
+              highSearch = await findBandIds(league, cat, 40, null, "exalted", sampleOpts);
+            }
+          }
+          const midSearch = await findBandIds(league, cat, 3, 20, "exalted", sampleOpts);
+          fetchQueue.push({ cat, highSearch, midSearch, queuedAt: Date.now() });
+          notifyConsumer();
+        } catch (err) {
+          console.warn(`  Skipping ${cat.itemClass} (search): ${err.message}`);
+        }
+      }
+      searchesDone = true;
+      notifyConsumer();
+    })();
+
+    const fetchConsumer = (async () => {
+      while (true) {
+        if (!fetchQueue.length) {
+          if (searchesDone) break;
+          await new Promise((resolve) => {
+            wakeConsumer = resolve;
+          });
+          continue;
+        }
+        const job = fetchQueue.shift();
+        const slotStart = Date.now();
+        try {
+          const highItems = job.highSearch
+            ? await fetchBandEntries(job.highSearch.searchId, job.highSearch.ids, job.cat, "high", sampleOpts)
+            : [];
+          const midItems = job.midSearch
+            ? await fetchBandEntries(job.midSearch.searchId, job.midSearch.ids, job.cat, "mid", sampleOpts)
+            : [];
+          const slotSec = Math.round((Date.now() - slotStart) / 1000);
+          console.log(`  ${job.cat.itemClass}: ${highItems.length} high, ${midItems.length} mid (${slotSec}s fetch)`);
+          if (highItems.length || midItems.length) {
+            snapshotCategories[job.cat.itemClass] = [...highItems, ...midItems];
+            writeCheckpoint();
+          }
+        } catch (err) {
+          console.warn(`  Skipping ${job.cat.itemClass} (fetch): ${err.message}`);
+        }
+      }
+    })();
+
+    await Promise.all([searchProducer, fetchConsumer]);
     const elapsedSec = Math.round((Date.now() - samplingStartedAt) / 1000);
+    const waitSummary = Object.entries(stats.waitMsByBucket)
+      .map(([k, ms]) => `${k}=${Math.round(ms / 1000)}s`)
+      .join(", ");
     console.log(
-      `Sampling finished in ${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s (429s: ${stats.rateLimitHits}, transient retries: ${stats.transientRetries}).`,
+      `Sampling finished in ${Math.floor(elapsedSec / 60)}m ${elapsedSec % 60}s (429s: ${stats.rateLimitHits}, transient retries: ${stats.transientRetries}${waitSummary ? `, waits: ${waitSummary}` : ""}).`,
     );
+    if (Object.keys(snapshotCategories).length === 0) {
+      throw new Error("Trade2 sampling produced 0 categories; aborting so empty weights are not published.");
+    }
   }
 
   let ninjaAnalysis = null;
