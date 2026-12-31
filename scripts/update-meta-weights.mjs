@@ -306,13 +306,27 @@ function stripAutoPromoted(map, prevAuto) {
   return base;
 }
 
-function buildSummaryMarkdown({ league, totalHighItems, totalMidItems, perSlotPromotions, globalPromotions }) {
+function buildSummaryMarkdown({
+  league,
+  totalHighItems,
+  totalMidItems,
+  perSlotPromotions,
+  globalPromotions,
+  currencyRates,
+  archetypes,
+  tradeSynergySlots,
+}) {
+  const topArch = (archetypes || [])
+    .slice(0, 5)
+    .map((a) => `${a.name} (${Math.round((a.share || 0) * 1000) / 10}%)`)
+    .join(", ");
   const lines = [
     `### League Meta Weights Summary (${league})`,
     "",
     `- **Scorer:** Ridge regression on \`log(price)\` (\`lambda = ${RIDGE_LAMBDA}\`, \`ilvl\` + \`extraSockets\` controls, seller dedup, \`indexed\` decay, roll-quality weighting)`,
-    `- **Sampled:** ${totalHighItems} high / ${totalMidItems} mid listings across ${perSlotPromotions.length} active slots`,
-    `- **Global promotions:** ${globalPromotions.length}`,
+    `- **Sampled:** ${totalHighItems} high / ${totalMidItems} mid listings across ${perSlotPromotions.length} active slots${currencyRates?.divine ? ` (\`1 Div = ${currencyRates.divine} Ex\`)` : ""}`,
+    `- **Global promotions:** ${globalPromotions.length}${tradeSynergySlots ? ` · **Trade2 synergy slots:** ${tradeSynergySlots}` : ""}`,
+    ...(topArch ? [`- **Top meta archetypes:** ${topArch}`] : []),
     "",
   ];
   if (globalPromotions.length) {
@@ -361,9 +375,12 @@ async function main() {
     const snap = JSON.parse(fs.readFileSync(args.fromSnapshot, "utf8"));
     league = args.league || snap.league || current.league || "Standard";
     nowMs = snap.capturedAt ? Date.parse(snap.capturedAt) || Date.now() : Date.now();
+    if (!args.explicitDivineRate && snap.currencyRates?.divine) {
+      Object.assign(currencyRates, snap.currencyRates);
+    }
     snapshotCategories = snap.categories || {};
     console.log(
-      `Loaded Trade2 snapshot from ${args.fromSnapshot} (league=${league}, slots=${Object.keys(snapshotCategories).length})...`,
+      `Loaded Trade2 snapshot from ${args.fromSnapshot} (league=${league}, slots=${Object.keys(snapshotCategories).length}, divine=${currencyRates.divine}ex)...`,
     );
   } else {
     const samplingStartedAt = Date.now();
@@ -395,11 +412,13 @@ async function main() {
       fs.writeFileSync(args.saveSnapshot, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
     };
 
-    // 2-lane producer/consumer: `search` and `fetch` have independent GGG rate-limit buckets,
-    // so running searches ahead of fetches overlaps their cooldowns with zero extra API load.
+    // 2-lane producer/consumer with backpressure: `search` and `fetch` have independent GGG
+    // rate-limit buckets, while capping the queue at 2 slots ensures searchIds stay fresh (<3 min).
+    const MAX_QUEUED_SLOTS = 2;
     const fetchQueue = [];
     let searchesDone = false;
     let wakeConsumer = null;
+    let wakeProducer = null;
     const notifyConsumer = () => {
       if (wakeConsumer) {
         const fn = wakeConsumer;
@@ -407,9 +426,21 @@ async function main() {
         fn();
       }
     };
+    const notifyProducer = () => {
+      if (wakeProducer) {
+        const fn = wakeProducer;
+        wakeProducer = null;
+        fn();
+      }
+    };
 
     const searchProducer = (async () => {
       for (const cat of CATEGORIES) {
+        while (fetchQueue.length >= MAX_QUEUED_SLOTS) {
+          await new Promise((resolve) => {
+            wakeProducer = resolve;
+          });
+        }
         try {
           let highSearch = null;
           if (args.highMin > 0) {
@@ -445,6 +476,7 @@ async function main() {
           continue;
         }
         const job = fetchQueue.shift();
+        notifyProducer();
         const slotStart = Date.now();
         try {
           const highItems = job.highSearch
@@ -545,7 +577,8 @@ async function main() {
 
     for (const [k, info] of ranked) {
       const rk = info.rank;
-      if (!classMap[k] || RANK_ORDER[rk] > RANK_ORDER[classMap[k]]) {
+      const effectiveBase = classMap[k] ?? curatedBaseline.global[k];
+      if (!effectiveBase || RANK_ORDER[rk] > RANK_ORDER[effectiveBase]) {
         classAuto[k] = classMap[k] ?? null;
         classMap[k] = rk;
         promotedList.push({ key: k, rank: rk, score: info.score });
@@ -598,6 +631,22 @@ async function main() {
     Object.assign(nextAutoGlobal, prevAutoGlobal);
   }
 
+  // Ensure no per-slot auto-promotion shadows or downgrades a higher/equal final global rank.
+  for (const [cls, autoMap] of Object.entries(nextAutoByClass)) {
+    const classMap = nextByClass[cls];
+    if (!classMap) continue;
+    for (const [k, prevBaseline] of Object.entries(autoMap)) {
+      const globalRank = nextGlobal[k];
+      const slotRank = classMap[k];
+      if (globalRank && slotRank && RANK_ORDER[slotRank] <= RANK_ORDER[globalRank]) {
+        if (prevBaseline === null) delete classMap[k];
+        else classMap[k] = prevBaseline;
+        delete autoMap[k];
+      }
+    }
+    if (!Object.keys(autoMap).length) delete nextAutoByClass[cls];
+  }
+
   const baseArchetypes = ninjaAnalysis?.archetypes?.length ? ninjaAnalysis.archetypes : current.archetypes;
   const nextArchetypes = ninjaClassShares ? applyLiveArchetypeShares(baseArchetypes, ninjaClassShares) : baseArchetypes;
   const tradeSynergyPairs = discoverTradeSynergyPairs(snapshotCategories, knownKeys);
@@ -638,6 +687,9 @@ async function main() {
       totalMidItems,
       perSlotPromotions,
       globalPromotions,
+      currencyRates,
+      archetypes: nextArchetypes,
+      tradeSynergySlots: Object.keys(tradeSynergyPairs).length,
     });
     fs.writeFileSync(args.summaryOut, md, "utf8");
     console.log(`Wrote refresh summary to ${args.summaryOut}`);

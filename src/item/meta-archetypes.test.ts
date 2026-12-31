@@ -78,6 +78,14 @@ describe("archetype-fit gear scoring", () => {
     ]);
     expect(physSpear.status).not.toBe("mixed");
     expect(physSpear.multiplier).toBeGreaterThanOrEqual(1);
+
+    const genericRing = evaluateArchetypeFit("Rings", [
+      { key: "adds # to # lightning damage to attacks", score: 150 },
+      { key: "# to maximum life", score: 100 },
+      { key: "#% to fire resistance", score: 100 },
+    ]);
+    expect(genericRing.status).toBe("neutral");
+    expect(genericRing.multiplier).toBe(1);
   });
 
   it("keeps itemScore and listingScore in strict parity under the Market Value preset", () => {

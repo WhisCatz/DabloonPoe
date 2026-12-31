@@ -205,8 +205,8 @@ export function evaluateArchetypeFit(
         }
       : undefined;
 
-  // Coherent meta fit: 3+ mods align with a single meta archetype with no conflicting build-specific high mods.
-  if (best.matchedCount >= 3 && best.offArchetypeHigh === 0 && best.matchedSpecific >= 1) {
+  // Coherent meta fit: 3+ mods (including >= 2 build-specific) align with a single meta archetype with no conflicting build-specific high mods.
+  if (best.matchedCount >= 3 && best.offArchetypeHigh === 0 && best.matchedSpecific >= 2) {
     const baseBoost = best.matchedCount >= 4 ? 1.1 : 1.06;
     const pairBoost = pairHits > 0 ? 0.02 : 0;
     const multiplier = Math.min(1.12, Math.round((baseBoost + pairBoost) * 100) / 100);
