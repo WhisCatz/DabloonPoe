@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modDataJson from "../data/mod-data.json";
 import { grantedSkill, parseItem, stripGrantedSkillNotes } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, defaultPicks, tradeRows } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, presetPicks, tradeRows } from "./trade";
 
 const modData = modDataJson as unknown as ModData;
 
@@ -120,16 +120,16 @@ describe("granted skills parsing and trade auto-ticking", () => {
     });
     expect(found.unknown.some((u) => u.includes("Blazing Vortex"))).toBe(false);
 
-    const picksAll = defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" });
+    const picksAll = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" });
     expect(picksAll[skillRow!.key]).toEqual({ checked: true, min: 17 });
 
-    const picksHigh = defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" });
+    const picksHigh = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" });
     expect(picksHigh[skillRow!.key]?.checked).toBe(false);
 
-    const picksOff = defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "off" });
+    const picksOff = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "off" });
     expect(picksOff[skillRow!.key]?.checked).toBe(false);
 
-    const picksUniqueNone = defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, uniqueTicks: "none", grantedSkillTicks: "all" });
+    const picksUniqueNone = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, uniqueTicks: "none", grantedSkillTicks: "all" });
     expect(picksUniqueNone[skillRow!.key]?.checked).toBe(false);
   });
 
@@ -146,10 +146,10 @@ describe("granted skills parsing and trade auto-ticking", () => {
     expect(skillRow?.target.id).toBe("skill.malice");
     expect(skillRow?.value).toBe(19);
 
-    expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" })[skillRow!.key]).toEqual({ checked: true, min: 19 });
-    expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" })[skillRow!.key]).toEqual({ checked: true, min: 19 });
-    expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "off" })[skillRow!.key]?.checked).toBe(false);
-    expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" }, "base")[skillRow!.key]?.checked).toBe(false);
+    expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" })[skillRow!.key]).toEqual({ checked: true, min: 19 });
+    expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" })[skillRow!.key]).toEqual({ checked: true, min: 19 });
+    expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "off" })[skillRow!.key]?.checked).toBe(false);
+    expect(presetPicks(found, "base", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" })[skillRow!.key]?.checked).toBe(false);
   });
 
   it("leaves Raise Shield and Parry visible-but-unticked unless grantedSkillTicks is all-with-shields", () => {
@@ -158,9 +158,9 @@ describe("granted skills parsing and trade auto-ticking", () => {
       const skillRow = found.rows.find((r) => r.group === "skill");
       expect(skillRow).toBeDefined();
 
-      expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" })[skillRow!.key]?.checked).toBe(false);
-      expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" })[skillRow!.key]?.checked).toBe(false);
-      expect(defaultPicks(found, { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all-with-shields" })[skillRow!.key]).toEqual({ checked: true, min: 20 });
+      expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all" })[skillRow!.key]?.checked).toBe(false);
+      expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "high" })[skillRow!.key]?.checked).toBe(false);
+      expect(presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, grantedSkillTicks: "all-with-shields" })[skillRow!.key]).toEqual({ checked: true, min: 20 });
     }
   });
 });
