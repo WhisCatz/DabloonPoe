@@ -179,3 +179,44 @@ describe("dual-signal Trade2 + poe.ninja blending", () => {
     expect(blended.get("#% increased cast speed")?.source).toBe("blended");
   });
 });
+
+describe("poe.ninja build-index-state live ascendancy shares", () => {
+  it("extracts active softcore league classShares and updates bundled archetype shares", async () => {
+    const { parseBuildIndexState, applyLiveArchetypeShares } = await import("./poe-ninja-builds-lib.mjs");
+    const parsed = parseBuildIndexState({
+      leagueBuilds: [
+        {
+          leagueName: "Hardcore Conquerors",
+          leagueUrl: "conquerors-hc",
+          total: 500,
+          statistics: [{ class: "Titan", count: 500 }],
+        },
+        {
+          leagueName: "Conquerors of Wraeclast",
+          leagueUrl: "conquerors",
+          total: 1000,
+          statistics: [
+            { class: "Deadeye", count: 250 },
+            { class: "Stormweaver", count: 150 },
+            { class: "Titan", count: 100 },
+          ],
+        },
+      ],
+    });
+    expect(parsed.league).toBe("Conquerors of Wraeclast");
+    expect(parsed.classShares.Deadeye).toBeCloseTo(0.5, 3);
+    expect(parsed.classShares.Stormweaver).toBeCloseTo(0.3, 3);
+
+    const updated = applyLiveArchetypeShares(
+      [
+        { id: "stormweaver-spark", ascendancy: "Stormweaver", share: 0.16 },
+        { id: "deadeye-la", ascendancy: "Deadeye", share: 0.14 },
+      ],
+      parsed.classShares,
+    );
+    expect(updated[0].id).toBe("deadeye-la");
+    expect(updated[0].share).toBeCloseTo(0.5, 3);
+    expect(updated[1].share).toBeCloseTo(0.3, 3);
+  });
+});
+

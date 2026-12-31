@@ -192,6 +192,97 @@ export function parseBuildOverview(payload) {
 }
 
 /**
+ * Parses `poe.ninja`'s public `build-index-state` response to extract the active league's
+ * snapshot metadata and live per-ascendancy population shares (`classShares: Record<string, number>`).
+ */
+export function parseBuildIndexState(payload, explicitLeague = "") {
+  const leagues = Array.isArray(payload?.leagueBuilds) ? payload.leagueBuilds : [];
+  const snapshots = Array.isArray(payload?.snapshotVersions) ? payload.snapshotVersions : [];
+
+  const matchLeague = (entry) => {
+    const name = String(entry?.leagueName || entry?.name || "").toLowerCase();
+    const url = String(entry?.leagueUrl || entry?.url || "").toLowerCase();
+    if (explicitLeague) {
+      const target = explicitLeague.toLowerCase();
+      return name === target || url === target || url === target.replace(/\s+/g, "-");
+    }
+    return !/hardcore|ssf|standard|ruthless/i.test(name);
+  };
+
+  const leagueBuild =
+    leagues.find((l) => matchLeague(l) && (!l.type || l.type === "exp")) ||
+    leagues.find(matchLeague) ||
+    leagues[0] ||
+    null;
+
+  const snap =
+    snapshots.find((s) => s.type === "exp" && matchLeague(s)) ||
+    snapshots.find((s) => s.type === "exp") ||
+    snapshots[0] ||
+    null;
+
+  // Extract live ascendancy population shares from `statistics` (supports both count and percentage fields).
+  const rawStats = Array.isArray(leagueBuild?.statistics)
+    ? leagueBuild.statistics
+    : Array.isArray(payload?.statistics)
+      ? payload.statistics
+      : [];
+
+  const classShares = {};
+  let totalCount = 0;
+  for (const s of rawStats) {
+    const cls = String(s?.class || s?.ascendancy || s?.name || "").trim();
+    if (!cls) continue;
+    if (typeof s.percentage === "number" && Number.isFinite(s.percentage) && s.percentage > 0) {
+      classShares[cls] = s.percentage > 1 ? s.percentage / 100 : s.percentage;
+    } else if (typeof s.count === "number" && Number.isFinite(s.count) && s.count > 0) {
+      classShares[cls] = s.count;
+      totalCount += s.count;
+    }
+  }
+  if (totalCount > 0) {
+    for (const cls of Object.keys(classShares)) {
+      classShares[cls] = Math.round((classShares[cls] / totalCount) * 10000) / 10000;
+    }
+  }
+
+  return {
+    league: explicitLeague || leagueBuild?.leagueName || snap?.name || "Standard",
+    overview: leagueBuild?.leagueUrl || snap?.url || (explicitLeague ? explicitLeague.toLowerCase().replace(/\s+/g, "-") : "standard"),
+    version: snap?.version || "",
+    snapshotName: snap?.snapshotName || "",
+    totalCharacters: Number(leagueBuild?.total || totalCount) || 0,
+    classShares,
+  };
+}
+
+/**
+ * Updates bundled archetype `share` values using live per-ascendancy population shares
+ * from `poe.ninja`'s public `build-index-state` API, splitting evenly if multiple archetypes
+ * share the same ascendancy.
+ */
+export function applyLiveArchetypeShares(archetypes, classShares) {
+  if (!Array.isArray(archetypes) || !archetypes.length || !classShares || !Object.keys(classShares).length) {
+    return archetypes;
+  }
+  const byLower = new Map(Object.entries(classShares).map(([k, v]) => [k.toLowerCase(), v]));
+  const ascCounts = new Map();
+  for (const a of archetypes) {
+    const key = String(a.ascendancy || "").toLowerCase();
+    ascCounts.set(key, (ascCounts.get(key) || 0) + 1);
+  }
+  return archetypes
+    .map((a) => {
+      const key = String(a.ascendancy || "").toLowerCase();
+      const liveShare = byLower.get(key);
+      if (typeof liveShare !== "number" || !Number.isFinite(liveShare) || liveShare <= 0) return a;
+      const split = ascCounts.get(key) || 1;
+      return { ...a, share: Math.round((liveShare / split) * 1000) / 1000 };
+    })
+    .sort((a, b) => (b.share || 0) - (a.share || 0));
+}
+
+/**
  * Groups a ladder roster into `Ascendancy + Main Skill` archetypes and selects a stratified
  * sample of top characters per archetype (highest level first) to avoid over-sampling one build.
  */
