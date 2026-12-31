@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Polite offline maintainer script to capture a stratified `poe.ninja` PoE2 ladder build snapshot
- * for DabloonPoe's dual-signal meta stat-weighting & archetype-fit gear scoring pipeline.
+ * Polite offline maintainer script to capture live `poe.ninja` PoE2 build meta telemetry
+ * (`build-index-state` ascendancy shares, plus optional character sampling when `--with-characters`
+ * is passed) for DabloonPoe's dual-signal meta stat-weighting & archetype-fit scoring pipeline.
  *
  * Usage:
  *   node scripts/fetch-poe-ninja-builds.mjs [--league "Conquerors of Wraeclast"]
- *     [--max-archetypes 12] [--per-archetype 25] [--delay-ms 600]
+ *     [--with-characters] [--max-archetypes 12] [--per-archetype 25] [--delay-ms 600]
  *     [--out ninja-builds-snapshot.json]
  *
  * The resulting snapshot JSON can be passed directly to:
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildBaseClassMap,
   extractCharacterSnapshot,
+  parseBuildIndexState,
   parseBuildOverview,
   selectStratifiedSample,
 } from "./poe-ninja-builds-lib.mjs";
@@ -26,12 +28,14 @@ import { GGG_USER_AGENT } from "./user-agent.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const MOD_DATA_PATH = path.join(ROOT, "src", "data", "mod-data.json");
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
   const args = {
     league: "",
+    withCharacters: false,
     maxArchetypes: 12,
     perArchetype: 25,
     delayMs: 600,
@@ -40,6 +44,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--league" && argv[i + 1]) args.league = argv[++i];
+    else if (a === "--with-characters") args.withCharacters = true;
     else if (a === "--max-archetypes" && argv[i + 1]) args.maxArchetypes = Math.max(1, Math.min(24, Number(argv[++i]) || 12));
     else if (a === "--per-archetype" && argv[i + 1]) args.perArchetype = Math.max(3, Math.min(60, Number(argv[++i]) || 25));
     else if (a === "--delay-ms" && argv[i + 1]) args.delayMs = Math.max(250, Number(argv[++i]) || 600);
@@ -50,6 +55,7 @@ function parseArgs(argv) {
 
 async function fetchJson(url, delayMs = 600) {
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       "User-Agent": GGG_USER_AGENT,
       Accept: "application/json",
@@ -65,40 +71,27 @@ async function fetchJson(url, delayMs = 600) {
 }
 
 /**
- * Resolves the active `poe.ninja` PoE2 builds index snapshot version & league slug.
- * Falls back cleanly across known `poe.ninja` index-state endpoints.
+ * Resolves the active `poe.ninja` PoE2 build-index-state (public API) with live ascendancy shares.
  */
 async function resolveNinjaIndex(explicitLeague, delayMs) {
   const stateUrls = [
-    "https://poe.ninja/poe2/api/data/index-state",
-    "https://poe.ninja/api/data/index-state",
+    "https://poe.ninja/poe2/api/data/build-index-state",
+    "https://poe.ninja/api/data/build-index-state",
   ];
-  let state = null;
+  let lastErr = null;
   for (const url of stateUrls) {
     try {
-      state = await fetchJson(url, delayMs);
-      if (state) break;
-    } catch {
-      // Try next candidate endpoint.
+      const payload = await fetchJson(url, delayMs);
+      if (payload) {
+        const parsed = parseBuildIndexState(payload, explicitLeague);
+        return { ...parsed, endpoint: url };
+      }
+    } catch (err) {
+      lastErr = err;
+      console.warn(`  ${url} -> ${err.message}`);
     }
   }
-  const snapshots = state?.snapshotVersions || [];
-  const match = explicitLeague
-    ? snapshots.find(
-        (s) =>
-          s.type === "exp" &&
-          (String(s.name || "").toLowerCase() === explicitLeague.toLowerCase() ||
-            String(s.url || "").toLowerCase() === explicitLeague.toLowerCase()),
-      )
-    : snapshots.find((s) => s.type === "exp" && !/hardcore|ssf|standard/i.test(String(s.name || "")));
-
-  const picked = match || snapshots.find((s) => s.type === "exp") || snapshots[0] || null;
-  return {
-    league: explicitLeague || picked?.name || "Standard",
-    overview: picked?.url || (explicitLeague ? explicitLeague.toLowerCase().replace(/\s+/g, "-") : "standard"),
-    version: picked?.version || "",
-    snapshotName: picked?.snapshotName || "",
-  };
+  throw lastErr || new Error("Could not reach poe.ninja build-index-state.");
 }
 
 async function fetchOverviewRoster(indexInfo, delayMs) {
@@ -140,47 +133,60 @@ async function fetchCharacterDetail(indexInfo, ch, delayMs) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const modData = JSON.parse(fs.readFileSync(MOD_DATA_PATH, "utf8"));
-  const baseClassMap = buildBaseClassMap(modData);
-
   const indexInfo = await resolveNinjaIndex(args.league, args.delayMs);
-  console.log(`Resolved poe.ninja PoE2 builds index: league=${indexInfo.league}, overview=${indexInfo.overview}`);
+  const classCount = Object.keys(indexInfo.classShares).length;
+  console.log(
+    `Resolved poe.ninja build-index-state from ${indexInfo.endpoint}: league=${indexInfo.league}, overview=${indexInfo.overview}, classes=${classCount}`,
+  );
 
-  const { roster, endpoint } = await fetchOverviewRoster(indexInfo, args.delayMs);
-  console.log(`Loaded ${roster.length} ladder characters from ${endpoint}`);
-
-  const { archetypes, sample } = selectStratifiedSample(roster, {
-    maxArchetypes: args.maxArchetypes,
-    maxPerArchetype: args.perArchetype,
-  });
-  console.log(`Selected ${sample.length} characters across ${archetypes.length} top archetypes.`);
-
+  let rosterSize = indexInfo.totalCharacters || 0;
+  let archetypes = [];
   const characters = [];
-  let failures = 0;
-  for (const ch of sample) {
+
+  if (args.withCharacters) {
     try {
-      const detail = await fetchCharacterDetail(indexInfo, ch, args.delayMs);
-      const snap = extractCharacterSnapshot(detail, baseClassMap, ch);
-      if (snap.items.length > 0) characters.push(snap);
+      const modData = JSON.parse(fs.readFileSync(MOD_DATA_PATH, "utf8"));
+      const baseClassMap = buildBaseClassMap(modData);
+      const { roster, endpoint } = await fetchOverviewRoster(indexInfo, args.delayMs);
+      rosterSize = roster.length;
+      console.log(`Loaded ${roster.length} ladder characters from ${endpoint}`);
+
+      const sampled = selectStratifiedSample(roster, {
+        maxArchetypes: args.maxArchetypes,
+        maxPerArchetype: args.perArchetype,
+      });
+      archetypes = sampled.archetypes;
+      let failures = 0;
+      for (const ch of sampled.sample) {
+        try {
+          const detail = await fetchCharacterDetail(indexInfo, ch, args.delayMs);
+          const snap = extractCharacterSnapshot(detail, baseClassMap, ch);
+          if (snap.items.length > 0) characters.push(snap);
+        } catch (err) {
+          failures += 1;
+          if (failures <= 5) console.warn(`  Skipping ${ch.name} (${ch.archetypeName}): ${err.message}`);
+        }
+      }
+      console.log(`Sampled ${characters.length} character details (${failures} skipped).`);
     } catch (err) {
-      failures += 1;
-      if (failures <= 5) console.warn(`  Skipping ${ch.name} (${ch.archetypeName}): ${err.message}`);
+      console.warn(`Character sampling unavailable (${err.message}); keeping live classShares from build-index-state.`);
     }
   }
 
   const snapshot = {
     version: 1,
-    source: "poe.ninja-builds",
+    source: "poe.ninja-build-index-state",
     league: indexInfo.league,
     capturedAt: new Date().toISOString(),
-    rosterSize: roster.length,
+    rosterSize,
+    classShares: indexInfo.classShares,
     archetypeSummary: archetypes,
     characters,
   };
 
   fs.writeFileSync(args.out, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
   console.log(
-    `Saved poe.ninja builds snapshot to ${args.out} (${characters.length} characters across ${archetypes.length} archetypes, ${failures} skipped).`,
+    `Saved poe.ninja snapshot to ${args.out} (${classCount} ascendancy shares, ${characters.length} sampled characters).`,
   );
 }
 

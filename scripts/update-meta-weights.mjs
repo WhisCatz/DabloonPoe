@@ -31,7 +31,7 @@ import {
   knownModKeys,
   scoreRidgeLogPrice,
 } from "./meta-weights-lib.mjs";
-import { analyzeNinjaBuilds, blendTradeAndNinjaSlot } from "./poe-ninja-builds-lib.mjs";
+import { analyzeNinjaBuilds, applyLiveArchetypeShares, blendTradeAndNinjaSlot } from "./poe-ninja-builds-lib.mjs";
 import { GGG_USER_AGENT } from "./user-agent.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -121,6 +121,7 @@ async function fetchJson(url, options = {}, bucket = "default", fallbackDelayMs 
     try {
       res = await fetch(url, {
         ...options,
+        signal: options.signal ?? AbortSignal.timeout(30_000),
         headers: {
           "User-Agent": GGG_USER_AGENT,
           Accept: "application/json",
@@ -365,10 +366,17 @@ async function main() {
 
   let ninjaAnalysis = null;
   let ninjaCharCount = 0;
+  let ninjaClassShares = null;
   if (args.ninjaSnapshot) {
     if (fs.existsSync(args.ninjaSnapshot)) {
       const ninjaSnap = JSON.parse(fs.readFileSync(args.ninjaSnapshot, "utf8"));
       ninjaCharCount = Array.isArray(ninjaSnap.characters) ? ninjaSnap.characters.length : 0;
+      if (ninjaSnap.classShares && Object.keys(ninjaSnap.classShares).length > 0) {
+        ninjaClassShares = ninjaSnap.classShares;
+        console.log(
+          `Loaded poe.ninja build-index-state classShares (${Object.keys(ninjaClassShares).length} ascendancies).`,
+        );
+      }
       if (ninjaCharCount > 0) {
         ninjaAnalysis = analyzeNinjaBuilds(ninjaSnap.characters, knownKeys, rangeIndex);
         console.log(
@@ -476,19 +484,21 @@ async function main() {
     Object.assign(nextAutoGlobal, prevAutoGlobal);
   }
 
-  const nextArchetypes = ninjaAnalysis?.archetypes?.length ? ninjaAnalysis.archetypes : current.archetypes;
+  const baseArchetypes = ninjaAnalysis?.archetypes?.length ? ninjaAnalysis.archetypes : current.archetypes;
+  const nextArchetypes = ninjaClassShares ? applyLiveArchetypeShares(baseArchetypes, ninjaClassShares) : baseArchetypes;
   const nextSynergyPairs =
     ninjaAnalysis && Object.keys(ninjaAnalysis.synergyPairs || {}).length > 0
       ? ninjaAnalysis.synergyPairs
       : current.synergyPairs;
 
   const hasAuto = Object.keys(nextAutoGlobal).length > 0 || Object.keys(nextAutoByClass).length > 0;
+  const hasNinja = ninjaCharCount > 0 || Boolean(ninjaClassShares);
   const nextSource =
-    totalHighItems >= 40 && ninjaCharCount > 0
+    totalHighItems >= 40 && hasNinja
       ? "trade2-ridge+poe-ninja"
       : totalHighItems >= 40
         ? "trade2-ridge"
-        : ninjaCharCount > 0
+        : hasNinja
           ? "poe-ninja-builds"
           : current.source || "curated-baseline";
 
