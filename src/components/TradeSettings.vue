@@ -3,7 +3,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { DEFAULT_TRADE_OPTIONS, SALE_TYPES, type AlwaysTick } from "../item/trade";
+import { DEFAULT_TRADE_OPTIONS, SALE_TYPES, type AlwaysTick, type GrantedSkillTicks } from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
 import TradeAccountSettings from "./TradeAccountSettings.vue";
@@ -219,6 +219,21 @@ onUnmounted(() => unlisten?.());
             <option value="rolled">{{ t("Rolled values only") }}</option>
             <option value="all">{{ t("All modifiers") }}</option>
             <option value="none">{{ t("None (name only)") }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">{{ t("Granted skills") }}</span>
+          <span class="setting-desc">{{ t("Which leveled granted skills start ticked on price checks.") }}</span>
+        </div>
+        <div class="setting-control">
+          <select :value="trade().grantedSkillTicks ?? 'all'" :aria-label="t('Granted skills')" @change="update({ grantedSkillTicks: ($event.target as HTMLSelectElement).value as GrantedSkillTicks })">
+            <option value="all">{{ t("All leveled (except shields)") }}</option>
+            <option value="high">{{ t("Level 19+ only") }}</option>
+            <option value="all-with-shields">{{ t("All leveled (including shields)") }}</option>
+            <option value="off">{{ t("Off") }}</option>
           </select>
         </div>
       </div>

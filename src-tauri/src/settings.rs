@@ -609,11 +609,13 @@ pub struct TradeSettings {
     pub auto_tick_rank: String,
     /// Currency highlighted in the Estimated Value hover popover ("chaos", "exalted", "annul", or "none").
     pub highlight_conversion: String,
+    /// Which leveled granted skills start ticked: "all" (except shields), "high" (Level 19+), "all-with-shields", or "off".
+    pub granted_skill_ticks: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into(), granted_skill_ticks: "all".into() }
     }
 }
 

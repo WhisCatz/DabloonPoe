@@ -4,7 +4,7 @@ import type { Theme } from "./theme";
 import { invoke } from "@tauri-apps/api/core";
 import { LIT_PANE, readable } from "./readable-color";
 import type { ItemRules } from "./item/item-rules";
-import type { AlwaysTick, RarityFilter, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
+import type { AlwaysTick, GrantedSkillTicks, RarityFilter, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
 
 export interface Binding {
   /**
@@ -203,7 +203,7 @@ export interface Settings {
   /** Currency prices from poe.ninja: league ("" = current softcore league) and units shown. */
   prices: { enabled: boolean; league: string; units: ("exalted" | "chaos" | "divine")[] };
   /** "Search on the trade site": same base or any item of its kind, lowest value searched (% of the item's), which listings. */
-  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; poesessid?: string; accountPromptDismissed?: boolean; rarityFilter: RarityFilter; relaxStep?: number; showEstimate?: boolean; autoSearch?: boolean; autoOpenComplex?: boolean; autoTickPremium?: boolean; autoTickRank?: "off" | "S+" | "S" | "A"; highlightConversion?: "chaos" | "exalted" | "annul" | "none" };
+  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; grantedSkillTicks?: GrantedSkillTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; poesessid?: string; accountPromptDismissed?: boolean; rarityFilter: RarityFilter; relaxStep?: number; showEstimate?: boolean; autoSearch?: boolean; autoOpenComplex?: boolean; autoTickPremium?: boolean; autoTickRank?: "off" | "S+" | "S" | "A"; highlightConversion?: "chaos" | "exalted" | "annul" | "none" };
   /** Order of the option sections (ids); missing ones go last. */
   optionsOrder: string[];
   /** Option sections the user collapsed. */

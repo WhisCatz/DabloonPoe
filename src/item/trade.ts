@@ -5,7 +5,7 @@
 import tradeData from "../data/trade-data.json";
 import { classLabel, statKey } from "./stat-key";
 import { readInstilled } from "./instilling";
-import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
+import { affixSlots, isSimpleCopy, stripGrantedSkillNotes, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, isRelic, type ModData, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
@@ -48,6 +48,8 @@ export interface TradeOptions {
   totals: TotalsMode;
   /** A unique's lines ticked at first: the rolled ones (they tell copies apart), all of them, or none. */
   uniqueTicks: UniqueTicks;
+  /** Which leveled granted skills start ticked: all (except shields), Level 19+ only, all including shields, or off. */
+  grantedSkillTicks?: GrantedSkillTicks;
   /** Rows ticked whatever the tiers of their modifiers. */
   alwaysTick: AlwaysTick[];
   /** Rows ticked at first: as the settings above say, or all / none of them (overriding them). */
@@ -82,6 +84,9 @@ export interface FlexibleMods {
 }
 
 export type TotalsMode = "total" | "mods" | "both";
+export type GrantedSkillTicks = "all" | "high" | "all-with-shields" | "off";
+/** Innate defensive weapon/shield skills whose level rarely drives price (left visible-but-unticked by default). */
+export const SHIELD_INNATE_SKILLS = new Set(["skill.shield_block", "skill.parry"]);
 export type SearchRarity = "any" | "normal" | "magic" | "rare";
 /** "normal-magic": the item's own when it is Normal or Magic, else no filter. "none": every rarity but
  *  unique. "item": the item's own, Rare included. */
@@ -160,6 +165,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   listings: 10,
   totals: "both",
   uniqueTicks: "rolled",
+  grantedSkillTicks: "all",
   alwaysTick: ["defences", "resistances", "life", "dps", "edps"],
   startTicks: "settings",
   account: "",
@@ -634,10 +640,15 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
   const extra = (prefix: string, group: "skill" | "rune" | "enchant", list: string[] | undefined, kind: "explicit" | "rune" | "enchant", forceOrigin?: ModOrigin) =>
     (list ?? []).forEach((line, l) => {
-      const english = statKey(line).replace(/’/g, "'");
-      const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
-      const { value, range } = lineValue(line);
-      if (!id) return unknown.push(line);
+      const lookupLine = prefix === "skill" ? stripGrantedSkillNotes(line) : line;
+      const english = statKey(lookupLine).replace(/’/g, "'");
+      const { id, sign, alts } = kind === "enchant" ? enchantId(lookupLine, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
+      const { value, range } = lineValue(lookupLine);
+      if (!id) {
+        // Innate level-less weapon skills (e.g. "Grants Skill: Spear Throw") have no Trade2 stat filter; don't spam the unknown banner.
+        if (prefix === "skill" && value === undefined) return;
+        return unknown.push(line);
+      }
       const isCorruptedEnchant = kind === "enchant" && (forceOrigin === "corrupted" || (item.corrupted && !readInstilled(line)));
       const origin: ModOrigin | undefined = isCorruptedEnchant ? "corrupted" : forceOrigin;
       const explicitId = isCorruptedEnchant ? statId(english, "explicit", localStat(english), data).id : undefined;
@@ -991,18 +1002,26 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     });
   const isWaystone = found.category === "map.waystone";
   const isNormalBase = found.craftable && found.rarity === "Normal";
+  const grantedSkillMode: GrantedSkillTicks = options.grantedSkillTicks ?? "all";
+  const grantedSkillTicked = (r: TradeRow): boolean => {
+    if (r.group !== "skill" || r.flag || r.target.id.includes("|")) return false;
+    if (grantedSkillMode === "off") return false;
+    if (grantedSkillMode !== "all-with-shields" && SHIELD_INNATE_SKILLS.has(r.target.id)) return false;
+    if (grantedSkillMode === "high") return r.value >= 19;
+    return true;
+  };
   for (const r of found.rows) {
     let checked = false;
     if (preset !== "base" && found.unique) {
       // A unique: its name fixes the item, so the lines whose value was rolled are what tell copies apart.
-      // Granted skills and runes stay unticked (runes can be swapped).
+      // Runes stay unticked (runes can be swapped); leveled granted skills follow grantedSkillTicks unless uniqueTicks is "none".
       const ticks = preset === "exact" ? "all" : (options.uniqueTicks ?? "rolled");
       // Its implicits too: a unique's implicit can be rolled ("Has 1(1-2) Charm Slot").
       const line = (x: TradeRow) =>
         (x.group === "unique" || x.group === "implicit" || (x.group === "enchant" && preset === "exact")) &&
         (ticks === "all" || (ticks === "rolled" && !!x.range && x.range[0] !== x.range[1]));
       // Totals, defences and DPS follow the same option as on other items.
-      checked = r.parts ? totalTicked(r, line) : line(r) && ownRow(r);
+      checked = r.parts ? totalTicked(r, line) : (line(r) && ownRow(r)) || (ticks !== "none" && grantedSkillTicked(r));
     } else if (preset !== "base" && isWaystone && preset === "similar") {
       // Waystones: price-check by # Modifiers (and Tier/Base) by default, not by the 8 random map mods.
       checked = r.key === "t-pseudo_number_of_affix_mods";
@@ -1015,6 +1034,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         checked = preset === "exact" && !(r.target.id === "map_tier" && options.sameBase) && !(r.target.id === "map_revives" && r.value === 0);
       } else if (r.group === "skill" && r.target.id.includes("|")) {
         checked = true;
+      } else if (r.group === "skill") {
+        checked = grantedSkillTicked(r);
       } else if (r.group === "enchant") {
         checked = true;
       } else if (r.group === "implicit") {
