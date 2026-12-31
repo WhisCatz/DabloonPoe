@@ -222,11 +222,13 @@ describe("unique with runes and a granted skill", () => {
 
   it("ticks the rolled lines, all of them, or none, as the options say", () => {
     const rolled = ["181(150-200)% increased Evasion and Energy Shield", "+24(23-29)% to Chaos Resistance"];
-    expect(ticked({})).toEqual(rolled);
+    const granted = "Grants Skill: Level 17 Withering Presence";
+    expect(ticked({})).toEqual([...rolled, granted]);
+    expect(ticked({ grantedSkillTicks: "off" })).toEqual(rolled);
     expect(ticked({ uniqueTicks: "none" })).toEqual([]);
-    // "All": every modifier line the trade site knows, never the runes or the skill.
-    expect(ticked({ uniqueTicks: "all" })).toEqual(expect.arrayContaining(rolled));
-    expect(ticked({ uniqueTicks: "all" }).some((l) => l.includes("(rune)") || l.startsWith("+75") || l.startsWith("Grants"))).toBe(false);
+    // "All": every modifier line the trade site knows and leveled granted skills, never the runes.
+    expect(ticked({ uniqueTicks: "all" })).toEqual(expect.arrayContaining([...rolled, granted]));
+    expect(ticked({ uniqueTicks: "all" }).some((l) => l.includes("(rune)") || l.startsWith("+75"))).toBe(false);
   });
 
   it("ticks the defences and totals of the rolled lines, as on other items", () => {
@@ -237,7 +239,7 @@ describe("unique with runes and a granted skill", () => {
   it("keeps granted skill min at its exact integer level even when minPercent < 100", () => {
     const skillRow = row("Grants Skill");
     const picks = presetPicks(found, "similar", { ...OPTIONS, minPercent: 85 });
-    expect(picks[skillRow.key]).toEqual({ checked: false, min: 17 });
+    expect(picks[skillRow.key]).toEqual({ checked: true, min: 17 });
   });
 });
 

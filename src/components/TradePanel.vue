@@ -303,7 +303,7 @@ const isGroupOpen = (id: RowGroup) => !isCollapsible(id) || !!groupOpen.value[id
 function syncGroupOpen() {
   const next: Record<string, boolean> = {};
   for (const id of COLLAPSIBLE_GROUPS) {
-    next[id] = id === "waystone" || id === "prefix" || id === "suffix" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
+    next[id] = id === "waystone" || id === "prefix" || id === "suffix" || id === "skill" || found.value.rows.some((r) => r.group === id && picks.value[r.key]?.checked);
   }
   groupOpen.value = next;
 }
@@ -392,8 +392,8 @@ const groups = computed(() =>
 /** Sockets promoted inline under Item Level; Total Augment Sockets lives in Filters & Currency. */
 const socketRow = computed(() => found.value.rows.find((r) => r.key === "s-rune_sockets"));
 const totalSocketRow = computed(() => found.value.rows.find((r) => r.key === "s-total_augment_sockets"));
-/** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes stay always visible). */
-const SECONDARY_GROUPS = new Set<RowGroup>(["implicit", "rune", "enchant", "skill"]);
+/** Secondary umbrella groups hidden by default when unticked (Pseudo, Prefixes, Suffixes, Granted skills stay always visible). */
+const SECONDARY_GROUPS = new Set<RowGroup>(["implicit", "rune", "enchant"]);
 const secondaryGroups = computed(() => groups.value.filter((g) => SECONDARY_GROUPS.has(g.id)));
 const hiddenSecondaryGroups = computed(() =>
   showSecondary.value ? [] : secondaryGroups.value.filter((g) => groupCheckedCount(g.rows) === 0),

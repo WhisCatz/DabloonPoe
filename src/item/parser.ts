@@ -118,15 +118,21 @@ export interface ParsedItem {
 const SKILL_LINE = /^(?:Grants Skill|Conf[èe]re la comp[ée]tence|Octroie l['’]Aptitude|Otorga la habilidad)\s*:\s*(.+)$/i;
 const SKILL_LEVEL = /^(?:Level|Niveau|Nivel)\s+(\d+)\s+(.+)$/i;
 const SKILL_LEVEL_LAST = /^(.+?) de nivel (\d+)(\s*\([^)]*\))?$/i;
+const SKILL_NOTE = /\s*\((?:Max Level \d+|augmented|implicit|implicite|corrupted)\)\s*$/i;
+/** Removes trailing PoE2 tooltips annotations like `(Max Level 18)` or `(augmented)` from a granted skill line. */
+export function stripGrantedSkillNotes(line: string): string {
+  let out = line.trim();
+  while (SKILL_NOTE.test(out)) out = out.replace(SKILL_NOTE, "").trim();
+  return out;
+}
 /** The skill a line grants and its level; `level` undefined when the line has none. */
 export function grantedSkill(line: string): { name: string; level?: number } | undefined {
-  const said = SKILL_LINE.exec(line)?.[1];
+  const said = SKILL_LINE.exec(stripGrantedSkillNotes(line))?.[1];
   if (!said) return undefined;
   const first = SKILL_LEVEL.exec(said);
   if (first) return { name: first[2]!, level: Number(first[1]) };
   const last = SKILL_LEVEL_LAST.exec(said);
-  // "(augmented)" stays with the name, as when the level comes first.
-  return last ? { name: last[1]! + (last[3] ?? ""), level: Number(last[2]) } : { name: said };
+  return last ? { name: stripGrantedSkillNotes(last[1]!), level: Number(last[2]) } : { name: said };
 }
 /** The same line at another level, in its own language. */
 export const withSkillLevel = (line: string, level: number) => line.replace(/((?:Level|Niveau|Nivel)\s+)\d+/i, `$1${level}`);
