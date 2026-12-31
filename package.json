@@ -8,9 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run",
-    "data": "node scripts/build-mod-data.mjs",
-    "data:trade": "node scripts/build-trade-data.mjs"
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
