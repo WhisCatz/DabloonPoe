@@ -27,6 +27,7 @@ import {
   buildModRangeIndex,
   computeGlobalRidgeRanks,
   createRateLimiter,
+  discoverTradeSynergyPairs,
   extractSnapshotEntry,
   knownModKeys,
   scoreRidgeLogPrice,
@@ -78,6 +79,7 @@ function parseArgs(argv) {
     delayMs: 2000,
     sampleSize: DEFAULT_SAMPLE_SIZE,
     divineRate: DEFAULT_CURRENCY_RATES.divine,
+    explicitDivineRate: false,
     fromSnapshot: "",
     ninjaSnapshot: "",
     saveSnapshot: "",
@@ -91,8 +93,10 @@ function parseArgs(argv) {
     else if (a === "--high-min" && argv[i + 1]) args.highMin = Number(argv[++i]) || 0;
     else if (a === "--delay-ms" && argv[i + 1]) args.delayMs = Math.max(500, Number(argv[++i]) || 2000);
     else if (a === "--sample-size" && argv[i + 1]) args.sampleSize = Math.max(10, Math.min(100, Number(argv[++i]) || DEFAULT_SAMPLE_SIZE));
-    else if (a === "--divine-rate" && argv[i + 1]) args.divineRate = Math.max(1, Number(argv[++i]) || DEFAULT_CURRENCY_RATES.divine);
-    else if (a === "--from-snapshot" && argv[i + 1]) args.fromSnapshot = argv[++i];
+    else if (a === "--divine-rate" && argv[i + 1]) {
+      args.divineRate = Math.max(1, Number(argv[++i]) || DEFAULT_CURRENCY_RATES.divine);
+      args.explicitDivineRate = true;
+    } else if (a === "--from-snapshot" && argv[i + 1]) args.fromSnapshot = argv[++i];
     else if (a === "--ninja-snapshot" && argv[i + 1]) args.ninjaSnapshot = argv[++i];
     else if (a === "--save-snapshot" && argv[i + 1]) args.saveSnapshot = argv[++i];
     else if (a === "--snapshot-only") args.snapshotOnly = true;
@@ -105,7 +109,7 @@ function parseArgs(argv) {
 const MAX_429_RETRIES = 6;
 const MAX_TRANSIENT_RETRIES = 2;
 const rateLimiter = createRateLimiter();
-const stats = { rateLimitHits: 0, transientRetries: 0 };
+const stats = { rateLimitHits: 0, transientRetries: 0, waitMsByBucket: {} };
 let supportsIndexedDesc = true;
 
 async function fetchJson(url, options = {}, bucket = "default", fallbackDelayMs = 2000) {
@@ -114,7 +118,10 @@ async function fetchJson(url, options = {}, bucket = "default", fallbackDelayMs 
 
   while (true) {
     const waitMs = rateLimiter.getWaitMs(bucket);
-    if (waitMs > 0) await sleep(waitMs);
+    if (waitMs > 0) {
+      stats.waitMsByBucket[bucket] = (stats.waitMsByBucket[bucket] || 0) + waitMs;
+      await sleep(waitMs);
+    }
     rateLimiter.recordRequest(bucket);
 
     let res;
@@ -187,6 +194,34 @@ async function resolveLeague(explicit, delayMs) {
   return softcore?.id || leagues[0]?.id || "Standard";
 }
 
+/**
+ * Fetches live Divine & Chaos rates (in Exalted Orbs) from poe.ninja's public PoE2 economy exchange API.
+ * Returns null on failure so the script gracefully falls back to DEFAULT_CURRENCY_RATES.
+ */
+async function fetchLiveCurrencyRates(league) {
+  try {
+    const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=Currency`;
+    const data = await fetchJson(url, { signal: AbortSignal.timeout(15_000) }, "ninja", 500);
+    const primary = String(data?.core?.primary || "").toLowerCase();
+    const rates = data?.core?.rates || {};
+    const toPrimary = (cur) => (primary === cur ? 1 : rates[cur] > 0 ? 1 / rates[cur] : null);
+    const divP = toPrimary("divine");
+    const exP = toPrimary("exalted");
+    const chaosP = toPrimary("chaos");
+    if (!divP || !exP) return null;
+    const divineEx = Math.round((divP / exP) * 10) / 10;
+    const chaosEx = chaosP ? Math.round((chaosP / exP) * 100) / 100 : null;
+    if (!Number.isFinite(divineEx) || divineEx < 5) return null;
+    return {
+      divine: divineEx,
+      div: divineEx,
+      ...(chaosEx && Number.isFinite(chaosEx) && chaosEx > 0 ? { chaos: chaosEx } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function searchBand(league, tradeType, minPrice, maxPrice, currency, sort, delayMs) {
   const query = {
     query: {
@@ -217,7 +252,8 @@ async function searchBand(league, tradeType, minPrice, maxPrice, currency, sort,
   );
 }
 
-async function sampleBand(league, cat, band, minPrice, maxPrice, currency, opts, minRequired = 0) {
+/** Runs only the `search` bucket call(s) and returns `{ searchId, ids }` or `null` if too sparse. */
+async function findBandIds(league, cat, minPrice, maxPrice, currency, opts, minRequired = 0) {
   let search;
   if (supportsIndexedDesc) {
     try {
@@ -237,13 +273,17 @@ async function sampleBand(league, cat, band, minPrice, maxPrice, currency, opts,
   }
   const ids = (search.result || []).slice(0, opts.sampleSize);
   // Skip fetching when a fallback band is guaranteed to replace this sparse result.
-  if (!ids.length || ids.length < minRequired) return [];
+  if (!ids.length || ids.length < minRequired) return null;
+  return { searchId: search.id, ids };
+}
 
+/** Runs only the `fetch` bucket chunk calls for a previously discovered search result. */
+async function fetchBandEntries(searchId, ids, cat, band, opts) {
   const entries = [];
   for (let i = 0; i < ids.length; i += 10) {
     const chunk = ids.slice(i, i + 10).join(",");
     const fetched = await fetchJson(
-      `https://www.pathofexile.com/api/trade2/fetch/${chunk}?query=${search.id}&realm=poe2`,
+      `https://www.pathofexile.com/api/trade2/fetch/${chunk}?query=${searchId}&realm=poe2`,
       {},
       "fetch",
       Math.min(opts.delayMs, 1500),
@@ -486,10 +526,13 @@ async function main() {
 
   const baseArchetypes = ninjaAnalysis?.archetypes?.length ? ninjaAnalysis.archetypes : current.archetypes;
   const nextArchetypes = ninjaClassShares ? applyLiveArchetypeShares(baseArchetypes, ninjaClassShares) : baseArchetypes;
+  const tradeSynergyPairs = discoverTradeSynergyPairs(snapshotCategories, knownKeys);
   const nextSynergyPairs =
     ninjaAnalysis && Object.keys(ninjaAnalysis.synergyPairs || {}).length > 0
       ? ninjaAnalysis.synergyPairs
-      : current.synergyPairs;
+      : Object.keys(tradeSynergyPairs).length > 0
+        ? { ...(current.synergyPairs || {}), ...tradeSynergyPairs }
+        : current.synergyPairs;
 
   const hasAuto = Object.keys(nextAutoGlobal).length > 0 || Object.keys(nextAutoByClass).length > 0;
   const hasNinja = ninjaCharCount > 0 || Boolean(ninjaClassShares);

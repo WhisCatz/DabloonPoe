@@ -51,6 +51,35 @@ describe("archetype-fit gear scoring", () => {
     expect(fit.multiplier).toBeGreaterThan(1);
   });
 
+  it("does not falsely penalize pure defensive gear or coherent off-meta single-domain builds", () => {
+    const pureEsHelm = evaluateArchetypeFit("Helmets", [
+      { key: "# to maximum energy shield", score: 150 },
+      { key: "#% increased energy shield", score: 150 },
+      { key: "#% increased evasion and energy shield", score: 150 },
+      { key: "#% to chaos resistance", score: 150 },
+    ]);
+    expect(pureEsHelm.status).not.toBe("mixed");
+    expect(pureEsHelm.multiplier).toBeGreaterThanOrEqual(1);
+
+    const fireCasterWand = evaluateArchetypeFit("Wands", [
+      { key: "# to level of all fire spell skills", score: 200 },
+      { key: "#% increased fire damage", score: 150 },
+      { key: "#% increased cast speed", score: 150 },
+      { key: "#% increased spell damage", score: 150 },
+    ]);
+    expect(fireCasterWand.status).not.toBe("mixed");
+    expect(fireCasterWand.multiplier).toBeGreaterThanOrEqual(1);
+
+    const physSpear = evaluateArchetypeFit("Spears", [
+      { key: "#% increased physical damage", score: 200 },
+      { key: "adds # to # physical damage", score: 200 },
+      { key: "#% increased attack speed", score: 150 },
+      { key: "#% increased critical hit chance", score: 150 },
+    ]);
+    expect(physSpear.status).not.toBe("mixed");
+    expect(physSpear.multiplier).toBeGreaterThanOrEqual(1);
+  });
+
   it("keeps itemScore and listingScore in strict parity under the Market Value preset", () => {
     const market = defaultMarketPresetRules();
     const wand: ParsedItem = {
