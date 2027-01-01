@@ -262,8 +262,13 @@ export function resolveSlotName(
   slot: { key: string; name: string | null },
   tab: string,
   learned: StashStore["learned"],
+  priceSnapshot?: PriceSnapshotLike | null,
 ): string | null {
-  return slot.name || learned[tab]?.[slot.key] || null;
+  if (slot.name) return slot.name;
+  const learnedName = learned[tab]?.[slot.key];
+  if (!learnedName) return null;
+  if (priceSnapshot && slotUnitPrimary(learnedName, priceSnapshot) <= 0) return null;
+  return learnedName;
 }
 
 /** Unit price in the league's primary currency (0 if unknown). */
@@ -361,7 +366,7 @@ export function evaluateTab(
   const rows: EvaluatedStashRow[] = [];
 
   for (const slot of snap.slots) {
-    const name = resolveSlotName(slot, snap.tab, learned);
+    const name = resolveSlotName(slot, snap.tab, learned, priceSnapshot);
     if (slot.covered) coveredCount++;
     if (slot.unreadable) unreadableCount++;
     const hasQty = (slot.count ?? 0) > 0;
@@ -454,7 +459,7 @@ export function buildOnTabBadges(
     if (slot.covered) continue;
     const qty = slot.count ?? 0;
     if (qty <= 0 && !slot.unreadable) continue;
-    const name = resolveSlotName(slot, result.tab, learned);
+    const name = resolveSlotName(slot, result.tab, learned, priceSnapshot);
     const unit = slotUnitPrimary(name, priceSnapshot);
     if (unit <= 0) continue;
 
@@ -740,8 +745,11 @@ export async function tryLearnSlotFromCopy(
   league: string,
   itemName: string,
   cursor?: [number, number],
+  priceSnapshot?: PriceSnapshotLike | null,
 ): Promise<boolean> {
-  if (!cursor || !itemName.trim()) return false;
+  const cleanName = itemName.trim();
+  if (!cursor || !cleanName) return false;
+  if (priceSnapshot && slotUnitPrimary(cleanName, priceSnapshot) <= 0) return false;
   const key = league || "Standard";
   const leagueTabs = stashState.store.leagues[key];
   if (!leagueTabs) return false;
@@ -753,15 +761,15 @@ export async function tryLearnSlotFromCopy(
 
   const [cx, cy] = cursor;
   const hit = latest.slots.find((s) => {
-    const resolved = resolveSlotName(s, latest.tab, stashState.store.learned);
+    const resolved = resolveSlotName(s, latest.tab, stashState.store.learned, priceSnapshot);
     if (resolved) return false;
     return cx >= s.x && cx <= s.x + s.size && cy >= s.y && cy <= s.y + s.size;
   });
   if (!hit) return false;
 
   if (!stashState.store.learned[latest.tab]) stashState.store.learned[latest.tab] = {};
-  stashState.store.learned[latest.tab][hit.key] = itemName.trim();
-  stashState.lastLearnedNote = `Named slot in ${stashTabLabel(latest.tab)}: ${itemName.trim()}`;
+  stashState.store.learned[latest.tab][hit.key] = cleanName;
+  stashState.lastLearnedNote = `Named slot in ${stashTabLabel(latest.tab)}: ${cleanName}`;
   await persistStore();
   return true;
 }

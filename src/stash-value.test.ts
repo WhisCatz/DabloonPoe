@@ -155,8 +155,19 @@ describe("covered slots, manual edits, and unknown-slot learning", () => {
     expect(stashState.store.leagues.Standard!.currency!.slots[0]!.count).toBe(12);
     expect(stashState.store.leagues.Standard!.currency!.slots[0]!.edited).toBe(true);
 
-    // Cursor inside unnamed slot "3,0" at x=340..408, y=200..268
-    const learned = await tryLearnSlotFromCopy("Standard", "Greater Chaos Orb", [360, 220]);
+    // Non-economy rare gear under the cursor is rejected when prices are available.
+    const rejected = await tryLearnSlotFromCopy("Standard", "Torment Needle", [360, 220], PRICES);
+    expect(rejected).toBe(false);
+    expect(stashState.store.learned.currency?.["3,0"]).toBeUndefined();
+
+    // Previously mislearned rare gear names are ignored during evaluation when prices are loaded.
+    stashState.store.learned.currency = { "3,0": "Demon Slicer" };
+    const evalIgnored = evaluateTab(stashState.store.leagues.Standard!.currency!, stashState.store.learned, PRICES, 1);
+    expect(evalIgnored.unnamedCount).toBe(1);
+    expect(evalIgnored.visibleRows.some((r) => r.name === "Demon Slicer")).toBe(false);
+
+    // Cursor inside unnamed slot "3,0" at x=340..408, y=200..268 with a real currency item succeeds.
+    const learned = await tryLearnSlotFromCopy("Standard", "Greater Chaos Orb", [360, 220], PRICES);
     expect(learned).toBe(true);
     expect(stashState.store.learned.currency?.["3,0"]).toBe("Greater Chaos Orb");
 
