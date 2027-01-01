@@ -22,3 +22,10 @@ it("routes Support Gems to item trade even if an economy name exists",()=>{
  expect(marketName(support,data as unknown as ModData,{"Concussive Runes":1})).toBeUndefined();
  expect((gemQuery(support) as any).query.type).toBe("Concussive Runes");
 });
+it("allows unidentified Uniques into price check while keeping unidentified Rares out",()=>{
+ const unidUnique=parseItem("Item Class: Life Flasks\nRarity: Unique\nUltimate Life Flask\n--------\nItem Level: 84\n--------\nUnidentified")!;
+ const unidRare=parseItem("Item Class: Boots\nRarity: Rare\nWrapped Sandals\n--------\nItem Level: 80\n--------\nUnidentified")!;
+ expect(canPriceCheck(unidUnique)).toBe(true);
+ expect(canPriceCheck(unidRare)).toBe(false);
+});
+

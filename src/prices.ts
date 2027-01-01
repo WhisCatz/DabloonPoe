@@ -309,13 +309,18 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
         prices.exchange = null;
         localStorage.removeItem(EXCHANGE_STORAGE_KEY);
       }
+      const uniquesNeedRefresh = (snap: Snapshot | null | undefined, nowMs: number): boolean => {
+        if (!snap?.uniquesFetchedAt || nowMs - snap.uniquesFetchedAt >= MAX_AGE) return true;
+        const entries = snap.uniques ? Object.values(snap.uniques) : [];
+        return entries.length > 0 && !entries.some((q) => !!q.baseType);
+      };
       const s = prices.snapshot;
       const fresh = !!s && Date.now() - s.fetchedAt < MAX_AGE;
       const complete = !!s && s.categories === CATEGORIES.length && !!s.trends && !!s.pages;
       if (!force && complete && fresh) {
         prices.failed = [];
         prices.error = "";
-        if (!s.uniquesFetchedAt || Date.now() - s.uniquesFetchedAt >= MAX_AGE) {
+        if (uniquesNeedRefresh(s, Date.now())) {
           void refreshUniquePrices(league, mine);
         }
         if (!prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || !prices.exchange.low_rates || !prices.exchange.high_rates || Date.now() - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
@@ -375,7 +380,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
           ...(missing.length ? { missing } : {}),
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(prices.snapshot));
-        if (force || !prices.snapshot.uniquesFetchedAt || now - prices.snapshot.uniquesFetchedAt >= MAX_AGE) {
+        if (force || uniquesNeedRefresh(prices.snapshot, now)) {
           await refreshUniquePrices(league, mine);
         }
         if (force || !prices.exchange || prices.exchange.league !== league || !prices.exchange.volumes || !prices.exchange.unit_volumes || !prices.exchange.unit_stocks || !prices.exchange.low_rates || !prices.exchange.high_rates || now - (prices.exchange.fetchedAt ?? 0) >= MAX_AGE) {
