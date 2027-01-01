@@ -60,3 +60,64 @@ export function sellerQuery(source: object, account: string): object {
   filters.trade_filters = { filters: { ...filters.trade_filters?.filters, account: { input: account } } };
   return query;
 }
+
+export type CollapsedListing = Listing & { listedTimes: number };
+
+/**
+ * Collapses duplicate listings from the same seller into one row with a repeat count (`listedTimes`):
+ * - Same account + same price + same currency always collapses (works for both Instant Buyout and In Person).
+ * - Adjacent In-Person listings from the same account (within the last 2 collapsed rows) also collapse
+ *   to resist price-fixer ladder spam without hiding distinct-priced Instant Buyout items.
+ */
+export function collapseSameSellerListings(listings: readonly Listing[]): CollapsedListing[] {
+  const out: CollapsedListing[] = [];
+  for (const listing of listings) {
+    const acc = listing.account.trim().toLowerCase();
+    if (!acc || out.length === 0) {
+      out.push({ ...listing, listedTimes: 1 });
+      continue;
+    }
+    const existing = out.find((added, idx) => {
+      if (added.account.trim().toLowerCase() !== acc) return false;
+      if (added.currency === listing.currency && added.amount === listing.amount) return true;
+      return !listing.instant && !added.instant && out.length - idx <= 2;
+    });
+    if (existing) {
+      existing.listedTimes += 1;
+    } else {
+      out.push({ ...listing, listedTimes: 1 });
+    }
+  }
+  return out;
+}
+
+/**
+ * Keeps all raw listings that belong to the first `limit` collapsed seller groups,
+ * so extra batches fetched past a duplicate seller aren't discarded before collapsing.
+ */
+export function trimToCollapsedLimit(listings: readonly Listing[], limit: number): Listing[] {
+  if (limit <= 0) return [];
+  const groups: CollapsedListing[] = [];
+  const kept: Listing[] = [];
+  for (const listing of listings) {
+    const acc = listing.account.trim().toLowerCase();
+    const existing = acc
+      ? groups.find((added, idx) => {
+          if (added.account.trim().toLowerCase() !== acc) return false;
+          if (added.currency === listing.currency && added.amount === listing.amount) return true;
+          return !listing.instant && !added.instant && groups.length - idx <= 2;
+        })
+      : undefined;
+    if (existing) {
+      existing.listedTimes += 1;
+      kept.push(listing);
+    } else if (groups.length < limit) {
+      groups.push({ ...listing, listedTimes: 1 });
+      kept.push(listing);
+    } else {
+      break;
+    }
+  }
+  return kept;
+}
+

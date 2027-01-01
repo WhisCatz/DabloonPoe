@@ -344,6 +344,40 @@ export function minimum(value: number, percent: number, negative = false): numbe
   return Math.floor(value * (percent / 100));
 }
 
+/**
+ * Roll-span-aware minimum for rolled Unique stats:
+ * - Locks perfect rolls (at the best end of `[lo, hi]`) to their exact value even when `minPercent < 100`.
+ * - Scales non-perfect rolls by `percent` of the actual roll span `(hi - lo)` instead of a flat % of `value`,
+ *   clamped to the unique's `[lo, hi]` bounds so narrow ranges never drop below the minimum possible roll.
+ */
+export function uniqueRollMinimum(value: number, range: [number, number], percent: number, negative = false): number {
+  if (percent >= 100) return minimum(value, 100, negative);
+  const lo = Math.min(range[0], range[1]);
+  const hi = Math.max(range[0], range[1]);
+  const span = hi - lo;
+  if (span <= 0) return minimum(value, 100, negative);
+  const delta = span * (1 - percent / 100);
+  const intRange = Number.isInteger(lo) && Number.isInteger(hi) && Number.isInteger(value);
+
+  if (negative) {
+    // Literal negative roll (e.g. -10 in [-20, -10]): higher (closer to 0) is better.
+    if (value >= hi) return minimum(value, 100, true);
+    const scaled = Math.max(lo, value - delta);
+    return intRange ? Math.floor(scaled) : Math.round(scaled * 100) / 100;
+  }
+  if (value < 0) {
+    // "reduced" line searched as negative "increased" (range is stored positive [lo, hi]).
+    const mag = Math.abs(value);
+    if (mag >= hi) return minimum(value, 100, false);
+    const scaledMag = Math.max(lo, mag - delta);
+    const rounded = intRange ? Math.floor(scaledMag) : Math.round(scaledMag * 100) / 100;
+    return -rounded;
+  }
+  if (value >= hi) return minimum(value, 100, false);
+  const scaled = Math.max(lo, value - delta);
+  return intRange ? Math.floor(scaled) : Math.round(scaled * 100) / 100;
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
 
 // --- Rows ------------------------------------------------------------------------------------
@@ -1125,6 +1159,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     ) {
       // Discrete counts & granted skill levels keep their exact integer value on initial search.
       min = r.value;
+    } else if (found.unique && preset === "similar" && r.range && r.range[0] !== r.range[1]) {
+      min = uniqueRollMinimum(r.value, r.range, percent, r.negative);
     } else {
       min = minimum(r.value, percent, r.negative);
       // Tier-minimum floor: Magic crafting bases start at the tier's bottom roll; other items never drop below tier min on initial Similar search.
@@ -1241,7 +1277,8 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   if (byCategory) typeFilters.category = { option: found.category };
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
   const states = { ...startStates(), ...options.states };
-  const asked = ITEM_STATES.filter((s) => states[s.id] !== "any").map((s) => [s.id, { option: states[s.id] }]);
+  const asked: [string, { option: string }][] = ITEM_STATES.filter((s) => states[s.id] !== "any").map((s) => [s.id, { option: states[s.id] }]);
+  if (found.unique && item.unidentified) asked.push(["identified", { option: "false" }]);
   const query: Record<string, unknown> = {
     status: { option: status },
     stats: [{ type: "and", filters }, ...either],

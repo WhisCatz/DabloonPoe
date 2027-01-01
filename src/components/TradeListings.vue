@@ -12,7 +12,7 @@ import { age, currencyIcon, currencyName } from "../item/listing";
 import type { ListingItem, ListingLine, ListingRarity, ListingSection } from "../item/listing-item";
 import type { ParsedItem } from "../item/parser";
 import { statKey } from "../item/stat-key";
-import { shownAmount, type Listing } from "../item/trade-listing";
+import { collapseSameSellerListings, shownAmount, type Listing } from "../item/trade-listing";
 import { convertPrice, fmtPrice, type BallparkConversion } from "../item/ballpark";
 import { modData } from "../mod-data";
 import { prices } from "../prices";
@@ -186,6 +186,9 @@ function scoreStyle(l: { item?: ListingItem }) {
   return v ? { "--verdict": readable(v.color) } : {};
 }
 
+/** Listings collapsed per seller so duplicate/adjacent same-seller spam shows as one row with ×N. */
+const displayListings = computed(() => collapseSameSellerListings(props.listings));
+
 /** The listings whose item is shown under their row. */
 const opened = ref<Record<string, boolean>>({});
 function toggleItem(l: Listing) {
@@ -196,7 +199,7 @@ function toggleItem(l: Listing) {
 
 <template>
   <table class="listings">
-    <template v-for="l in listings" :key="l.id">
+    <template v-for="l in displayListings" :key="l.id">
     <tr :class="{ open: opened[l.id], lowball: isLowball(l), ...scoreClass(l) }" :style="scoreStyle(l)">
       <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
       <td
@@ -214,8 +217,8 @@ function toggleItem(l: Listing) {
           <template v-else><img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}</template>
       </td>
       <td class="age">{{ age(l.indexed) }}</td>
-      <td class="seller" :title="l.seller">
-        <span v-if="l.item?.rarity" class="rarity-pill mini" :class="rarityClass(l.item.rarity)" :title="t(l.item.rarity)">{{ RARITY_SHORT[l.item.rarity] }}</span><span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="isLowball(l)" class="lowball-badge" :title="t('Possible bait lowball — excluded from estimate')">{{ t("Low?") }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
+      <td class="seller" :title="l.listedTimes > 1 ? `${l.seller} (×${l.listedTimes})` : l.seller">
+        <span v-if="l.item?.rarity" class="rarity-pill mini" :class="rarityClass(l.item.rarity)" :title="t(l.item.rarity)">{{ RARITY_SHORT[l.item.rarity] }}</span><span v-if="isMine(l)" class="you-badge">{{ t("YOU") }}</span><span v-if="isLowball(l)" class="lowball-badge" :title="t('Possible bait lowball — excluded from estimate')">{{ t("Low?") }}</span><span v-if="l.listedTimes > 1" class="repeat-badge" :title="t('Listed {n} times by this seller', { n: l.listedTimes })">×{{ l.listedTimes }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
       </td>
       <td class="go">
         <button
@@ -316,6 +319,7 @@ tr > td:last-child { border-radius: 0 5px 5px 0; }
 .rarity-pill.rar-unique { color: var(--warn); border-color: var(--warn); }
 .you-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; background: var(--accent); color: var(--main-ink); font-size: calc(var(--u) * 0.68); font-weight: 700; vertical-align: 0.06em; }
 .lowball-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--field)); color: var(--warn); font-size: calc(var(--u) * 0.66); font-weight: 600; vertical-align: 0.06em; }
+.repeat-badge { display: inline-block; margin-right: 0.25em; padding: 0.02em 0.32em; border-radius: 4px; border: 1px solid var(--line2); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.66); font-weight: 600; vertical-align: 0.06em; }
 .instant { margin-right: 0.15em; }
 .go { width: 2.3em; text-align: right; white-space: nowrap; }
 .go button { padding: 0.24em 0.45em; line-height: 1; vertical-align: middle; }
