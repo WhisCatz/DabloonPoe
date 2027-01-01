@@ -37,8 +37,9 @@ const emit = defineEmits<{
   flex: none;
   display: flex;
   align-items: center;
-  gap: 0.45em;
-  padding: 0.24em 0.4em 0.08em;
+  gap: 0.6em;
+  margin-top: 0.35em;
+  padding: 0.45em 0.5em 0.22em;
   border-top: 1px solid var(--line);
   min-width: 0;
 }
@@ -51,7 +52,7 @@ const emit = defineEmits<{
 .recent-pills {
   display: flex;
   align-items: center;
-  gap: 0.3em;
+  gap: 0.42em;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -63,7 +64,7 @@ const emit = defineEmits<{
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0.14em 0.52em;
+  padding: 0.22em 0.62em;
   border-radius: 4px;
   border: 1px solid var(--line);
   background: var(--field);

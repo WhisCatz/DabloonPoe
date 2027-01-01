@@ -487,7 +487,15 @@ impl ItemCheck {
             (Some(300.0), Some(420.0), "Good gear"),
             (Some(420.0), None, "Awesome gear"),
         ]).all(|(level, (min, max, label))| level.min == min && level.max == max && level.label == label);
-        if legacy_v1 || legacy_v2 { self.levels = ItemCheck::default().levels; }
+        let legacy_v3 = self.levels.len() == 4 && self.levels.iter().zip([
+            (None, Some(260.0), "Brick", "#ff8a8a"),
+            (Some(260.0), Some(440.0), "Good", "#7fb7ff"),
+            (Some(440.0), Some(650.0), "Great", "#8fd6a8"),
+            (Some(650.0), None, "Legendary", "#e5c06b"),
+        ]).all(|(level, (min, max, label, color))| {
+            level.min == min && level.max == max && level.label == label && level.color.eq_ignore_ascii_case(color)
+        });
+        if legacy_v1 || legacy_v2 || legacy_v3 { self.levels = ItemCheck::default().levels; }
         // Tablets, listed since 0.3.24: left out by default, as charms and flasks.
         if !self.tablets_left_out {
             for list in [&mut self.score_skip, &mut self.trade_skip] {
@@ -531,10 +539,10 @@ impl Default for ItemCheck {
             compare: true,
             upgrade_min_percent: default_upgrade_min_percent(),
             levels: vec![
-                level(None, Some(260.0), "Brick", "#ff8a8a", "dim"),
-                level(Some(260.0), Some(440.0), "Good", "#7fb7ff", "normal"),
-                level(Some(440.0), Some(650.0), "Great", "#8fd6a8", "highlight"),
-                level(Some(650.0), None, "Legendary", "#e5c06b", "highlight"),
+                level(None, Some(260.0), "Brick", "#c97a7a", "dim"),
+                level(Some(260.0), Some(440.0), "Good", "#7aa2cf", "normal"),
+                level(Some(440.0), Some(650.0), "Great", "#78b38d", "highlight"),
+                level(Some(650.0), None, "Legendary", "#d4885c", "highlight"),
             ],
             trade_verdicts: true,
             grade_frame: "none".into(),
@@ -1384,6 +1392,10 @@ mod tests {
         fs::write(&file, r##"{"itemCheck":{"levels":[{"min":null,"max":300,"label":"Bad gear","color":"#ff8a8a","listing":"dim"},{"min":300,"max":420,"label":"Good gear","color":"#f0a65a","listing":"normal"},{"min":420,"max":null,"label":"Awesome gear","color":"#8fd6a8","listing":"highlight"}]}}"##).unwrap();
         let migrated_v2 = read_settings(&file).unwrap().item_check.levels;
         assert_eq!((migrated_v2.len(), migrated_v2[0].label.as_str(), migrated_v2[3].min), (4, "Brick", Some(650.0)));
+        // Untouched 4-tier bright defaults migrate to the mellow Option A + PoE Unique Copper palette.
+        fs::write(&file, r##"{"itemCheck":{"levels":[{"min":null,"max":260,"label":"Brick","color":"#ff8a8a","listing":"dim"},{"min":260,"max":440,"label":"Good","color":"#7fb7ff","listing":"normal"},{"min":440,"max":650,"label":"Great","color":"#8fd6a8","listing":"highlight"},{"min":650,"max":null,"label":"Legendary","color":"#e5c06b","listing":"highlight"}]}}"##).unwrap();
+        let migrated_v3 = read_settings(&file).unwrap().item_check.levels;
+        assert_eq!((migrated_v3[0].color.as_str(), migrated_v3[3].color.as_str()), ("#c97a7a", "#d4885c"));
         fs::write(&file, r#"{"itemCheck":{"levels":[{"min":0,"max":500,"label":"Bad gear"}]}}"#).unwrap();
         assert_eq!(read_settings(&file).unwrap().item_check.levels[0].max, Some(500.0));
         fs::write(&file, r#"{"language":"fr","overlay":{"scale":1.2}}"#).unwrap();

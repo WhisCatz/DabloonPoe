@@ -924,7 +924,21 @@ Item Level: 82`)!;
     const corrQ = (tradeSearch(corruptedBase, data).query as Query).query;
     expect(corrQ.filters.type_filters.filters.ilvl).toBeUndefined();
     expect(corrQ.filters.type_filters.filters.quality).toBeUndefined();
-    expect(corrQ.filters.equipment_filters?.filters?.rune_sockets).toBeUndefined();
+    expect(corrQ.filters.equipment_filters?.filters?.rune_sockets).toEqual({ min: 3 });
+
+    const rareCorruptedDagger = parseItem(`Item Class: Daggers
+Rarity: Rare
+Golem Needle
+Plate Piercer
+--------
+Sockets: S S
+--------
+Item Level: 81
+--------
+Corrupted`)!;
+    const rareFound = tradeRows(rareCorruptedDagger, data);
+    expect(presetPicks(rareFound, "similar", DEFAULT_TRADE_OPTIONS)["s-rune_sockets"]).toEqual({ checked: true, min: 2 });
+    expect(presetPicks(rareFound, "base", DEFAULT_TRADE_OPTIONS)["s-rune_sockets"]?.checked).toBe(false);
 
     const jewel = parseItem(`Item Class: Jewels
 Rarity: Magic

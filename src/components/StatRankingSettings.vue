@@ -84,10 +84,10 @@ function toggleSkip(key: "scoreSkip" | "tradeSkip", type: string) {
 }
 
 const DEFAULT_LEVELS: ScoreLevel[] = [
-  { min: null, max: 260, label: "Brick", color: "#ff8a8a", listing: "dim" },
-  { min: 260, max: 440, label: "Good", color: "#7fb7ff", listing: "normal" },
-  { min: 440, max: 650, label: "Great", color: "#8fd6a8", listing: "highlight" },
-  { min: 650, max: null, label: "Legendary", color: "#e5c06b", listing: "highlight" },
+  { min: null, max: 260, label: "Brick", color: "#c97a7a", listing: "dim" },
+  { min: 260, max: 440, label: "Good", color: "#7aa2cf", listing: "normal" },
+  { min: 440, max: 650, label: "Great", color: "#78b38d", listing: "highlight" },
+  { min: 650, max: null, label: "Legendary", color: "#d4885c", listing: "highlight" },
 ];
 const resetLevels = () => saveScore({ levels: DEFAULT_LEVELS });
 
