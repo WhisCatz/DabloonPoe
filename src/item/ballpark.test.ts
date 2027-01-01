@@ -309,6 +309,52 @@ describe("estimateBallpark", () => {
     })!;
     expect(mostlyHigher.note).toBe("higher-tier");
   });
+
+  it("prevents week-old stale listings from inflating Range High when fresh listings exist", () => {
+    const now = Date.parse("2026-12-29T00:00:00Z");
+    const mk = (id: string, amount: number, daysAgo: number): Listing => ({
+      ...listing(amount, "chaos"),
+      id,
+      indexed: new Date(now - daysAgo * 86_400_000).toISOString(),
+    });
+    const listings = [
+      mk("l1", 5, 1.5),
+      mk("l2", 6, 0.5),
+      mk("l3", 7, 0.8),
+      mk("l4", 8, 10),
+      mk("l5", 10, 14),
+      mk("l6", 10, 16),
+    ];
+    const scores = [640, 605, 600, 605, 605, 605];
+    const est = estimateBallpark(listings, snapshot, 42, {
+      ownScore: 605,
+      listingScores: scores,
+      nowMs: now,
+    })!;
+    expect(est.median).toBe("7 Chaos");
+    expect(est.range).toBe("6–7 Chaos");
+  });
+
+  it("drops a single isolated >3x median high outlier in weighted mode without dropping multi-listing upper clusters", () => {
+    const mk = (id: string, amount: number): Listing => ({ ...listing(amount, "chaos"), id });
+    const withOutlier = [mk("a", 5), mk("b", 6), mk("c", 7), mk("d", 8), mk("e", 50)];
+    const scores = [600, 605, 605, 600, 605];
+    const est = estimateBallpark(withOutlier, snapshot, 10, {
+      ownScore: 605,
+      listingScores: scores,
+    })!;
+    expect(est.count).toBe(4);
+    expect(est.median).toBe("6 Chaos");
+    expect(est.range).toBe("6–7 Chaos");
+
+    // Two listings >3x median represent a real upper tier, not a single isolated outlier.
+    const withCluster = [mk("a", 5), mk("b", 6), mk("c", 7), mk("d", 8), mk("e", 50), mk("f", 55)];
+    const estCluster = estimateBallpark(withCluster, snapshot, 10, {
+      ownScore: 605,
+      listingScores: [600, 605, 605, 600, 605, 605],
+    })!;
+    expect(estCluster.count).toBe(6);
+  });
 });
 
 describe("primaryItemMetric / primaryListingMetric", () => {

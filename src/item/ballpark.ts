@@ -150,12 +150,12 @@ export function convertPrice(amount: number, currency: string, snapshot?: RateSn
   return out;
 }
 
-/** Down-weights stale unsold listings (1.0 within 24h, decaying smoothly to a 0.35 floor). */
+/** Down-weights stale unsold listings (1.0 within 24h, decaying smoothly to a 0.15 floor). */
 function ageWeightOf(indexed: string, nowMs: number): number {
   const ts = Date.parse(indexed);
   if (!Number.isFinite(ts)) return 1;
   const days = Math.max(0, (nowMs - ts) / 86_400_000);
-  return days <= 1 ? 1 : Math.max(0.35, 1 / (1 + (days - 1) / 4));
+  return days <= 1 ? 1 : Math.max(0.15, 1 / (1 + (days - 1) / 2.5));
 }
 
 /** Penalizes listings that roll strictly better tiers than the user's item on matched mods. */
@@ -406,6 +406,19 @@ export function estimateBallpark(
     return sorted;
   };
 
+  /** In weighted mode (where unweighted slice(1, -1) does not run), drop a single isolated >3x median outlier so it cannot skew P75. */
+  const stripHighOutlier = (sorted: Entry[]): Entry[] => {
+    if (!useWeights || sorted.length < 5) return sorted;
+    const refMed = quantile(sorted.map((x) => x.v), 0.5);
+    if (refMed <= 0) return sorted;
+    const extremeHigh = sorted.filter((x) => x.v > refMed * 3);
+    if (extremeHigh.length === 1) {
+      const cleaned = sorted.filter((x) => x.id !== extremeHigh[0]!.id);
+      if (cleaned.length >= 4) return cleaned;
+    }
+    return sorted;
+  };
+
   const applyDominanceCap = (sorted: Entry[]): Entry[] => {
     if ((!useScores || ownScore === undefined) && (!useMetrics || ownMetric === undefined)) return sorted;
     const equalOrBetter = sorted.filter((x) => {
@@ -439,7 +452,7 @@ export function estimateBallpark(
   };
 
   if (converted.length >= Math.max(2, Math.ceil(pool.length * 0.6)) && snapshot) {
-    items = stripLowballs(converted.sort((a, b) => a.v - b.v));
+    items = stripHighOutlier(stripLowballs(converted.sort((a, b) => a.v - b.v)));
     const active = applyDominanceCap(items);
     const trimmed = !useWeights && !lowballsRemoved && active.length >= 5 ? active.slice(1, -1) : active;
     const medPrimary = useWeights ? weightedQuantile(trimmed, 0.5) : quantile(trimmed.map((x) => x.v), 0.5);
@@ -493,7 +506,7 @@ export function estimateBallpark(
         };
       })
       .sort((a, b) => a.v - b.v);
-    items = applyDominanceCap(stripLowballs(raw));
+    items = applyDominanceCap(stripHighOutlier(stripLowballs(raw)));
     unitId = dominantCurrency;
     unitLabel = currencyName(dominantCurrency);
   }
