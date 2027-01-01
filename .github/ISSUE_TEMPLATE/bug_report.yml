@@ -25,13 +25,13 @@ body:
     id: version
     attributes:
       label: DabloonPoe version
-      description: Shown in **Options → General** (top card) or the title bar (e.g., `0.3.53` or `dev`).
-      placeholder: "0.3.53"
+      description: Shown in **Options → About** or the title bar (for example, `0.5.1` or `dev`).
+      placeholder: "0.5.1"
   - type: textarea
     id: log
     attributes:
       label: Diagnostic info (optional)
-      description: If the crash dialog appeared, click **Copy diagnostic info** and paste it here (settings and the tail of the log, nothing personal — skim it before posting).
+      description: If the crash dialog appeared, click **Copy diagnostic info** and paste it here (settings and the tail of the log, nothing personal, though it's always good to skim it before posting).
       render: text
   - type: textarea
     id: extra

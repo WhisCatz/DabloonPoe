@@ -23,8 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# Private: donor code key and the updater signing key are never published
-src-tauri/supporter.key
+# Private: updater signing keys are never published
 *.key
 
 # Local Claude Code settings
