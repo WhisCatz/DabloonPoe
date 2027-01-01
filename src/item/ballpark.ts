@@ -4,6 +4,9 @@
 import { isOwnAccount, type Listing } from "./trade-listing";
 import { currencyName } from "./listing";
 import { ruleKey } from "./item-rules";
+import { DEFENCE_LINES, type ParsedItem } from "./parser";
+import type { ListingItem } from "./listing-item";
+import { parseWeaponStats, weaponDps } from "./weapon";
 import type { PriceUnit } from "../prices";
 import type { Picks, TradeRows } from "./trade";
 
@@ -23,6 +26,10 @@ export interface ScoreContext {
   ownScore?: number;
   /** Gear score for each listing (parallel to `listings`), undefined when unavailable. */
   listingScores?: (number | undefined)[];
+  /** Primary computed item metric (weapon Total DPS, armour defence total, or sceptre Spirit). */
+  ownMetric?: number;
+  /** Primary computed metric for each listing (parallel to `listings`), undefined when unavailable. */
+  listingMetrics?: (number | undefined)[];
   /** Best (lowest) tier number on each mod of the user's item, keyed by normalized `ruleKey`. */
   ownModTiers?: Record<string, number>;
   /** User's PoE account name ("Name" or "Name#1234"), excluded from estimate when other listings exist. */
@@ -170,6 +177,63 @@ function tierMismatchInfo(listing: Listing, ownModTiers: Record<string, number> 
   return { penalty: betterSteps > 0 ? 0.45 ** Math.min(betterSteps, 6) : 1, hasBetterTier: betterSteps > 0 };
 }
 
+const SPIRIT_LINE = /^(?:Spirit|Esp[íi]ritu|Esprit) ?: (\d+)/i;
+
+const avgRange = (r?: [number, number]) => (r ? (r[0] + r[1]) / 2 : 0);
+
+/**
+ * Primary computed property metric for items whose market value is driven by base + local totals
+ * rather than explicit affix tiers alone:
+ * - Attack weapons (Bows, Crossbows, Daggers, Quarterstaves, Spears, Maces, etc.): Total DPS
+ * - Armour / Shields / Foci: weighted defence total (`Armour + Evasion + Energy Shield * 2.5`)
+ * - Sceptres / base-Spirit items without defences: Spirit
+ * Returns undefined for purely affix-driven slots (Rings, Amulets, Belts, Quivers, Jewels, Wands, Staves).
+ */
+export function primaryItemMetric(item: ParsedItem): number | undefined {
+  const dps = weaponDps(item);
+  if (dps && dps.total > 0) return Math.round(dps.total * 10) / 10;
+  const ar = item.defences?.armour ?? 0;
+  const ev = item.defences?.evasion ?? 0;
+  const es = item.defences?.energyShield ?? 0;
+  const def = ar + ev + es * 2.5;
+  if (def > 0) return Math.round(def * 10) / 10;
+  if (item.spirit && item.spirit > 0) return item.spirit;
+  return undefined;
+}
+
+/** Matching primary computed property metric extracted from a trade-site ListingItem. */
+export function primaryListingMetric(item: ListingItem | undefined): number | undefined {
+  if (!item?.properties.length) return undefined;
+  const w = parseWeaponStats(item.properties);
+  if (w) {
+    const total =
+      (avgRange(w.physical) + w.elemental.reduce((s, r) => s + avgRange(r), 0) + avgRange(w.chaos)) *
+      w.attacksPerSecond;
+    if (total > 0) return Math.round(total * 10) / 10;
+  }
+  let ar = 0;
+  let ev = 0;
+  let es = 0;
+  let spirit = 0;
+  for (const raw of item.properties) {
+    const line = raw.trim();
+    for (const [key, re] of DEFENCE_LINES) {
+      const m = re.exec(line);
+      if (m) {
+        if (key === "armour") ar = Number(m[1]);
+        else if (key === "evasion") ev = Number(m[1]);
+        else if (key === "energyShield") es = Number(m[1]);
+      }
+    }
+    const sm = SPIRIT_LINE.exec(line);
+    if (sm) spirit = Number(sm[1]);
+  }
+  const def = ar + ev + es * 2.5;
+  if (def > 0) return Math.round(def * 10) / 10;
+  if (spirit > 0) return spirit;
+  return undefined;
+}
+
 /** Computes Estimated Value (median), Range (P25–P75), and Reliability from fetched listings. */
 export function estimateBallpark(
   listings: Listing[],
@@ -178,7 +242,11 @@ export function estimateBallpark(
   scoreContext?: ScoreContext,
 ): Ballpark | null {
   const priced = listings
-    .map((l, idx) => ({ l, score: scoreContext?.listingScores?.[idx] }))
+    .map((l, idx) => ({
+      l,
+      score: scoreContext?.listingScores?.[idx],
+      metric: scoreContext?.listingMetrics?.[idx],
+    }))
     .filter((x) => x.l.amount !== undefined && x.l.amount > 0 && x.l.currency);
   if (!priced.length) return null;
 
@@ -191,37 +259,81 @@ export function estimateBallpark(
   const scoredCount = ownScore !== undefined ? pool.filter((x) => x.score !== undefined).length : 0;
   const useScores = ownScore !== undefined && scoredCount >= 3;
 
+  const ownMetric = scoreContext?.ownMetric && scoreContext.ownMetric > 0 ? scoreContext.ownMetric : undefined;
+  const metricCount = ownMetric !== undefined ? pool.filter((x) => x.metric !== undefined && x.metric > 0).length : 0;
+  const useMetrics = ownMetric !== undefined && metricCount >= 3;
+
   const nowMs = scoreContext?.nowMs ?? Date.now();
   const validAges = pool
     .map((x) => Date.parse(x.l.indexed))
     .filter((ts) => Number.isFinite(ts))
     .map((ts) => Math.max(0, (nowMs - ts) / 86_400_000));
   const hasAgeSpread = validAges.length >= 2 && Math.max(...validAges) - Math.min(...validAges) >= 1 && Math.max(...validAges) >= 2;
-  const useWeights = useScores || hasAgeSpread;
+  const useWeights = useScores || useMetrics || hasAgeSpread;
 
   const baseBw = ownScore !== undefined ? Math.max(20, Math.min(40, ownScore * 0.08)) : 40;
-  const weightInfo = (l: Listing, score: number | undefined): { w: number; hasBetterTier: boolean } => {
+  const weightInfo = (
+    l: Listing,
+    score: number | undefined,
+    metric: number | undefined,
+  ): { w: number; hasBetterTier: boolean; hasHigherMetric: boolean } => {
     let w = hasAgeSpread ? ageWeightOf(l.indexed, nowMs) : 1;
     let hasBetterTier = false;
+    let hasHigherMetric = false;
+    const hasValidMetric = useMetrics && metric !== undefined && metric > 0 && ownMetric !== undefined;
+
     if (useScores && score !== undefined && ownScore !== undefined) {
       const diff = score - ownScore;
       // Asymmetric bandwidth: strictly higher-score listings decay faster in min-only searches.
       const bw = diff > 0 ? baseBw * 0.65 : baseBw;
-      w *= 1 / (1 + (diff / bw) ** 2);
+      let scoreW = 1 / (1 + (diff / bw) ** 2);
+      // When a listing already matches or beats our primary DPS/Defence/Spirit metric, don't crush
+      // its weight just because its affix-only Gear Score is lower (e.g. stronger base, quality, runes, enchants).
+      if (hasValidMetric && diff < 0 && metric! >= ownMetric! * 0.95) {
+        scoreW = Math.max(scoreW, 0.45);
+      }
+      w *= scoreW;
       const mismatch = tierMismatchInfo(l, scoreContext?.ownModTiers);
       w *= mismatch.penalty;
       hasBetterTier = mismatch.hasBetterTier;
     }
-    return { w, hasBetterTier };
+
+    if (hasValidMetric) {
+      const relDiff = (metric! - ownMetric!) / ownMetric!;
+      // Asymmetric metric bandwidth: listings with much higher DPS/Defence/Spirit decay faster.
+      const metricBw = relDiff > 0 ? 0.12 : 0.18;
+      w *= 1 / (1 + (relDiff / metricBw) ** 2);
+      if (relDiff >= 0.15) hasHigherMetric = true;
+    }
+
+    return { w, hasBetterTier, hasHigherMetric };
   };
 
-  type Entry = { id: string; account: string; v: number; w: number; score?: number; hasBetterTier: boolean };
+  type Entry = {
+    id: string;
+    account: string;
+    v: number;
+    w: number;
+    score?: number;
+    metric?: number;
+    hasBetterTier: boolean;
+    hasHigherMetric: boolean;
+  };
   const converted: Entry[] = [];
-  for (const { l, score } of pool) {
+  for (const { l, score, metric } of pool) {
     const r = rateOf(l.currency, snapshot);
     if (r !== undefined) {
-      const info = weightInfo(l, score);
-      converted.push({ id: l.id, account: l.account, v: l.amount! * r, w: info.w, score, hasBetterTier: info.hasBetterTier });
+      const info = weightInfo(l, score, metric);
+      converted.push({
+        id: l.id,
+        account: l.account,
+        v: l.amount! * r,
+        w: info.w,
+        score,
+        metric,
+        hasBetterTier: info.hasBetterTier,
+        hasHigherMetric: info.hasHigherMetric,
+      });
     }
   }
 
@@ -295,13 +407,28 @@ export function estimateBallpark(
   };
 
   const applyDominanceCap = (sorted: Entry[]): Entry[] => {
-    if (!useScores || ownScore === undefined) return sorted;
-    const equalOrBetter = sorted.filter((x) => x.score !== undefined && x.score >= ownScore);
+    if ((!useScores || ownScore === undefined) && (!useMetrics || ownMetric === undefined)) return sorted;
+    const equalOrBetter = sorted.filter((x) => {
+      if (useMetrics && ownMetric !== undefined && x.metric !== undefined && x.metric > 0) {
+        // Strictly higher primary metric (+10% DPS/Defence/Spirit) dominates even if affix-only score is lower
+        // (e.g. stronger base, quality, runes, or enchants), as long as its affix score isn't tiny.
+        if (x.metric >= ownMetric * 1.1 && (!useScores || x.score === undefined || x.score >= ownScore! * 0.65)) {
+          return true;
+        }
+        // Equal-or-better affix score dominates when its primary metric is at least comparable.
+        if (useScores && ownScore !== undefined && x.score !== undefined && x.score >= ownScore && x.metric >= ownMetric * 0.95) {
+          return true;
+        }
+        return !useScores && x.metric >= ownMetric;
+      }
+      return useScores && ownScore !== undefined && x.score !== undefined && x.score >= ownScore;
+    });
     if (equalOrBetter.length < 2) return sorted;
     // Use 2nd-cheapest equal-or-better listing as ceiling to ignore a single price-fixer outlier.
     const ceiling = equalOrBetter[1]!.v;
     const rawMed = weightedQuantile(sorted, 0.5);
-    if (ceiling > 0 && ceiling <= rawMed * 0.35) {
+    const capRatio = useMetrics ? 0.5 : 0.35;
+    if (ceiling > 0 && ceiling <= rawMed * capRatio) {
       const anchored = sorted.filter((x) => x.v <= ceiling * 2);
       if (anchored.length >= 2) {
         note = "upper-bound";
@@ -353,8 +480,17 @@ export function estimateBallpark(
     const raw = pool
       .filter((x) => x.l.currency === dominantCurrency)
       .map((x) => {
-        const info = weightInfo(x.l, x.score);
-        return { id: x.l.id, account: x.l.account, v: x.l.amount!, w: info.w, score: x.score, hasBetterTier: info.hasBetterTier };
+        const info = weightInfo(x.l, x.score, x.metric);
+        return {
+          id: x.l.id,
+          account: x.l.account,
+          v: x.l.amount!,
+          w: info.w,
+          score: x.score,
+          metric: x.metric,
+          hasBetterTier: info.hasBetterTier,
+          hasHigherMetric: info.hasHigherMetric,
+        };
       })
       .sort((a, b) => a.v - b.v);
     items = applyDominanceCap(stripLowballs(raw));
@@ -362,12 +498,17 @@ export function estimateBallpark(
     unitLabel = currencyName(dominantCurrency);
   }
 
-  // Flag when most fetched listings are strictly higher-tier than the user's item.
-  if (!note && useScores && ownScore !== undefined) {
-    const scored = items.filter((x) => x.score !== undefined);
-    if (scored.length >= 3) {
-      const higherCount = scored.filter((x) => x.score! >= ownScore + baseBw || x.hasBetterTier).length;
-      if (higherCount / scored.length >= 0.65) note = "higher-tier";
+  // Flag when most fetched listings are strictly higher-tier (or significantly higher DPS/Defence/Spirit) than the user's item.
+  if (!note && ((useScores && ownScore !== undefined) || (useMetrics && ownMetric !== undefined))) {
+    const comparable = items.filter((x) => x.score !== undefined || x.metric !== undefined);
+    if (comparable.length >= 3) {
+      const higherCount = comparable.filter(
+        (x) =>
+          (useScores && ownScore !== undefined && x.score !== undefined && x.score >= ownScore + baseBw) ||
+          x.hasBetterTier ||
+          x.hasHigherMetric,
+      ).length;
+      if (higherCount / comparable.length >= 0.65) note = "higher-tier";
     }
   }
 
@@ -405,7 +546,7 @@ export function estimateBallpark(
     medianAmount: medStr,
     medianCurrency: unitId,
     conversions,
-    ...(useScores ? { scoreWeighted: true } : {}),
+    ...(useScores || useMetrics ? { scoreWeighted: true } : {}),
     ...(note ? { note } : {}),
     ...(lowballSet.size ? { lowballIds: [...lowballSet] } : {}),
     count: n,

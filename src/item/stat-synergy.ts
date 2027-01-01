@@ -121,6 +121,25 @@ export function synergyAdjust(
     }
   }
 
+  // 4. Weapon flat "Adds # to # Physical Damage" on an elemental weapon without "% increased Physical Damage".
+  if (WEAPON_SLOTS.test(itemClass) && key === "adds # to # physical damage") {
+    const hasPctPhys = normalized.some(
+      (k) => k === "#% increased physical damage" || k === "#% increased physical damage / # to accuracy rating",
+    );
+    const hasEleWeaponMod = normalized.some(
+      (k) =>
+        /^adds # to # (?:fire|cold|lightning) damage$/.test(k) ||
+        k === "#% increased elemental damage with attacks",
+    );
+    if (!hasPctPhys && hasEleWeaponMod) {
+      const next = demoteOne(rank);
+      return {
+        rank: next,
+        reason: `Lowered from ${rank} to ${next}: flat Physical Damage adds minimal DPS on an elemental weapon without % increased Physical Damage.`,
+      };
+    }
+  }
+
   return { rank };
 }
 
