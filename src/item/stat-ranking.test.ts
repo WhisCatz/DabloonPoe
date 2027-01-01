@@ -180,6 +180,37 @@ describe("synergyAdjust", () => {
     expect(physPaired.rank).toBe("S+");
   });
 
+  it("demotes armour-intended defence mods on non-armour slots while keeping % max Life and % max ES", async () => {
+    const { synergyAdjust } = await import("./stat-ranking");
+    // Amulet with 42% increased Evasion Rating (global) and 7% increased maximum Life (global).
+    const amuletEva = synergyAdjust("#% increased evasion rating", "Amulets", "S", [
+      "#% increased evasion rating",
+      "#% increased maximum life",
+      "# to level of all projectile skills",
+    ]);
+    expect(amuletEva.rank).toBe("B");
+    expect(amuletEva.reason).toContain("non-armour");
+
+    // Global % max Life and % max ES on Amulets remain untouched.
+    expect(synergyAdjust("#% increased maximum life", "Amulets", "S", ["#% increased maximum life"]).rank).toBe("S");
+    expect(synergyAdjust("#% increased maximum energy shield", "Amulets", "S", ["#% increased maximum energy shield"]).rank).toBe("S");
+
+    // Belts, Rings, Jewels: global % Armour/Evasion and flat Armour/Evasion demote to B.
+    expect(synergyAdjust("#% increased armour", "Belts", "S", ["#% increased armour"]).rank).toBe("B");
+    expect(synergyAdjust("# to armour", "Belts", "A", ["# to armour"]).rank).toBe("B");
+    expect(synergyAdjust("# to evasion rating", "Rings", "A", ["# to evasion rating"]).rank).toBe("B");
+    expect(synergyAdjust("#% increased evasion rating", "Jewels", "S", ["#% increased evasion rating"]).rank).toBe("B");
+
+    // Flat ES on Amulets demotes from S+/S to A (and leaves A alone).
+    const amuletFlatEs = synergyAdjust("# to maximum energy shield", "Amulets", "S+", ["# to maximum energy shield"]);
+    expect(amuletFlatEs.rank).toBe("A");
+    expect(amuletFlatEs.reason).toContain("non-armour");
+    expect(synergyAdjust("# to maximum energy shield", "Amulets", "A", ["# to maximum energy shield"]).rank).toBe("A");
+
+    // Local flat ES on armour/focus slots stays S+.
+    expect(synergyAdjust("# to maximum energy shield", "Foci", "S+", ["# to maximum energy shield"]).rank).toBe("S+");
+  });
+
   it("handles real PoE2 advanced-copy labels with (min-max) roll ranges (e.g. Gold Ring)", async () => {
     const { ruleKey } = await import("./item-rules");
     const { synergyAdjust } = await import("./stat-ranking");

@@ -104,6 +104,28 @@ export function synergyAdjust(
         };
       }
     }
+  } else if (itemClass) {
+    // 2b. Armour-intended defence stats rolling globally on non-armour slots (Amulets, Belts, Rings, Jewels).
+    if (key === "#% increased armour" || key === "#% increased evasion rating") {
+      const label = key === "#% increased armour" ? "Armour" : "Evasion Rating";
+      return {
+        rank: "B",
+        reason: `Lowered from ${rank} to B: global % increased ${label} on non-armour slots is additive with the passive tree and much weaker than local armour rolls.`,
+      };
+    }
+    if (key === "# to armour" || key === "# to evasion rating") {
+      const label = key === "# to armour" ? "Armour" : "Evasion Rating";
+      return {
+        rank: "B",
+        reason: `Lowered from ${rank} to B: flat ${label} on non-armour slots is global filler rather than a local armour defence roll.`,
+      };
+    }
+    if (key === "# to maximum energy shield" && (rank === "S+" || rank === "S")) {
+      return {
+        rank: "A",
+        reason: `Lowered from ${rank} to A: flat maximum Energy Shield on non-armour slots is useful for ES builds, but much smaller than local armour/focus ES rolls.`,
+      };
+    }
   }
 
   // 3. Weapon "% increased Physical Damage" (pure or Phys/Accuracy hybrid) without flat "Adds # to # Physical Damage".
