@@ -193,7 +193,8 @@ describe("stash value history and trend series", () => {
     expect(hist1[0]!.byTab.currency).toBeCloseTo(7.005, 5);
     expect(hist1[0]!.byTab.essence).toBeCloseTo(2.7, 5);
 
-    // Scan after coalesce window -> appends a 2nd point (growth on currency).
+    // Scan after coalesce window from the 2nd scan -> appends a 2nd point (growth on currency).
+    const t2 = t0 + 60_000 + HISTORY_COALESCE_MS + 10_000;
     await recordStashScan(
       "Standard",
       makeScan({
@@ -202,7 +203,7 @@ describe("stash value history and trend series", () => {
           { key: "1,0", name: "Chaos Orb", count: 40, unreadable: false, covered: false, approx: false, x: 180, y: 200, size: 68 },
         ],
       }),
-      t0 + HISTORY_COALESCE_MS + 10_000,
+      t2,
       PRICES,
     );
 
@@ -211,7 +212,7 @@ describe("stash value history and trend series", () => {
     expect(hist2[1]!.byTab.currency).toBeCloseTo(10, 5);
 
     // Manual edit within coalesce window updates latest point in place.
-    await editSlotCount("Standard", "currency", "0,0", 6, PRICES, t0 + HISTORY_COALESCE_MS + 20_000);
+    await editSlotCount("Standard", "currency", "0,0", 6, PRICES, t2 + 10_000);
     expect(stashState.store.history?.Standard).toHaveLength(2);
     expect(stashState.store.history?.Standard?.[1]!.byTab.currency).toBeCloseTo(8, 5);
 
