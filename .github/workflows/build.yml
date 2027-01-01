@@ -11,21 +11,23 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "src-tauri -> target"
 
@@ -39,7 +41,7 @@ jobs:
         run: npm run build
 
       - name: Run Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Prepare build channel & version metadata
         id: meta
@@ -87,25 +89,48 @@ jobs:
           DABLOON_GIT_SHA: ${{ steps.meta.outputs.short_sha }}
         run: |
           $logFile = Join-Path $env:TEMP "tauri-build.log"
-          & npm run tauri build *>&1 | Tee-Object -FilePath $logFile
+          & npx tauri build '--' --locked *>&1 | Tee-Object -FilePath $logFile
           if ($LASTEXITCODE -ne 0) {
             $tail = (Get-Content $logFile -Tail 20) -join " | "
             Write-Host "::error::tauri build failed: $tail"
             exit $LASTEXITCODE
           }
 
-      - name: Stage portable .exe
+      - name: Stage release binaries & SHA256SUMS.txt
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-exe | Out-Null
           Copy-Item "src-tauri/target/release/dabloon-poe.exe" "dist-exe/DabloonPoe.exe"
+          $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
+          if ("${{ github.ref }}" -eq "refs/heads/main") {
+            $setupName = "DabloonPoe-dev-setup.exe"
+          } else {
+            $setupName = $setup.Name
+          }
+          Copy-Item $setup.FullName "dist-exe/$setupName"
+
+          $lines = @(
+            "DabloonPoe.exe",
+            $setupName
+          ) | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 "dist-exe/$_").Hash.ToLowerInvariant()
+            "$hash  $_"
+          }
+          $content = ($lines -join "`n") + "`n"
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path "dist-exe") "SHA256SUMS.txt"), $content, (New-Object Text.UTF8Encoding $false))
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-checksums: dist-exe/SHA256SUMS.txt
 
       - name: Upload DabloonPoe Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DabloonPoe-Windows
           path: |
             dist-exe/DabloonPoe.exe
+            dist-exe/SHA256SUMS.txt
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/nsis/*.sig
           retention-days: 30
@@ -118,7 +143,6 @@ jobs:
         run: |
           $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
           $sigFile = "$($setup.FullName).sig"
-          Copy-Item $setup.FullName "dist-exe/DabloonPoe-dev-setup.exe"
 
           $shortSha = "${{ steps.meta.outputs.short_sha }}"
           $buildVersion = "${{ steps.meta.outputs.build_version }}"
@@ -146,10 +170,10 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = $prevEap
           if ($exists) {
-            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" --clobber
+            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" "dist-exe/SHA256SUMS.txt" --clobber
             gh release edit dev --prerelease --latest=false --title "DabloonPoe Dev Build ($shortSha)" --notes "$notes"
           } else {
-            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" `
+            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" "dist-exe/SHA256SUMS.txt" `
               --prerelease `
               --latest=false `
               --title "DabloonPoe Dev Build ($shortSha)" `
@@ -167,7 +191,7 @@ jobs:
           $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
           $sigFile = "$($setup.FullName).sig"
 
-          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName `
+          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName "dist-exe/SHA256SUMS.txt" `
             --title "DabloonPoe $tag" `
             --generate-notes
 
