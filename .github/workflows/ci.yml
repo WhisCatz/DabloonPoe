@@ -106,7 +106,17 @@ jobs:
           tool: cargo-audit
       - name: Audit Cargo dependencies
         if: needs.changes.outputs.cargo_lock == 'true'
-        run: cargo audit --file src-tauri/Cargo.lock
+        shell: bash
+        run: |
+          set +e
+          OUT=$(cargo audit --file src-tauri/Cargo.lock --color never 2>&1)
+          STATUS=$?
+          echo "$OUT"
+          if [ "$STATUS" -ne 0 ]; then
+            SUMMARY=$(echo "$OUT" | grep -E '^(Crate:|Version:|Title:|ID:|error:)' | tr '\n' ' ' | cut -c1-450)
+            echo "::error::cargo audit failed: $SUMMARY"
+            exit "$STATUS"
+          fi
 
   rust:
     needs: [changes, frontend]
