@@ -6,17 +6,22 @@ import { prices, refreshPrices } from "../prices";
 import type { Settings } from "../settings";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import AppIcon from "./AppIcon.vue";
+import StashTrendChart from "./StashTrendChart.vue";
 import {
   clearLeagueSnapshots,
   clearTabSnapshot,
   editSlotCount,
+  ensureHistoryBaseline,
   evaluateAllTabs,
   formatCurrencyName,
+  formatSignedCurrencyDelta,
   formatTotalPair,
+  getStashHistorySeries,
   loadStashStore,
   stashState,
   stashTabLabel,
   type EvaluatedStashRow,
+  type StashHistoryRange,
 } from "../stash-value";
 
 const props = defineProps<{
@@ -143,6 +148,61 @@ const latestScannedAt = computed(() => {
   return overview.value.tabs.reduce((m, x) => Math.max(m, x.scannedAt), 0);
 });
 
+const showTrend = ref(false);
+const trendRange = ref<StashHistoryRange>("24h");
+
+const leagueHistory = computed(() => stashState.store.history?.[activeLeague.value] ?? []);
+const allRangeHistory = computed(() => getStashHistorySeries(leagueHistory.value, activeTab.value, "all"));
+const trendSummary = computed(() => getStashHistorySeries(leagueHistory.value, activeTab.value, trendRange.value));
+const sparklineSummary = computed(() =>
+  trendSummary.value.points.length >= 2 ? trendSummary.value : allRangeHistory.value,
+);
+const hasSparkline = computed(() => sparklineSummary.value.points.length >= 2);
+const trendTitle = computed(() =>
+  currentTabSummary.value
+    ? t("{tab} — Value Over Time", { tab: stashTabLabel(currentTabSummary.value.tab) })
+    : t("All Tabs — Value Over Time"),
+);
+
+const sparklineGeometry = computed(() => {
+  const pts = sparklineSummary.value.points;
+  const w = 60;
+  const h = 16;
+  const pad = 2;
+  if (pts.length < 2) {
+    return { d: "", lastX: 0, lastY: 0, direction: "flat" as const, deltaLabel: "" };
+  }
+  const min = sparklineSummary.value.low;
+  const max = sparklineSummary.value.high;
+  const span = max - min || 1;
+  const coords = pts.map((p, i) => {
+    const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((p.value - min) / span) * (h - pad * 2);
+    return [x, y] as const;
+  });
+  const d = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const last = coords[coords.length - 1]!;
+  const eps = (prices.snapshot?.units.exalted ?? prices.snapshot?.units.chaos ?? 0.01) * 0.05;
+  const delta = sparklineSummary.value.delta;
+  const direction: "up" | "down" | "flat" = delta > eps ? "up" : delta < -eps ? "down" : "flat";
+  const deltaLabel = formatSignedCurrencyDelta(delta, prices.snapshot, true);
+  return { d, lastX: Number(last[0].toFixed(1)), lastY: Number(last[1].toFixed(1)), direction, deltaLabel };
+});
+
+watch(showTrend, () => {
+  nextTick(() => emit("layout"));
+});
+
+watch(
+  [() => stashState.loaded, activeLeague, () => prices.snapshot, () => overview.value.tabs.length],
+  ([loaded, league, snap, tabCount]) => {
+    if (loaded && snap && tabCount > 0) {
+      void ensureHistoryBaseline(league, snap);
+    }
+  },
+  { immediate: true },
+);
+
 function timeAgo(ts: number): string {
   if (!ts) return "";
   const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -171,7 +231,7 @@ async function commitEdit(r: EvaluatedStashRow) {
   const parsed = Number(editDraft.value.trim());
   editingKey.value = null;
   if (!Number.isFinite(parsed) || parsed < 0) return;
-  await editSlotCount(activeLeague.value, r.tab, r.key, parsed);
+  await editSlotCount(activeLeague.value, r.tab, r.key, parsed, prices.snapshot);
 }
 
 function cancelEdit() {
@@ -179,12 +239,13 @@ function cancelEdit() {
 }
 
 async function removeTab(tab: string) {
-  await clearTabSnapshot(activeLeague.value, tab);
+  await clearTabSnapshot(activeLeague.value, tab, prices.snapshot);
 }
 
 async function clearAll() {
   await clearLeagueSnapshots(activeLeague.value);
   activeTab.value = "all";
+  showTrend.value = false;
 }
 
 onMounted(() => {
@@ -223,6 +284,21 @@ onMounted(() => {
           <span class="total-secondary">{{ grandTotal.primary }}</span>
         </div>
         <span v-if="latestScannedAt" class="freshness">{{ timeAgo(latestScannedAt) }}</span>
+        <button
+          v-if="hasSparkline"
+          type="button"
+          class="trend-pill"
+          :class="[sparklineGeometry.direction, { active: showTrend }]"
+          :title="showTrend ? t('Back to stash items') : t('View stash value trend over time')"
+          :aria-pressed="showTrend"
+          @click="showTrend = !showTrend"
+        >
+          <svg class="sparkline-svg" viewBox="0 0 60 16" width="60" height="16" aria-hidden="true">
+            <path :d="sparklineGeometry.d" fill="none" class="sparkline-path" />
+            <circle :cx="sparklineGeometry.lastX" :cy="sparklineGeometry.lastY" r="2" class="sparkline-dot" />
+          </svg>
+          <span class="trend-pill-delta">{{ sparklineGeometry.deltaLabel }}</span>
+        </button>
       </div>
 
       <div class="controls-row">
@@ -248,7 +324,7 @@ onMounted(() => {
     <p v-if="stashState.lastScanNotice" class="notice warn-note">{{ stashState.lastScanNotice }}</p>
     <p v-if="stashState.lastLearnedNote" class="notice good-note">{{ stashState.lastLearnedNote }}</p>
 
-    <div v-if="overview.tabs.length > 0" class="search-row">
+    <div v-if="overview.tabs.length > 0 && !showTrend" class="search-row">
       <div class="stash-search">
         <AppIcon name="search" class="search-icon" />
         <input
@@ -307,10 +383,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <p v-if="showDust && unnamedCount > 0" class="hint-line">
+    <p v-if="!showTrend && showDust && unnamedCount > 0" class="hint-line">
       {{ t("{count} unnamed slot(s) — price-check an item in that slot while the tab is open to name it.", { count: unnamedCount }) }}
     </p>
-    <p v-if="unclearCount > 0" class="hint-line">
+    <p v-if="!showTrend && unclearCount > 0" class="hint-line">
       {{ t("{count} slot(s) unclear or covered — click any count to edit, or rescan without a tooltip over it.", { count: unclearCount }) }}
     </p>
 
@@ -324,6 +400,16 @@ onMounted(() => {
         {{ t("Each scan saves locally per league with no account login required.") }}
       </p>
     </div>
+
+    <StashTrendChart
+      v-else-if="showTrend"
+      :title="trendTitle"
+      :range="trendRange"
+      :summary="trendSummary"
+      :price-snapshot="prices.snapshot"
+      @update:range="trendRange = $event"
+      @close="showTrend = false"
+    />
 
     <div v-else class="pane list-wrap">
       <div class="list-body">
@@ -448,6 +534,64 @@ onMounted(() => {
 .freshness {
   font-size: calc(var(--u) * 0.76);
   color: var(--muted);
+}
+.trend-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  padding: 0.16em 0.48em;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--pane-solid);
+  color: var(--muted);
+  font-size: calc(var(--u) * 0.76);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.trend-pill:hover {
+  border-color: var(--line2);
+  background: var(--raised);
+}
+.trend-pill.active {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.sparkline-svg {
+  display: block;
+  overflow: visible;
+  flex: none;
+}
+.sparkline-path {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sparkline-dot {
+  fill: var(--accent);
+}
+.trend-pill.up .sparkline-path {
+  stroke: var(--good);
+}
+.trend-pill.up .sparkline-dot {
+  fill: var(--good);
+}
+.trend-pill.up .trend-pill-delta {
+  color: var(--good);
+}
+.trend-pill.down .sparkline-path {
+  stroke: var(--bad);
+}
+.trend-pill.down .sparkline-dot {
+  fill: var(--bad);
+}
+.trend-pill.down .trend-pill-delta {
+  color: var(--bad);
+}
+.trend-pill-delta {
+  font-weight: 600;
+  color: var(--text2);
 }
 .controls-row {
   display: flex;
