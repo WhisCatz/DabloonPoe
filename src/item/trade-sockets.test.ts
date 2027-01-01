@@ -20,11 +20,19 @@ describe("the item's sockets in the price check", () => {
     for (const r of sockets) expect(site).toContain(`"${r.target.id}"`);
     expect(tradeRows({ ...boots, augmentSockets: undefined }, data).rows.some((r) => r.group === "socket")).toBe(false);
   });
-  it("are never ticked at first, whatever the preset and the options", () => {
+  it("leaves ordinary sockets unticked, and auto-ticks exceptional augmentable sockets except in Base or startTicks=none", () => {
+    const ordinaryFound = tradeRows(parseItem(rareBoots)!, data);
+    const ordinarySockets = ordinaryFound.rows.filter((r) => r.group === "socket");
     for (const preset of ["similar", "exact", "base"] as Preset[])
       for (const startTicks of ["settings", "all", "none"] as TradeOptions["startTicks"][]) {
-        const picks = presetPicks(found, preset, { ...DEFAULT_TRADE_OPTIONS, startTicks });
-        expect(sockets.map((r) => picks[r.key])).toEqual([{ checked: false, min: 2 }, { checked: false, min: 2 }]);
+        const ordPicks = presetPicks(ordinaryFound, preset, { ...DEFAULT_TRADE_OPTIONS, startTicks });
+        expect(ordinarySockets.map((r) => ordPicks[r.key])).toEqual([{ checked: false, min: 1 }, { checked: false, min: 1 }]);
+        const excPicks = presetPicks(found, preset, { ...DEFAULT_TRADE_OPTIONS, startTicks });
+        const expectExceptionalTick = preset !== "base" && startTicks !== "none";
+        expect(sockets.map((r) => excPicks[r.key])).toEqual([
+          { checked: false, min: 2 },
+          { checked: expectExceptionalTick, min: 2 },
+        ]);
       }
   });
   it("are searched once ticked, with the bounds typed", () => {
