@@ -78,6 +78,34 @@ describe("item rules", () => {
     expect(accuracy[0].classes).toEqual(expect.arrayContaining(["Gloves", "Bows"]));
     expect(new Set(families.map((f) => f.type)).size).toBe(families.length);
   });
+
+  it("exposes Tablet modifier families for Stat Ranking and resolves unnamed Temple Tablet suffixes by text", () => {
+    expect(ruleClasses(data)).toContain("Tablet");
+    const families = ruleFamilies(data);
+    const crystal = families.find((f) => f.type === "#% chance to gain an additional crystal from vaal beacons in map");
+    expect(crystal?.classes).toContain("Tablet");
+    const extraMod = families.find((f) => f.type === "map has # additional random modifier");
+    expect(extraMod?.classes).toContain("Tablet");
+
+    const tablet = parseItem(`Item Class: Tablet
+Rarity: Rare
+Eerie Directive
+Temple Tablet
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Adds Vaal Beacons to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Teeming" (Tier: 1) }
+Map has 34(30-40)% increased Magic Monsters
+{ Suffix Modifier "" (Tier: 1) }
+5(5-10)% chance to gain an additional Crystal from Vaal Beacons in Map`)!;
+
+    const types = modTypes(tablet, data);
+    expect(types).toContain("#% chance to gain an additional crystal from vaal beacons in map");
+  });
 });
 
 describe("gear score", () => {

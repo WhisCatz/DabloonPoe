@@ -484,8 +484,14 @@ export function maxAffixes(item: ParsedItem, side: "prefix" | "suffix"): number 
   switch (item.rarity) {
     case "Magic":
       return 1;
-    case "Rare":
-      return Math.max(0, (item.itemClass.endsWith("Jewel") || item.itemClass === "Jewels" ? 2 : 3) + limitChange(item.mods.flatMap((m) => m.lines), side));
+    case "Rare": {
+      const twoAffix =
+        item.itemClass.endsWith("Jewel") ||
+        item.itemClass === "Jewels" ||
+        item.itemClass === "Tablet" ||
+        item.itemClass === "Tablets";
+      return Math.max(0, (twoAffix ? 2 : 3) + limitChange(item.mods.flatMap((m) => m.lines), side));
+    }
     default:
       return 0;
   }

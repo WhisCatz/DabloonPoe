@@ -6,6 +6,7 @@ import {
   DEFAULT_TRADE_OPTIONS,
   clampUpgradeMinPercent,
   presetPicks,
+  startSameBase,
   tickedTiers,
   tradeQuery,
   tradeRows,
@@ -637,6 +638,39 @@ Monsters have 10(10-15)% increased Effectiveness`)!;
     const picks = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
     expect(picks["t-pseudo_number_of_uses_remaining"]?.checked).toBe(true);
     expect(picks["t-pseudo_number_of_uses_remaining"]?.min).toBe(4);
+    expect(startSameBase(found, false)).toBe(true);
+    // 1P/0S Rare tablet has 1 open prefix and 2 open suffixes (Rare tablets cap at 2P/2S).
+    expect(found.rows.find((r) => r.key === "t-pseudo_number_of_empty_prefix_mods")?.value).toBe(1);
+    expect(found.rows.find((r) => r.key === "t-pseudo_number_of_empty_suffix_mods")?.value).toBe(2);
+  });
+
+  it("auto-ticks Only <Tablet type> and emits no empty affix rows on a full 2P/2S Rare Temple Tablet", () => {
+    const tablet = parseItem(`Item Class: Tablet
+Rarity: Rare
+Eerie Directive
+Temple Tablet
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Adds Vaal Beacons to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Teeming" (Tier: 1) }
+Map has 34(30-40)% increased Magic Monsters
+{ Prefix Modifier "Crystallised" (Tier: 1) }
+Map contains an additional Essence — Unscalable Value
+{ Suffix Modifier "of Shrines" (Tier: 1) }
+Map has 72(70-100)% increased chance to contain Shrines
+{ Suffix Modifier "" (Tier: 1) }
+5(5-10)% chance to gain an additional Crystal from Vaal Beacons in Map`)!;
+
+    const found = tradeRows(tablet, data);
+    expect(found.category).toBe("map.tablet");
+    expect(startSameBase(found, false)).toBe(true);
+    expect(found.rows.find((r) => r.key === "t-pseudo_number_of_empty_prefix_mods")).toBeUndefined();
+    expect(found.rows.find((r) => r.key === "t-pseudo_number_of_empty_suffix_mods")).toBeUndefined();
+    expect(found.rows.find((r) => r.key === "t-pseudo_number_of_uses_remaining")?.value).toBe(10);
   });
 });
 
