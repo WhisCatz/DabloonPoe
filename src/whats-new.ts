@@ -17,6 +17,31 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: "0.6.0",
+    kind: "features",
+    title: {
+      en: "Smarter Pricing, Archetype Gear Scoring, Stash Trend Graph & Trade Overlay Upgrades",
+    },
+    sections: [
+      {
+        items: [
+          {
+            en: "Smarter Price Estimation: Estimated Value now weights weapon DPS, armour defences, and sceptre Spirit, collapses duplicate-seller spam, trims isolated high outliers with stronger stale-listing decay, span-scales unique rolls, and supports price-checking unidentified Uniques.",
+          },
+          {
+            en: "Archetype-Fit Gear Scoring & Stat Ranking: blends poe.ninja league meta data with archetype-fit scoring, refreshes Conquerors of Wraeclast meta weights and PoE2 1.0.1.2.3 mod data, and demotes local armour defence mods when they roll globally on Amulets, Belts, Rings, and Jewels.",
+          },
+          {
+            en: "Stash Value Trend Graph: added a hybrid sparkline and trend line graph to track scanned stash value over time, with a polished summary bar, clear confirmation, and stable window height when toggling the chart.",
+          },
+          {
+            en: "Trade Overlay, Tablets & Augments: improved Tablet searches (default Only <Tablet type>, 2P/2S cap, editable rules), added support for all Trade2 Augment (rune) stats, multi-line mods, leveled granted skills with auto-tick settings, exceptional socket auto-ticking, cleaner 1-word group headers, and a Regex Ctrl+F modifier fix.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.5.1",
     kind: "features",
     title: {
