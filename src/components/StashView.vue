@@ -6,6 +6,7 @@ import { prices, refreshPrices } from "../prices";
 import type { Settings } from "../settings";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 import AppIcon from "./AppIcon.vue";
+import ConfirmStrip from "./ConfirmStrip.vue";
 import StashTrendChart from "./StashTrendChart.vue";
 import {
   clearLeagueSnapshots,
@@ -189,9 +190,7 @@ const sparklineGeometry = computed(() => {
   return { d, lastX: Number(last[0].toFixed(1)), lastY: Number(last[1].toFixed(1)), direction, deltaLabel };
 });
 
-watch(showTrend, () => {
-  nextTick(() => emit("layout"));
-});
+const confirmingClear = ref(false);
 
 watch(
   [() => stashState.loaded, activeLeague, () => prices.snapshot, () => overview.value.tabs.length],
@@ -242,7 +241,12 @@ async function removeTab(tab: string) {
   await clearTabSnapshot(activeLeague.value, tab, prices.snapshot);
 }
 
-async function clearAll() {
+function requestClearAll() {
+  confirmingClear.value = true;
+}
+
+async function confirmClearAll() {
+  confirmingClear.value = false;
   await clearLeagueSnapshots(activeLeague.value);
   activeTab.value = "all";
   showTrend.value = false;
@@ -278,10 +282,6 @@ onMounted(() => {
           <span v-if="(activeSubtotal ?? grandTotal).secondary" class="total-sub">
             {{ (activeSubtotal ?? grandTotal).secondary }}
           </span>
-        </div>
-        <div v-if="currentTabSummary && overview.tabs.length > 1" class="total-block muted-block">
-          <span class="total-label">{{ t("All tabs") }}</span>
-          <span class="total-secondary">{{ grandTotal.primary }}</span>
         </div>
         <span v-if="latestScannedAt" class="freshness">{{ timeAgo(latestScannedAt) }}</span>
         <button
@@ -320,15 +320,22 @@ onMounted(() => {
           type="button"
           class="clear-btn"
           :title="t('Clear saved stash snapshots for this league')"
-          @click="clearAll"
+          @click="requestClearAll"
         >
           {{ t("Clear") }}
         </button>
       </div>
     </div>
 
+    <ConfirmStrip
+      v-if="confirmingClear"
+      :question="t('Clear all saved stash tabs and trend history for this league?')"
+      :action="t('Clear')"
+      @yes="confirmClearAll"
+      @no="confirmingClear = false"
+    />
+
     <p v-if="stashState.lastScanNotice" class="notice warn-note">{{ stashState.lastScanNotice }}</p>
-    <p v-if="stashState.lastLearnedNote" class="notice good-note">{{ stashState.lastLearnedNote }}</p>
 
     <div v-if="overview.tabs.length > 0 && !showTrend" class="search-row">
       <div class="stash-search">

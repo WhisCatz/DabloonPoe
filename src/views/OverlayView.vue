@@ -535,7 +535,7 @@ onMounted(async () => {
           recentItems.value = pushRecentItem(recentItems.value, item.value, payload.text);
           const learnedName = item.value.name || item.value.baseType;
           if (learnedName && payload.cursor) {
-            void tryLearnSlotFromCopy(stashLeague.value, learnedName, payload.cursor);
+            void tryLearnSlotFromCopy(stashLeague.value, learnedName, payload.cursor, prices.snapshot);
           }
         }
         if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
