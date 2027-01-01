@@ -210,7 +210,10 @@ const hoveredPoint = computed(() => {
     </div>
 
     <div v-if="summary.points.length < 2" class="trend-empty">
-      <p>{{ t("Scan this tab at least twice in this range to plot growth over time.") }}</p>
+      <p v-if="summary.points.length === 1">
+        {{ t("1 snapshot recorded ({val}) — scan again after 5 minutes to plot growth over time.", { val: formatCurrencyName(summary.last, priceSnapshot, false) }) }}
+      </p>
+      <p v-else>{{ t("Scan this tab at least twice in this range to plot growth over time.") }}</p>
     </div>
 
     <template v-else>

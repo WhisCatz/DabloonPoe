@@ -271,4 +271,32 @@ describe("stash value history and trend series", () => {
     expect(anchored.points).toHaveLength(2);
     expect(anchored.delta).toBeCloseTo(12, 5);
   });
+
+  it("seeds a baseline from prior snapshots before overwriting on first scan after upgrade", async () => {
+    const t0 = 1_700_000_000_000;
+    // Simulate a saved pre-upgrade snapshot (no history array yet).
+    await recordStashScan("Standard", makeScan(), t0);
+    expect(stashState.store.history?.Standard).toBeUndefined();
+
+    // User upgrades and scans in-game BEFORE opening StashView (> 5 min later).
+    const t1 = t0 + HISTORY_COALESCE_MS + 60_000;
+    await recordStashScan(
+      "Standard",
+      makeScan({
+        slots: [
+          { key: "0,0", name: "Divine Orb", count: 8, unreadable: false, covered: false, approx: false, x: 100, y: 200, size: 68 },
+          { key: "1,0", name: "Chaos Orb", count: 40, unreadable: false, covered: false, approx: false, x: 180, y: 200, size: 68 },
+        ],
+      }),
+      t1,
+      PRICES,
+    );
+
+    const hist = stashState.store.history?.Standard ?? [];
+    expect(hist).toHaveLength(2);
+    expect(hist[0]!.ts).toBe(t0);
+    expect(hist[0]!.totalPrimary).toBeCloseTo(7.005, 5);
+    expect(hist[1]!.ts).toBe(t1);
+    expect(hist[1]!.totalPrimary).toBeCloseTo(10, 5);
+  });
 });

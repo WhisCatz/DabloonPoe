@@ -645,6 +645,16 @@ export async function recordStashScan(
   });
 
   if (!stashState.store.leagues[key]) stashState.store.leagues[key] = {};
+  const existingHistory = stashState.store.history?.[key];
+  if (priceSnapshot && (!existingHistory || existingHistory.length === 0)) {
+    const prevTabs = Object.values(stashState.store.leagues[key]);
+    if (prevTabs.length > 0) {
+      const prevTs = prevTabs.reduce((m, s) => Math.max(m, s.scannedAt), 0);
+      if (prevTs > 0 && prevTs < now) {
+        appendHistoryPoint(key, priceSnapshot, prevTs);
+      }
+    }
+  }
   stashState.store.leagues[key][result.tab] = {
     tab: result.tab,
     scannedAt: now,
