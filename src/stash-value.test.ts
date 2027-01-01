@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildOnTabBadges,
   clearAllSnapshots,
+  clearLeagueSnapshots,
   clearLearnedSlots,
   editSlotCount,
+  ensureHistoryBaseline,
   evaluateAllTabs,
   evaluateTab,
   formatCurrencyName,
+  formatSignedCurrencyDelta,
   formatTotalPair,
+  getStashHistorySeries,
+  HISTORY_COALESCE_MS,
   recordStashScan,
   stashState,
   tryLearnSlotFromCopy,
@@ -157,5 +162,111 @@ describe("covered slots, manual edits, and unknown-slot learning", () => {
     const evalTab = evaluateTab(stashState.store.leagues.Standard!.currency!, stashState.store.learned, PRICES, 1);
     expect(evalTab.unnamedCount).toBe(0);
     expect(evalTab.rows.find((r) => r.key === "3,0")?.totalPrimary).toBeCloseTo(0.42, 5);
+  });
+});
+
+describe("stash value history and trend series", () => {
+  it("formats signed currency deltas with currency names", () => {
+    expect(formatSignedCurrencyDelta(4.2, PRICES)).toBe("+4.2 Div");
+    expect(formatSignedCurrencyDelta(-0.25, PRICES)).toBe("−5 Chaos");
+    expect(formatSignedCurrencyDelta(0, PRICES)).toBe("0 Chaos");
+  });
+
+  it("coalesces rapid tab scans within 5 minutes and appends new points later", async () => {
+    const t0 = 1_700_000_000_000;
+    await recordStashScan("Standard", makeScan(), t0, PRICES);
+    await recordStashScan(
+      "Standard",
+      makeScan({
+        tab: "essence",
+        slots: [
+          { key: "0,0", name: "Orb of Annulment", count: 10, unreadable: false, covered: false, approx: false, x: 100, y: 200, size: 68 },
+        ],
+      }),
+      t0 + 60_000, // 1 min later -> coalesces into first point
+      PRICES,
+    );
+
+    const hist1 = stashState.store.history?.Standard ?? [];
+    expect(hist1).toHaveLength(1);
+    expect(hist1[0]!.totalPrimary).toBeCloseTo(7.005 + 2.7, 5);
+    expect(hist1[0]!.byTab.currency).toBeCloseTo(7.005, 5);
+    expect(hist1[0]!.byTab.essence).toBeCloseTo(2.7, 5);
+
+    // Scan after coalesce window -> appends a 2nd point (growth on currency).
+    await recordStashScan(
+      "Standard",
+      makeScan({
+        slots: [
+          { key: "0,0", name: "Divine Orb", count: 8, unreadable: false, covered: false, approx: false, x: 100, y: 200, size: 68 },
+          { key: "1,0", name: "Chaos Orb", count: 40, unreadable: false, covered: false, approx: false, x: 180, y: 200, size: 68 },
+        ],
+      }),
+      t0 + HISTORY_COALESCE_MS + 10_000,
+      PRICES,
+    );
+
+    const hist2 = stashState.store.history?.Standard ?? [];
+    expect(hist2).toHaveLength(2);
+    expect(hist2[1]!.byTab.currency).toBeCloseTo(10, 5);
+
+    // Manual edit within coalesce window updates latest point in place.
+    await editSlotCount("Standard", "currency", "0,0", 6, PRICES, t0 + HISTORY_COALESCE_MS + 20_000);
+    expect(stashState.store.history?.Standard).toHaveLength(2);
+    expect(stashState.store.history?.Standard?.[1]!.byTab.currency).toBeCloseTo(8, 5);
+
+    // Clearing league clears its history too.
+    await clearLeagueSnapshots("Standard");
+    expect(stashState.store.history?.Standard).toBeUndefined();
+  });
+
+  it("seeds a single baseline point for pre-existing scanned tabs without overwriting existing history", async () => {
+    const t0 = 1_700_000_000_000;
+    await recordStashScan("Standard", makeScan(), t0); // no price snapshot -> no history yet
+    expect(stashState.store.history?.Standard).toBeUndefined();
+
+    const seeded = await ensureHistoryBaseline("Standard", PRICES);
+    expect(seeded).toBe(true);
+    expect(stashState.store.history?.Standard).toHaveLength(1);
+    expect(stashState.store.history?.Standard?.[0]!.ts).toBe(t0);
+
+    const seededAgain = await ensureHistoryBaseline("Standard", PRICES);
+    expect(seededAgain).toBe(false);
+    expect(stashState.store.history?.Standard).toHaveLength(1);
+  });
+
+  it("filters history by tab and time range with boundary anchor and computes summary metrics", () => {
+    const now = 1_700_500_000_000;
+    const hour = 60 * 60 * 1000;
+    const day = 24 * hour;
+    const history = [
+      { ts: now - 10 * day, totalPrimary: 20, byTab: { currency: 20 } },
+      { ts: now - 3 * day, totalPrimary: 30, byTab: { currency: 25, fragments: 5 } },
+      { ts: now - 6 * hour, totalPrimary: 42, byTab: { currency: 38, fragments: 4 } },
+      { ts: now - 1 * hour, totalPrimary: 39, byTab: { currency: 37, fragments: 2 } },
+    ];
+
+    const all24h = getStashHistorySeries(history, "all", "24h", now);
+    expect(all24h.points).toHaveLength(2);
+    expect(all24h.delta).toBeCloseTo(-3, 5);
+    expect(all24h.high).toBe(42);
+    expect(all24h.low).toBe(39);
+
+    // Fragments skips the 10d point where fragments did not exist yet.
+    const fragAll = getStashHistorySeries(history, "fragments", "all", now);
+    expect(fragAll.points).toHaveLength(3);
+    expect(fragAll.first).toBe(5);
+    expect(fragAll.last).toBe(2);
+    expect(fragAll.delta).toBeCloseTo(-3, 5);
+    expect(fragAll.deltaPct).toBeCloseTo(-60, 5);
+
+    // 24h range with only 1 point inside window pulls in the preceding point as an anchor.
+    const sparse = [
+      { ts: now - 30 * hour, totalPrimary: 50, byTab: { currency: 50 } },
+      { ts: now - 2 * hour, totalPrimary: 62, byTab: { currency: 62 } },
+    ];
+    const anchored = getStashHistorySeries(sparse, "all", "24h", now);
+    expect(anchored.points).toHaveLength(2);
+    expect(anchored.delta).toBeCloseTo(12, 5);
   });
 });

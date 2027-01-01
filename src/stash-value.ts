@@ -63,11 +63,36 @@ export interface StashTabSnapshot {
   slots: SavedStashSlot[];
 }
 
+export interface StashHistoryPoint {
+  ts: number;
+  totalPrimary: number;
+  byTab: Record<string, number>;
+}
+
+export type StashHistoryRange = "24h" | "7d" | "all";
+
+export interface StashSeriesPoint {
+  ts: number;
+  value: number;
+}
+
+export interface StashHistorySummary {
+  points: StashSeriesPoint[];
+  delta: number;
+  deltaPct: number | null;
+  high: number;
+  low: number;
+  first: number;
+  last: number;
+}
+
 export interface StashStore {
   /** league -> tabId -> latest snapshot */
   leagues: Record<string, Record<string, StashTabSnapshot>>;
   /** tabId -> slotKey -> learned English item name */
   learned: Record<string, Record<string, string>>;
+  /** league -> chronological value history points */
+  history?: Record<string, StashHistoryPoint[]>;
 }
 
 export interface PriceSnapshotLike {
@@ -120,9 +145,42 @@ export interface StashBadgeLabel {
 }
 
 const FALLBACK_KEY = "dabloonpoe-stash-store";
+export const HISTORY_COALESCE_MS = 5 * 60 * 1000;
+export const MAX_HISTORY_POINTS = 500;
 
 function emptyStore(): StashStore {
-  return { leagues: {}, learned: {} };
+  return { leagues: {}, learned: {}, history: {} };
+}
+
+function normalizeHistoryMap(raw: unknown): Record<string, StashHistoryPoint[]> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, StashHistoryPoint[]> = {};
+  for (const [league, entries] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(entries)) continue;
+    const valid: StashHistoryPoint[] = [];
+    for (const item of entries) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const obj = item as Record<string, unknown>;
+      const ts = Number(obj.ts);
+      const totalPrimary = Number(obj.totalPrimary);
+      if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(totalPrimary) || totalPrimary < 0) continue;
+      const byTab: Record<string, number> = {};
+      if (obj.byTab && typeof obj.byTab === "object" && !Array.isArray(obj.byTab)) {
+        for (const [tabId, v] of Object.entries(obj.byTab as Record<string, unknown>)) {
+          const num = Number(v);
+          if (Number.isFinite(num) && num >= 0) byTab[tabId] = num;
+        }
+      }
+      valid.push({ ts, totalPrimary, byTab });
+    }
+    valid.sort((a, b) => a.ts - b.ts);
+    if (valid.length > MAX_HISTORY_POINTS) {
+      out[league] = valid.slice(valid.length - MAX_HISTORY_POINTS);
+    } else if (valid.length > 0) {
+      out[league] = valid;
+    }
+  }
+  return out;
 }
 
 function normalizeStore(raw: unknown): StashStore {
@@ -136,7 +194,8 @@ function normalizeStore(raw: unknown): StashStore {
     obj.learned && typeof obj.learned === "object" && !Array.isArray(obj.learned)
       ? (obj.learned as StashStore["learned"])
       : {};
-  return { leagues, learned };
+  const history = normalizeHistoryMap(obj.history);
+  return { leagues, learned, history };
 }
 
 export const stashState = reactive<{
@@ -264,6 +323,21 @@ export function formatTotalPair(
     return { primary, secondary };
   }
   return { primary: formatCurrencyName(primaryAmount, snapshot), secondary: "" };
+}
+
+/** Formats a signed value change using currency names (e.g. "+4.2 Div", "−12 Chaos", "0 Chaos"). */
+export function formatSignedCurrencyDelta(
+  deltaPrimary: number,
+  snapshot: PriceSnapshotLike | null | undefined,
+  compact = true,
+): string {
+  if (!snapshot || !Number.isFinite(deltaPrimary)) return "—";
+  const abs = Math.abs(deltaPrimary);
+  const eps = (snapshot.units.exalted ?? snapshot.units.chaos ?? 0.01) * 0.05;
+  if (abs <= eps) return "0 Chaos";
+  const formatted = formatCurrencyName(abs, snapshot, compact);
+  if (formatted === "—") return "0 Chaos";
+  return `${deltaPrimary > 0 ? "+" : "−"}${formatted}`;
 }
 
 export function primaryToChaos(primaryAmount: number, snapshot: PriceSnapshotLike | null | undefined): number {
@@ -414,7 +488,125 @@ export function buildOnTabBadges(
   }));
 }
 
-export async function recordStashScan(league: string, result: StashScanResult, now = Date.now()): Promise<boolean> {
+const RANGE_MS: Record<Exclude<StashHistoryRange, "all">, number> = {
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+};
+
+function appendHistoryPoint(
+  league: string,
+  priceSnapshot: PriceSnapshotLike | null | undefined,
+  now: number,
+): boolean {
+  if (!priceSnapshot) return false;
+  const key = league || "Standard";
+  const leagueTabs = stashState.store.leagues[key];
+  if (!leagueTabs || Object.keys(leagueTabs).length === 0) return false;
+
+  const overview = evaluateAllTabs(leagueTabs, stashState.store.learned, priceSnapshot, 0, true);
+  if (overview.tabs.length === 0) return false;
+
+  if (!stashState.store.history) stashState.store.history = {};
+  const list = stashState.store.history[key] ?? [];
+  if (overview.grandTotalPrimary <= 0 && list.length === 0) return false;
+
+  const byTab: Record<string, number> = {};
+  for (const t of overview.tabs) {
+    byTab[t.tab] = t.totalPrimary;
+  }
+  const nextPoint: StashHistoryPoint = {
+    ts: now,
+    totalPrimary: overview.grandTotalPrimary,
+    byTab,
+  };
+
+  const prev = list[list.length - 1];
+  if (prev && now >= prev.ts && now - prev.ts <= HISTORY_COALESCE_MS) {
+    list[list.length - 1] = nextPoint;
+  } else {
+    list.push(nextPoint);
+    if (list.length > MAX_HISTORY_POINTS) {
+      list.splice(0, list.length - MAX_HISTORY_POINTS);
+    }
+  }
+  stashState.store.history[key] = list;
+  return true;
+}
+
+/**
+ * Seeds a single baseline history point for leagues that already have scanned tabs
+ * from before history tracking was added, so the user's next scan immediately shows a trend.
+ */
+export async function ensureHistoryBaseline(
+  league: string,
+  priceSnapshot: PriceSnapshotLike | null | undefined,
+): Promise<boolean> {
+  if (!priceSnapshot) return false;
+  const key = league || "Standard";
+  const leagueTabs = stashState.store.leagues[key];
+  if (!leagueTabs || Object.keys(leagueTabs).length === 0) return false;
+  const existing = stashState.store.history?.[key];
+  if (existing && existing.length > 0) return false;
+  const latestTs = Object.values(leagueTabs).reduce((m, s) => Math.max(m, s.scannedAt), 0) || Date.now();
+  const recorded = appendHistoryPoint(key, priceSnapshot, latestTs);
+  if (recorded) await persistStore();
+  return recorded;
+}
+
+/** Builds a filtered, tab-scoped value series and summary metrics for charts and sparklines. */
+export function getStashHistorySeries(
+  historyPoints: StashHistoryPoint[] | undefined,
+  tab: string,
+  range: StashHistoryRange,
+  now = Date.now(),
+): StashHistorySummary {
+  const empty: StashHistorySummary = { points: [], delta: 0, deltaPct: null, high: 0, low: 0, first: 0, last: 0 };
+  if (!historyPoints || historyPoints.length === 0) return empty;
+
+  const mapped: StashSeriesPoint[] = [];
+  for (const p of historyPoints) {
+    if (tab === "all") {
+      mapped.push({ ts: p.ts, value: p.totalPrimary });
+    } else if (Object.prototype.hasOwnProperty.call(p.byTab, tab)) {
+      mapped.push({ ts: p.ts, value: p.byTab[tab]! });
+    }
+  }
+  if (mapped.length === 0) return empty;
+
+  let points = mapped;
+  if (range !== "all") {
+    const cutoff = now - RANGE_MS[range];
+    const inRange = mapped.filter((p) => p.ts >= cutoff);
+    if (inRange.length >= 2) {
+      points = inRange;
+    } else {
+      // Include the last point just before the cutoff as an anchor so change across the boundary is visible.
+      const before = mapped.filter((p) => p.ts < cutoff);
+      const anchor = before[before.length - 1];
+      points = anchor && inRange.length > 0 ? [anchor, ...inRange] : inRange;
+    }
+  }
+
+  if (points.length === 0) return empty;
+  const first = points[0]!.value;
+  const last = points[points.length - 1]!.value;
+  let high = first;
+  let low = first;
+  for (const p of points) {
+    if (p.value > high) high = p.value;
+    if (p.value < low) low = p.value;
+  }
+  const delta = last - first;
+  const deltaPct = first > 0 ? (delta / first) * 100 : null;
+  return { points, delta, deltaPct, high, low, first, last };
+}
+
+export async function recordStashScan(
+  league: string,
+  result: StashScanResult,
+  now = Date.now(),
+  priceSnapshot?: PriceSnapshotLike | null,
+): Promise<boolean> {
   if (!result.tab) {
     stashState.lastScanNotice = "No supported specialty stash tab detected on screen.";
     return false;
@@ -460,6 +652,7 @@ export async function recordStashScan(league: string, result: StashScanResult, n
     stashRightPx: result.stashRightPx,
     slots,
   };
+  appendHistoryPoint(key, priceSnapshot, now);
   stashState.lastScanTab = result.tab;
   stashState.lastScanSeq += 1;
   stashState.lastScanNotice = null;
@@ -467,7 +660,14 @@ export async function recordStashScan(league: string, result: StashScanResult, n
   return true;
 }
 
-export async function editSlotCount(league: string, tab: string, slotKey: string, nextCount: number): Promise<void> {
+export async function editSlotCount(
+  league: string,
+  tab: string,
+  slotKey: string,
+  nextCount: number,
+  priceSnapshot?: PriceSnapshotLike | null,
+  now = Date.now(),
+): Promise<void> {
   const key = league || "Standard";
   const snap = stashState.store.leagues[key]?.[tab];
   if (!snap) return;
@@ -478,27 +678,40 @@ export async function editSlotCount(league: string, tab: string, slotKey: string
   slot.unreadable = false;
   slot.approx = false;
   slot.edited = true;
+  appendHistoryPoint(key, priceSnapshot, now);
   await persistStore();
 }
 
-export async function clearTabSnapshot(league: string, tab: string): Promise<void> {
+export async function clearTabSnapshot(
+  league: string,
+  tab: string,
+  priceSnapshot?: PriceSnapshotLike | null,
+  now = Date.now(),
+): Promise<void> {
   const key = league || "Standard";
   if (!stashState.store.leagues[key]?.[tab]) return;
   delete stashState.store.leagues[key][tab];
   if (stashState.lastScanTab === tab) stashState.lastScanTab = null;
+  if (Object.keys(stashState.store.leagues[key]).length > 0) {
+    appendHistoryPoint(key, priceSnapshot, now);
+  }
   await persistStore();
 }
 
 export async function clearLeagueSnapshots(league: string): Promise<void> {
   const key = league || "Standard";
-  if (!stashState.store.leagues[key]) return;
+  const hasLeagues = !!stashState.store.leagues[key];
+  const hasHistory = !!stashState.store.history?.[key];
+  if (!hasLeagues && !hasHistory) return;
   delete stashState.store.leagues[key];
+  if (stashState.store.history) delete stashState.store.history[key];
   stashState.lastScanTab = null;
   await persistStore();
 }
 
 export async function clearAllSnapshots(): Promise<void> {
   stashState.store.leagues = {};
+  stashState.store.history = {};
   stashState.lastScanTab = null;
   await persistStore();
 }

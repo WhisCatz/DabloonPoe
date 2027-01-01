@@ -454,7 +454,7 @@ onMounted(async () => {
       if (payload.error) {
         stashState.lastScanNotice = payload.error;
       } else if (payload.result) {
-        const matched = await recordStashScan(stashLeague.value, payload.result);
+        const matched = await recordStashScan(stashLeague.value, payload.result, Date.now(), prices.snapshot);
         const badgeMode = sv?.badges ?? "unit";
         if (matched && badgeMode !== "off") {
           const labels = buildOnTabBadges(
