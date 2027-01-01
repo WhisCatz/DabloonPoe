@@ -1,7 +1,7 @@
 {
   "version": 1,
   "league": "Conquerors of Wraeclast",
-  "updatedAt": "2026-12-31T13:24:56.089Z",
+  "updatedAt": "2027-01-01T04:39:31.691Z",
   "source": "trade2-ridge+poe-ninja",
   "global": {
     "# to level of all attack skills": "S+",
@@ -28,20 +28,20 @@
     "adds # to # fire damage": "S",
     "adds # to # lightning damage": "S",
     "adds # to # cold damage to attacks": "S",
-    "adds # to # fire damage to attacks": "S",
-    "adds # to # lightning damage to attacks": "S+",
+    "adds # to # fire damage to attacks": "S+",
+    "adds # to # lightning damage to attacks": "S",
     "#% increased attack speed": "S+",
     "#% increased cast speed": "S+",
     "#% increased critical hit chance": "S",
     "#% increased critical hit chance for attacks": "S",
-    "#% increased critical hit chance for spells": "S",
+    "#% increased critical hit chance for spells": "S+",
     "#% increased critical damage bonus": "S",
     "#% increased critical damage bonus for attack damage": "S",
-    "#% increased critical spell damage bonus": "S+",
+    "#% increased critical spell damage bonus": "S",
     "#% to critical damage bonus": "S",
     "#% to chaos resistance": "S",
     "#% to all elemental resistances": "S",
-    "#% increased rarity of items found": "S+",
+    "#% increased rarity of items found": "S",
     "gain #% of damage as extra cold damage": "S",
     "gain #% of damage as extra fire damage": "S",
     "gain #% of damage as extra lightning damage": "S",
@@ -50,17 +50,17 @@
     "#% increased fire damage": "S",
     "#% increased lightning damage": "S",
     "#% increased chaos damage": "S",
-    "# to maximum life": "A",
-    "# to maximum energy shield": "A",
-    "#% increased energy shield": "A",
+    "# to maximum life": "S",
+    "# to maximum energy shield": "S+",
+    "#% increased energy shield": "S+",
     "#% increased maximum energy shield": "A",
     "#% increased maximum life": "A",
     "#% increased energy shield / # to maximum energy shield": "A",
-    "#% increased evasion rating": "A",
+    "#% increased evasion rating": "S",
     "# to evasion rating": "A",
     "#% increased evasion and energy shield": "A",
     "#% increased evasion and energy shield / # to evasion rating / # to maximum energy shield": "A",
-    "#% increased armour": "A",
+    "#% increased armour": "S",
     "# to armour": "A",
     "#% increased armour and energy shield": "A",
     "#% increased armour and evasion": "A",
@@ -83,7 +83,7 @@
     "allies in your presence have #% increased cast speed": "A",
     "allies in your presence have #% increased critical hit chance": "A",
     "allies in your presence have #% increased critical damage bonus": "A",
-    "# to strength": "B",
+    "# to strength": "A",
     "# to dexterity": "B",
     "# to intelligence": "B",
     "#% increased energy shield recharge rate": "B",
@@ -93,7 +93,7 @@
     "leeches #% of physical damage as life": "B",
     "leeches #% of physical damage as mana": "B",
     "leech #% of physical attack damage as mana": "B",
-    "minions have #% increased maximum life": "B",
+    "minions have #% increased maximum life": "A",
     "#% of damage taken recouped as mana": "B",
     "#% reduced movement speed penalty from using skills while moving": "B",
     "#% increased armour / # to maximum life": "B",
@@ -103,46 +103,45 @@
     "#% increased armour and energy shield / # to maximum life": "B",
     "#% increased armour and evasion / # to maximum life": "B",
     "bow attacks have #% surpassing chance to fire an additional projectile": "S+",
-    "#% increased cooldown recovery rate": "S+",
-    "#% increased presence area of effect": "S+",
-    "#% increased elemental damage with attacks": "S+",
-    "# to maximum rage": "A",
-    "#% increased withered magnitude": "A",
-    "#% increased magnitude of damaging ailments you inflict": "A",
-    "#% increased magnitude of ailments you inflict": "A",
+    "#% increased magnitude of ailments you inflict": "S+",
+    "#% increased withered magnitude": "S",
+    "# to maximum rage": "S",
+    "#% increased elemental damage with attacks": "S",
+    "# to maximum number of elemental infusions": "S",
+    "#% chance for spell skills to fire # additional projectiles": "S",
+    "#% increased cooldown recovery rate": "S",
     "#% to all maximum elemental resistances": "A",
-    "#% to maximum fire resistance": "A",
-    "hits against you have #% reduced critical damage bonus": "A",
+    "#% increased presence area of effect": "A",
+    "#% increased exposure effect": "A",
+    "#% surpassing chance for slam skills you use yourself to cause an aftershock": "A",
+    "warcries empower an additional attack": "B",
     "#% increased block chance": "B",
-    "#% increased flammability magnitude": "B"
+    "#% increased freeze buildup": "B"
   },
   "byClass": {
     "Boots": {
       "#% increased movement speed": "S+",
-      "#% increased armour": "S+",
-      "#% to fire resistance": "S+",
-      "gain deflection rating equal to #% of evasion rating": "S+",
+      "#% to chaos resistance": "S+",
+      "# to maximum life": "S+",
       "#% to lightning resistance": "S",
-      "# to strength": "S",
-      "# to armour": "S",
-      "#% reduced slowing potency of debuffs on you": "A",
-      "# to stun threshold": "A"
+      "# to intelligence": "A",
+      "#% reduced chill duration on you": "B"
     },
     "Body Armours": {
       "# to spirit": "S+",
-      "#% increased energy shield": "S+",
-      "# to maximum energy shield": "S+",
+      "#% increased energy shield": "S",
+      "# to maximum energy shield": "S",
       "#% increased evasion rating": "S",
       "#% increased armour": "S",
       "# to maximum life": "S",
+      "#% to cold resistance": "S+",
+      "# to evasion rating": "S+",
+      "gain deflection rating equal to #% of evasion rating": "S+",
       "#% to chaos resistance": "S+",
-      "#% of armour also applies to elemental damage": "S+",
-      "# to evasion rating": "S",
-      "#% increased energy shield recharge rate": "S",
-      "# to strength": "S",
-      "# to intelligence": "S",
-      "corrupted blood cannot be inflicted on you": "A",
-      "#% reduced poison duration on you": "B"
+      "# to strength": "S+",
+      "# to stun threshold": "S",
+      "#% to lightning resistance": "S",
+      "corrupted blood cannot be inflicted on you": "A"
     },
     "Amulets": {
       "# to spirit": "S+",
@@ -152,9 +151,9 @@
       "# to level of all minion skills": "S+",
       "#% increased maximum energy shield": "S",
       "#% increased rarity of items found": "S",
-      "#% increased global armour, evasion and energy shield": "S",
-      "# to accuracy rating": "S",
-      "# life regeneration per second": "B"
+      "#% increased spell damage": "S+",
+      "#% increased maximum life": "S",
+      "#% of damage taken recouped as mana": "A"
     },
     "Sceptres": {
       "# to spirit": "S+",
@@ -164,13 +163,12 @@
       "allies in your presence deal # to # added attack fire damage": "S+",
       "allies in your presence deal # to # added attack lightning damage": "S",
       "allies in your presence deal # to # added attack physical damage": "S",
-      "aura skills have #% increased magnitudes": "S+",
-      "#% increased spirit": "S+",
-      "allies in your presence have #% increased critical hit chance": "S+",
       "allies in your presence deal #% increased damage": "S+",
-      "allies in your presence have #% increased attack speed": "S+",
-      "allies in your presence have #% to all elemental resistances": "S+",
-      "#% surpassing chance to gain a puppet master stack whenever you use a command skill": "A"
+      "aura skills have #% increased magnitudes": "S+",
+      "allies in your presence have #% increased critical damage bonus": "S+",
+      "#% increased spirit": "S+",
+      "#% increased presence area of effect": "S+",
+      "allies in your presence have #% increased cast speed": "S"
     },
     "Wands": {
       "# to level of all spell skills": "S+",
@@ -181,11 +179,9 @@
       "# to level of all physical spell skills": "S+",
       "#% increased cast speed": "S+",
       "#% increased spell damage": "S",
-      "# to intelligence": "S+",
-      "gain # mana per enemy killed": "S",
+      "# to maximum number of elemental infusions": "S+",
       "# to maximum mana": "S",
-      "#% increased flammability magnitude": "A",
-      "#% increased freeze buildup": "A"
+      "#% increased chance to shock": "S"
     },
     "Staves": {
       "# to level of all spell skills": "S+",
@@ -195,13 +191,13 @@
       "# to level of all chaos spell skills": "S+",
       "# to level of all physical spell skills": "S+",
       "#% increased cast speed": "S+",
-      "gain #% of damage as extra cold damage": "S+",
-      "#% increased critical hit chance for spells": "S+",
+      "#% increased cast speed when on low life": "S+",
+      "#% increased withered magnitude": "S+",
+      "gain #% of damage as extra lightning damage": "S+",
       "gain #% of damage as extra chaos damage": "S",
-      "#% increased exposure effect": "A",
-      "#% chance for spell skills to fire # additional projectiles": "A",
-      "# to maximum number of elemental infusions": "A",
-      "#% reduced attribute requirements": "B"
+      "#% increased exposure effect": "S",
+      "#% more spell damage with spells that cost life": "A",
+      "#% increased freeze buildup": "A"
     },
     "Foci": {
       "# to level of all spell skills": "S+",
@@ -209,16 +205,15 @@
       "#% increased cast speed": "S",
       "#% increased energy shield": "S",
       "# to maximum energy shield": "S",
-      "#% increased critical hit chance for spells": "S+",
-      "hits against you have #% reduced critical damage bonus": "S"
+      "#% to chaos resistance": "S+"
     },
     "Bows": {
       "# to level of all projectile skills": "S+",
       "#% increased physical damage": "S+",
       "adds # to # physical damage": "S+",
       "#% increased attack speed": "S",
-      "#% increased critical hit chance": "S",
-      "#% reduced attribute requirements": "A",
+      "#% increased critical hit chance": "S+",
+      "grants # life per enemy hit": "A",
       "gain # mana per enemy killed": "B"
     },
     "Crossbows": {
@@ -227,11 +222,13 @@
       "adds # to # physical damage": "S+",
       "#% increased attack speed": "S",
       "adds # to # fire damage": "S+",
+      "adds # to # cold damage": "S+",
       "adds # to # lightning damage": "S+",
-      "#% increased magnitude of ailments you inflict": "S",
-      "grenades have #% chance to activate a second time": "A",
-      "leeches #% of physical damage as mana": "A",
-      "gain # life per enemy killed": "B"
+      "loads an additional bolt": "S",
+      "# to strength": "S",
+      "projectiles deal #% increased damage with hits against enemies within #m": "A",
+      "#% increased cooldown recovery rate for grenade skills": "A",
+      "grenade skills have # cooldown use": "B"
     },
     "Quarterstaves": {
       "# to level of all melee skills": "S+",
@@ -240,316 +237,389 @@
       "#% increased attack speed": "S",
       "#% increased critical hit chance": "S+",
       "adds # to # lightning damage": "S+",
-      "#% increased magnitude of shock you inflict": "S",
-      "causes #% increased stun buildup": "S",
-      "# to accuracy rating": "A",
-      "grants # life per enemy hit": "B"
+      "adds # to # fire damage": "S+",
+      "gain # mana per enemy killed": "S",
+      "#% reduced attribute requirements": "S",
+      "grants # life per enemy hit": "A",
+      "# to accuracy rating": "B"
     },
     "Quivers": {
       "# to level of all projectile skills": "S+",
       "#% increased attack speed": "S",
-      "#% increased critical hit chance for attacks": "S",
+      "#% increased critical hit chance for attacks": "S+",
       "#% increased critical damage bonus for attack damage": "S",
       "adds # to # physical damage to attacks": "S",
       "#% increased damage with bow skills": "S+",
-      "# to dexterity": "S+",
-      "#% increased projectile speed": "S",
-      "#% surpassing chance to pierce a target": "A"
+      "adds # to # lightning damage to attacks": "S+",
+      "#% increased projectile speed": "A"
     },
     "Gloves": {
       "# to level of all melee skills": "S+",
       "#% increased attack speed": "S",
-      "adds # to # physical damage to attacks": "S+",
+      "adds # to # physical damage to attacks": "S",
       "adds # to # cold damage to attacks": "S",
       "adds # to # fire damage to attacks": "S",
       "adds # to # lightning damage to attacks": "S",
-      "#% increased armour": "S+",
-      "# to strength": "S+",
-      "# to maximum energy shield": "S+",
-      "gain # life per enemy hit with attacks": "S",
-      "# to maximum life": "S",
-      "# to accuracy rating": "S",
-      "#% reduced attribute requirements": "B"
+      "#% of armour also applies to elemental damage": "S+",
+      "#% increased rarity of items found": "S+",
+      "#% to lightning and chaos resistances": "S",
+      "#% increased evasion and energy shield": "S",
+      "# to dexterity": "A"
     },
     "Rings": {
       "#% to chaos resistance": "S",
       "#% to all elemental resistances": "S",
-      "#% increased rarity of items found": "S",
+      "#% increased rarity of items found": "S+",
       "adds # to # physical damage to attacks": "S+",
       "adds # to # lightning damage to attacks": "S",
       "adds # to # cold damage to attacks": "S",
       "adds # to # fire damage to attacks": "S",
-      "# to maximum life": "S",
+      "# to maximum life": "S+",
       "# to maximum mana": "A",
       "# to all attributes": "A",
-      "#% to cold resistance": "S+",
-      "#% to lightning resistance": "S",
-      "# to evasion rating": "S",
-      "minions have #% to all elemental resistances": "A",
-      "# to accuracy rating": "A",
-      "# life regeneration per second": "A"
+      "# to intelligence": "S",
+      "minions have #% increased critical hit chance": "A"
     },
     "Helmets": {
-      "#% to chaos resistance": "S+",
-      "#% increased energy shield": "S+",
-      "# to maximum energy shield": "S+",
-      "# to intelligence": "S",
-      "#% to cold and chaos resistances": "A"
+      "# to strength": "S+",
+      "#% increased armour and energy shield": "S+",
+      "#% to lightning resistance": "S+",
+      "#% to fire resistance": "S",
+      "# to maximum mana": "S",
+      "# to intelligence": "A"
     },
     "Shields": {
-      "#% of armour also applies to elemental damage": "S+",
-      "# to armour": "S+",
-      "#% increased armour": "S",
-      "# to strength": "A"
+      "#% increased armour": "S+",
+      "#% additional physical damage reduction": "S",
+      "# to maximum mana": "S",
+      "#% to lightning resistance": "S",
+      "hits against you have #% reduced critical damage bonus": "S",
+      "# to armour": "S"
     },
     "Bucklers": {
-      "# to evasion rating": "S+",
+      "# to maximum life": "S+",
       "gain deflection rating equal to #% of evasion rating": "S+",
-      "#% increased block chance": "S",
-      "#% to maximum lightning resistance": "A",
-      "#% to maximum cold resistance": "A",
-      "# to # physical thorns damage": "A"
+      "#% increased evasion rating": "S+",
+      "#% increased block chance": "S+",
+      "#% to fire resistance": "S+",
+      "#% to cold resistance": "S",
+      "# to evasion rating": "S",
+      "#% to maximum fire resistance": "A",
+      "# to # physical thorns damage": "B",
+      "# to stun threshold": "B",
+      "#% to maximum chaos resistance": "B",
+      "#% to maximum lightning resistance": "B"
     },
     "Belts": {
-      "#% to chaos resistance": "S+",
       "# to maximum life": "S+",
-      "#% to fire resistance": "S+",
+      "#% to chaos resistance": "S+",
+      "offering skills have #% increased duration": "S+",
+      "minions have #% increased area of effect": "S",
       "#% to lightning resistance": "S",
-      "# to strength": "A"
+      "#% increased charm effect duration": "A"
     },
     "Daggers": {
       "#% increased critical hit chance": "S+",
-      "dagger skills have #% chance to double number of projectiles fired": "A",
-      "# to shade limit": "B"
+      "# to shade limit": "S",
+      "gain #% of damage as extra physical damage": "A",
+      "gain # life per enemy killed": "B",
+      "#% reduced attribute requirements": "B"
     },
     "Spears": {
       "#% increased area of effect for attacks": "S+",
-      "# to accuracy rating": "A"
+      "#% increased critical hit chance": "S+",
+      "leeches #% of physical damage as life": "A",
+      "grants # life per enemy hit": "B"
     },
     "One Hand Maces": {
-      "gain #% of damage as extra lightning damage": "S+",
-      "skills which create fissures have a #% chance to create an additional fissure": "S+",
-      "gain #% of damage as extra physical damage": "S",
-      "# to maximum rage": "S",
-      "#% increased damage against enemies with fully broken armour": "A"
+      "#% increased elemental damage with attacks": "S+",
+      "#% surpassing chance for slam skills you use yourself to cause an aftershock": "S",
+      "warcries empower an additional attack": "A",
+      "skills which create fissures have a #% chance to create an additional fissure": "A",
+      "# to accuracy rating": "A",
+      "gain # mana per enemy killed": "B"
     },
     "Two Hand Maces": {
-      "#% chance when you gain an endurance charge to gain an additional endurance charge": "A",
-      "gain # mana per enemy killed": "A"
+      "#% reduced attribute requirements": "S",
+      "# to strength": "S"
     },
     "Talismans": {
-      "# to maximum rage": "S",
-      "leeches #% of physical damage as life": "S",
-      "grants # life per enemy hit": "S",
-      "# to strength": "A"
+      "adds # to # lightning damage": "S+",
+      "adds # to # cold damage": "S+",
+      "gain # life per enemy killed": "S+",
+      "#% increased critical hit chance": "S+",
+      "adds # to # fire damage": "S+",
+      "#% increased cost efficiency of attacks": "A",
+      "gain # mana per enemy killed": "B"
     },
     "Jewels": {
-      "#% increased maximum energy shield": "S+",
-      "recover #% of maximum mana on kill": "S",
       "minions deal #% increased damage": "S",
-      "#% increased effect of small passive skills in radius": "A",
-      "minions have #% increased attack and cast speed": "A",
-      "#% increased shock duration": "A",
-      "#% increased melee damage": "B",
-      "#% increased attack damage": "B",
-      "gain # rage on melee hit": "B",
-      "minions have #% increased critical damage bonus": "B"
+      "sand disks have #% increased area of effect": "A",
+      "#% increased ignite magnitude": "A",
+      "#% increased elemental damage": "A",
+      "#% increased flammability magnitude": "B"
+    },
+    "Tablet": {
+      "expeditions have #% surpassing chance to contain an additional verisium remnant": "S+",
+      "map has # additional random modifier": "S+",
+      "#% chance to gain an additional crystal from vaal beacons in map": "S+",
+      "unstable breaches in map spawn # additional rare monsters when stabilised": "S+",
+      "monsters have #% increased effectiveness": "S+",
+      "unique monsters have # additional rare modifier": "S+",
+      "map contains # additional azmeri spirits": "S+",
+      "map contains # additional strongboxes": "S+",
+      "map contains an additional strongbox": "S+",
+      "#% increased quantity of hiveblood found in map": "S+",
+      "verisium remnants have #% chance to add an additional runic modifier in map": "S+",
+      "#% increased experience gain in map": "S+",
+      "#% increased quantity of wombgifts found in map": "S+",
+      "map has #% increased number of rare monsters": "S+",
+      "map has #% increased monster rarity": "S",
+      "map contains # additional azmeri spirit": "S",
+      "#% increased rarity of items found in map": "A",
+      "map contains an additional summoning circle": "A",
+      "#% increased expedition monster rarity in map": "A",
+      "#% increased quantity of items dropped by map bosses": "A",
+      "map has #% increased magic monsters": "A",
+      "#% increased gold found in map": "A",
+      "#% chance to add a vaal beacon unique monster to the map": "B",
+      "expeditions contain # additional boss encased in ice in map": "B",
+      "map has #% increased chance to contain strongboxes": "B",
+      "#% increased rarity of items dropped by map bosses": "B"
     }
   },
   "autoPromoted": {
     "global": {
       "#% increased physical damage": "S",
       "adds # to # physical damage": "S",
+      "#% increased critical hit chance for spells": "S",
+      "# to maximum energy shield": "A",
       "bow attacks have #% surpassing chance to fire an additional projectile": null,
       "#% increased attack speed": "S",
-      "#% increased cooldown recovery rate": null,
-      "adds # to # lightning damage to attacks": "S",
-      "#% increased rarity of items found": "S",
-      "#% increased critical spell damage bonus": "S",
-      "#% increased presence area of effect": null,
-      "#% increased elemental damage with attacks": null,
-      "#% increased cast speed": "S",
-      "gain deflection rating equal to #% of evasion rating": "B",
-      "#% of armour also applies to elemental damage": "B",
-      "# to maximum rage": null,
-      "#% increased withered magnitude": null,
-      "#% increased magnitude of damaging ailments you inflict": null,
       "#% increased magnitude of ailments you inflict": null,
+      "#% increased cast speed": "S",
+      "#% increased energy shield": "A",
+      "adds # to # fire damage to attacks": "S",
+      "#% increased withered magnitude": null,
+      "# to maximum rage": null,
+      "#% increased armour": "A",
+      "#% increased elemental damage with attacks": null,
+      "#% of armour also applies to elemental damage": "B",
+      "gain deflection rating equal to #% of evasion rating": "B",
+      "# to maximum life": "A",
+      "# to maximum number of elemental infusions": null,
+      "#% chance for spell skills to fire # additional projectiles": null,
+      "#% increased cooldown recovery rate": null,
+      "#% increased evasion rating": "A",
       "#% to all maximum elemental resistances": null,
-      "#% to maximum fire resistance": null,
-      "hits against you have #% reduced critical damage bonus": null,
+      "#% increased presence area of effect": null,
+      "#% increased exposure effect": null,
+      "minions have #% increased maximum life": "B",
+      "#% surpassing chance for slam skills you use yourself to cause an aftershock": null,
+      "# to strength": "B",
+      "warcries empower an additional attack": null,
       "#% increased block chance": null,
-      "#% increased flammability magnitude": null
+      "#% increased freeze buildup": null
     },
     "byClass": {
       "Boots": {
-        "#% increased armour": null,
-        "#% to fire resistance": null,
-        "gain deflection rating equal to #% of evasion rating": null,
+        "#% to chaos resistance": null,
+        "# to maximum life": null,
         "#% to lightning resistance": null,
-        "# to strength": null,
-        "# to armour": null,
-        "#% reduced slowing potency of debuffs on you": null,
-        "# to stun threshold": null
+        "# to intelligence": null,
+        "#% reduced chill duration on you": null
       },
       "Body Armours": {
-        "# to maximum energy shield": "S",
-        "#% to chaos resistance": null,
-        "#% increased energy shield": "S",
-        "#% of armour also applies to elemental damage": null,
-        "# to evasion rating": null,
-        "#% increased energy shield recharge rate": null,
-        "# to strength": null,
-        "# to intelligence": null,
-        "corrupted blood cannot be inflicted on you": null,
-        "#% reduced poison duration on you": null
-      },
-      "Helmets": {
-        "#% to chaos resistance": null,
-        "#% increased energy shield": null,
-        "# to maximum energy shield": null,
-        "# to intelligence": null,
-        "#% to cold and chaos resistances": null
-      },
-      "Gloves": {
-        "adds # to # physical damage to attacks": "S",
-        "#% increased armour": null,
-        "# to strength": null,
-        "# to maximum energy shield": null,
-        "gain # life per enemy hit with attacks": null,
-        "# to maximum life": null,
-        "# to accuracy rating": null,
-        "#% reduced attribute requirements": null
-      },
-      "Foci": {
-        "#% increased critical hit chance for spells": null,
-        "hits against you have #% reduced critical damage bonus": null
-      },
-      "Shields": {
-        "#% of armour also applies to elemental damage": null,
-        "# to armour": null,
-        "#% increased armour": null,
-        "# to strength": null
-      },
-      "Bucklers": {
+        "#% to cold resistance": null,
         "# to evasion rating": null,
         "gain deflection rating equal to #% of evasion rating": null,
+        "#% to chaos resistance": null,
+        "# to strength": null,
+        "# to stun threshold": null,
+        "#% to lightning resistance": null,
+        "corrupted blood cannot be inflicted on you": null
+      },
+      "Helmets": {
+        "# to strength": null,
+        "#% increased armour and energy shield": null,
+        "#% to lightning resistance": null,
+        "#% to fire resistance": null,
+        "# to maximum mana": null,
+        "# to intelligence": null
+      },
+      "Gloves": {
+        "#% of armour also applies to elemental damage": null,
+        "#% increased rarity of items found": null,
+        "#% to lightning and chaos resistances": null,
+        "#% increased evasion and energy shield": null,
+        "# to dexterity": null
+      },
+      "Foci": {
+        "#% to chaos resistance": null
+      },
+      "Shields": {
+        "#% increased armour": null,
+        "#% additional physical damage reduction": null,
+        "# to maximum mana": null,
+        "#% to lightning resistance": null,
+        "hits against you have #% reduced critical damage bonus": null,
+        "# to armour": null
+      },
+      "Bucklers": {
+        "# to maximum life": null,
+        "gain deflection rating equal to #% of evasion rating": null,
+        "#% increased evasion rating": null,
         "#% increased block chance": null,
-        "#% to maximum lightning resistance": null,
-        "#% to maximum cold resistance": null,
-        "# to # physical thorns damage": null
+        "#% to fire resistance": null,
+        "#% to cold resistance": null,
+        "# to evasion rating": null,
+        "#% to maximum fire resistance": null,
+        "# to # physical thorns damage": null,
+        "# to stun threshold": null,
+        "#% to maximum chaos resistance": null,
+        "#% to maximum lightning resistance": null
       },
       "Amulets": {
-        "#% increased global armour, evasion and energy shield": null,
-        "# to accuracy rating": null,
-        "# life regeneration per second": null
+        "#% increased spell damage": null,
+        "#% increased maximum life": null,
+        "#% of damage taken recouped as mana": null
       },
       "Rings": {
-        "adds # to # physical damage to attacks": "S",
-        "#% to cold resistance": null,
+        "#% increased rarity of items found": "S",
         "# to maximum life": "A",
-        "#% to lightning resistance": null,
-        "# to evasion rating": null,
-        "minions have #% to all elemental resistances": null,
-        "# to accuracy rating": null,
-        "# life regeneration per second": null
+        "adds # to # physical damage to attacks": "S",
+        "# to intelligence": null,
+        "minions have #% increased critical hit chance": null
       },
       "Belts": {
-        "#% to chaos resistance": null,
         "# to maximum life": null,
-        "#% to fire resistance": null,
+        "#% to chaos resistance": null,
+        "offering skills have #% increased duration": null,
+        "minions have #% increased area of effect": null,
         "#% to lightning resistance": null,
-        "# to strength": null
+        "#% increased charm effect duration": null
       },
       "Bows": {
-        "#% reduced attribute requirements": null,
+        "#% increased critical hit chance": "S",
+        "grants # life per enemy hit": null,
         "gain # mana per enemy killed": null
       },
       "Crossbows": {
         "adds # to # fire damage": null,
+        "adds # to # cold damage": null,
         "adds # to # lightning damage": null,
-        "#% increased magnitude of ailments you inflict": null,
-        "grenades have #% chance to activate a second time": null,
-        "leeches #% of physical damage as mana": null,
-        "gain # life per enemy killed": null
+        "loads an additional bolt": null,
+        "# to strength": null,
+        "projectiles deal #% increased damage with hits against enemies within #m": null,
+        "#% increased cooldown recovery rate for grenade skills": null,
+        "grenade skills have # cooldown use": null
       },
       "Daggers": {
         "#% increased critical hit chance": null,
-        "dagger skills have #% chance to double number of projectiles fired": null,
-        "# to shade limit": null
+        "# to shade limit": null,
+        "gain #% of damage as extra physical damage": null,
+        "gain # life per enemy killed": null,
+        "#% reduced attribute requirements": null
       },
       "Quarterstaves": {
         "adds # to # lightning damage": null,
+        "adds # to # fire damage": null,
         "#% increased critical hit chance": "S",
-        "#% increased magnitude of shock you inflict": null,
-        "causes #% increased stun buildup": null,
-        "# to accuracy rating": null,
-        "grants # life per enemy hit": null
+        "gain # mana per enemy killed": null,
+        "#% reduced attribute requirements": null,
+        "grants # life per enemy hit": null,
+        "# to accuracy rating": null
       },
       "Spears": {
         "#% increased area of effect for attacks": null,
-        "# to accuracy rating": null
+        "#% increased critical hit chance": null,
+        "leeches #% of physical damage as life": null,
+        "grants # life per enemy hit": null
       },
       "One Hand Maces": {
-        "gain #% of damage as extra lightning damage": null,
+        "#% increased elemental damage with attacks": null,
+        "#% surpassing chance for slam skills you use yourself to cause an aftershock": null,
+        "warcries empower an additional attack": null,
         "skills which create fissures have a #% chance to create an additional fissure": null,
-        "gain #% of damage as extra physical damage": null,
-        "# to maximum rage": null,
-        "#% increased damage against enemies with fully broken armour": null
-      },
-      "Two Hand Maces": {
-        "#% chance when you gain an endurance charge to gain an additional endurance charge": null,
+        "# to accuracy rating": null,
         "gain # mana per enemy killed": null
       },
-      "Talismans": {
-        "# to maximum rage": null,
-        "leeches #% of physical damage as life": null,
-        "grants # life per enemy hit": null,
+      "Two Hand Maces": {
+        "#% reduced attribute requirements": null,
         "# to strength": null
       },
+      "Talismans": {
+        "adds # to # lightning damage": null,
+        "adds # to # cold damage": null,
+        "gain # life per enemy killed": null,
+        "#% increased critical hit chance": null,
+        "adds # to # fire damage": null,
+        "#% increased cost efficiency of attacks": null,
+        "gain # mana per enemy killed": null
+      },
       "Wands": {
-        "# to intelligence": null,
-        "gain # mana per enemy killed": null,
+        "# to maximum number of elemental infusions": null,
         "# to maximum mana": null,
-        "#% increased flammability magnitude": null,
-        "#% increased freeze buildup": null
+        "#% increased chance to shock": null
       },
       "Staves": {
-        "gain #% of damage as extra cold damage": null,
-        "#% increased critical hit chance for spells": null,
+        "#% increased cast speed when on low life": null,
+        "#% increased withered magnitude": null,
+        "gain #% of damage as extra lightning damage": null,
         "gain #% of damage as extra chaos damage": null,
         "#% increased exposure effect": null,
-        "#% chance for spell skills to fire # additional projectiles": null,
-        "# to maximum number of elemental infusions": null,
-        "#% reduced attribute requirements": null
+        "#% more spell damage with spells that cost life": null,
+        "#% increased freeze buildup": null
       },
       "Sceptres": {
-        "aura skills have #% increased magnitudes": null,
-        "#% increased spirit": null,
-        "allies in your presence have #% increased critical hit chance": null,
         "allies in your presence deal #% increased damage": null,
-        "allies in your presence have #% increased attack speed": null,
+        "aura skills have #% increased magnitudes": null,
+        "allies in your presence have #% increased critical damage bonus": null,
+        "#% increased spirit": null,
         "allies in your presence deal # to # added attack fire damage": "S",
-        "allies in your presence have #% to all elemental resistances": null,
-        "#% surpassing chance to gain a puppet master stack whenever you use a command skill": null
+        "#% increased presence area of effect": null,
+        "allies in your presence have #% increased cast speed": null
       },
       "Quivers": {
         "#% increased damage with bow skills": null,
-        "# to dexterity": null,
-        "#% increased projectile speed": null,
-        "#% surpassing chance to pierce a target": null
+        "#% increased critical hit chance for attacks": "S",
+        "adds # to # lightning damage to attacks": null,
+        "#% increased projectile speed": null
       },
       "Jewels": {
-        "#% increased maximum energy shield": null,
-        "recover #% of maximum mana on kill": null,
         "minions deal #% increased damage": null,
-        "#% increased effect of small passive skills in radius": null,
-        "minions have #% increased attack and cast speed": null,
-        "#% increased shock duration": null,
-        "#% increased melee damage": null,
-        "#% increased attack damage": null,
-        "gain # rage on melee hit": null,
-        "minions have #% increased critical damage bonus": null
+        "sand disks have #% increased area of effect": null,
+        "#% increased ignite magnitude": null,
+        "#% increased elemental damage": null,
+        "#% increased flammability magnitude": null
+      },
+      "Tablet": {
+        "expeditions have #% surpassing chance to contain an additional verisium remnant": null,
+        "map has # additional random modifier": null,
+        "#% chance to gain an additional crystal from vaal beacons in map": null,
+        "unstable breaches in map spawn # additional rare monsters when stabilised": null,
+        "monsters have #% increased effectiveness": null,
+        "unique monsters have # additional rare modifier": null,
+        "map contains # additional azmeri spirits": null,
+        "map contains # additional strongboxes": null,
+        "map contains an additional strongbox": null,
+        "#% increased quantity of hiveblood found in map": null,
+        "verisium remnants have #% chance to add an additional runic modifier in map": null,
+        "#% increased experience gain in map": null,
+        "#% increased quantity of wombgifts found in map": null,
+        "map has #% increased number of rare monsters": null,
+        "map has #% increased monster rarity": null,
+        "map contains # additional azmeri spirit": null,
+        "#% increased rarity of items found in map": null,
+        "map contains an additional summoning circle": null,
+        "#% increased expedition monster rarity in map": null,
+        "#% increased quantity of items dropped by map bosses": null,
+        "map has #% increased magic monsters": null,
+        "#% increased gold found in map": null,
+        "#% chance to add a vaal beacon unique monster to the map": null,
+        "expeditions contain # additional boss encased in ice in map": null,
+        "map has #% increased chance to contain strongboxes": null,
+        "#% increased rarity of items dropped by map bosses": null
       }
     }
   },
@@ -816,7 +886,7 @@
       "name": "Minion Infernalist",
       "ascendancy": "Infernalist",
       "mainSkill": "Skeletal Arsonists",
-      "share": 0.064,
+      "share": 0.065,
       "coreStats": [
         "# to level of all minion skills",
         "# to spirit",
@@ -858,7 +928,7 @@
       "name": "Crit Infiltrator",
       "ascendancy": "Infiltrator",
       "mainSkill": "Cluster Trap",
-      "share": 0.064,
+      "share": 0.061,
       "coreStats": [
         "#% increased critical hit chance",
         "#% increased critical damage bonus",
@@ -928,7 +998,7 @@
       "name": "Lightning Arrow Deadeye",
       "ascendancy": "Deadeye",
       "mainSkill": "Lightning Arrow",
-      "share": 0.049,
+      "share": 0.048,
       "coreStats": [
         "# to level of all projectile skills",
         "# to level of all attack skills",
@@ -983,7 +1053,7 @@
       "name": "Crossbow Mercenary",
       "ascendancy": "Gemling Legionnaire",
       "mainSkill": "Galvanic Shards",
-      "share": 0.041,
+      "share": 0.04,
       "coreStats": [
         "# to level of all projectile skills",
         "# to level of all attack skills",
@@ -1053,30 +1123,34 @@
   "synergyPairs": {
     "Wands": [
       [
+        "# to level of all spell skills",
+        "# to maximum mana"
+      ],
+      [
+        "# to maximum mana",
+        "#% more spell damage"
+      ],
+      [
         "# to level of all lightning spell skills",
-        "#% increased cast speed"
+        "#% increased mana regeneration rate"
       ],
       [
         "# to level of all spell skills",
         "#% increased cast speed"
-      ],
-      [
-        "#% increased spell damage",
-        "#% increased critical hit chance for spells"
       ]
     ],
     "Bows": [
+      [
+        "#% increased attack speed",
+        "#% increased physical damage"
+      ],
       [
         "# to level of all attack skills",
         "#% increased attack speed"
       ],
       [
-        "# to accuracy rating",
-        "# to level of all projectile skills"
-      ],
-      [
-        "# to accuracy rating",
-        "bow attacks have #% surpassing chance to fire an additional projectile"
+        "# to level of all attack skills",
+        "#% increased physical damage"
       ]
     ],
     "Crossbows": [
@@ -1085,8 +1159,22 @@
         "adds # to # physical damage"
       ],
       [
-        "#% increased attack speed",
-        "adds # to # physical damage"
+        "# to accuracy rating",
+        "#% increased physical damage"
+      ],
+      [
+        "# to accuracy rating",
+        "adds # to # fire damage"
+      ],
+      [
+        "# to level of all attack skills",
+        "#% increased physical damage"
+      ]
+    ],
+    "Quarterstaves": [
+      [
+        "# to level of all attack skills",
+        "#% increased critical hit chance"
       ],
       [
         "# to accuracy rating",
@@ -1094,43 +1182,21 @@
       ],
       [
         "#% increased physical damage",
-        "leeches #% of physical damage as mana"
-      ]
-    ],
-    "Quarterstaves": [
-      [
-        "#% increased attack speed",
-        "adds # to # cold damage"
-      ],
-      [
-        "#% increased critical hit chance",
-        "adds # to # cold damage"
-      ],
-      [
-        "#% increased physical damage",
         "adds # to # physical damage"
-      ],
-      [
-        "# to level of all attack skills",
-        "#% increased elemental damage with attacks"
       ]
     ],
     "Sceptres": [
       [
-        "# to maximum mana",
-        "#% increased spirit"
+        "allies in your presence deal #% increased damage",
+        "allies in your presence have #% increased attack speed"
       ],
       [
-        "allies in your presence deal # to # added attack cold damage",
-        "allies in your presence deal # to # added attack lightning damage"
+        "# to level of all minion skills",
+        "allies in your presence have #% increased attack speed"
       ],
       [
-        "# to maximum mana",
-        "allies in your presence regenerate # life per second"
-      ],
-      [
-        "allies in your presence deal # to # added attack cold damage",
-        "allies in your presence deal #% increased damage"
+        "allies in your presence deal #% increased damage",
+        "allies in your presence have #% increased critical hit chance"
       ]
     ],
     "Rings": [
@@ -1155,20 +1221,20 @@
     ],
     "Body Armours": [
       [
-        "# to maximum energy shield",
-        "#% increased energy shield"
-      ],
-      [
-        "#% increased armour",
-        "#% of armour also applies to elemental damage"
-      ],
-      [
-        "# to armour",
-        "#% of armour also applies to elemental damage"
+        "# to evasion rating",
+        "#% increased evasion rating"
       ],
       [
         "# to armour",
         "#% increased armour"
+      ],
+      [
+        "# to maximum energy shield",
+        "#% increased evasion and energy shield"
+      ],
+      [
+        "# to evasion rating",
+        "#% increased evasion and energy shield"
       ]
     ],
     "Helmets": [
@@ -1181,28 +1247,24 @@
       [
         "# to level of all spell skills",
         "#% increased cast speed"
-      ],
-      [
-        "# to maximum energy shield",
-        "#% increased energy shield recharge rate"
       ]
     ],
     "Shields": [
       [
-        "# to armour",
-        "#% increased armour"
+        "# to maximum energy shield",
+        "#% increased energy shield"
       ],
       [
         "# to maximum mana",
         "#% increased energy shield"
       ],
       [
-        "# to maximum mana",
-        "#% increased cast speed"
+        "# to maximum energy shield",
+        "# to maximum mana"
       ],
       [
-        "# to level of all spell skills",
-        "#% increased cast speed"
+        "# to armour",
+        "#% increased armour"
       ]
     ],
     "Bucklers": [
@@ -1217,90 +1279,118 @@
         "adds # to # physical damage"
       ],
       [
-        "# to accuracy rating",
-        "#% increased physical damage"
+        "adds # to # cold damage",
+        "adds # to # fire damage"
       ],
       [
-        "# to accuracy rating",
-        "#% increased attack speed"
+        "#% increased attack speed",
+        "adds # to # lightning damage"
+      ],
+      [
+        "#% increased attack speed",
+        "#% increased critical hit chance"
       ]
     ],
     "Spears": [
       [
-        "#% increased physical damage",
-        "adds # to # physical damage"
-      ],
-      [
-        "# to level of all attack skills",
-        "adds # to # lightning damage"
+        "# to level of all melee skills",
+        "#% increased elemental damage with attacks"
       ],
       [
         "# to level of all melee skills",
         "#% increased attack speed"
-      ],
-      [
-        "# to level of all attack skills",
-        "adds # to # physical damage"
       ]
     ],
     "One Hand Maces": [
+      [
+        "#% increased attack speed",
+        "adds # to # physical damage"
+      ],
+      [
+        "#% increased physical damage",
+        "gain # life per enemy killed"
+      ],
+      [
+        "#% increased physical damage",
+        "leeches #% of physical damage as life"
+      ],
+      [
+        "#% increased attack speed",
+        "#% increased elemental damage with attacks"
+      ]
+    ],
+    "Two Hand Maces": [
       [
         "# to accuracy rating",
         "#% increased physical damage"
       ],
       [
-        "#% increased elemental damage with attacks",
-        "gain #% of damage as extra lightning damage"
-      ],
-      [
-        "#% increased physical damage",
+        "# to accuracy rating",
         "adds # to # physical damage"
       ],
-      [
-        "#% increased attack speed",
-        "adds # to # physical damage"
-      ]
-    ],
-    "Two Hand Maces": [
       [
         "# to level of all attack skills",
-        "adds # to # physical damage"
-      ],
-      [
-        "#% increased attack speed",
         "#% increased physical damage"
       ],
       [
-        "# to level of all melee skills",
-        "adds # to # fire damage"
-      ],
-      [
-        "adds # to # physical damage",
-        "leeches #% of physical damage as life"
+        "# to level of all attack skills",
+        "adds # to # physical damage"
       ]
     ],
     "Staves": [
       [
-        "#% increased cast speed",
-        "gain #% of damage as extra cold damage"
+        "# to level of all chaos spell skills",
+        "#% more spell damage"
       ],
       [
-        "# to maximum mana",
-        "#% increased critical hit chance for spells"
+        "#% increased mana regeneration rate",
+        "#% more spell damage"
       ],
       [
-        "#% increased cast speed",
-        "gain # mana per enemy killed"
+        "# to level of all chaos spell skills",
+        "#% increased mana regeneration rate"
       ]
     ],
     "Quivers": [
       [
         "#% increased attack speed",
-        "#% increased projectile speed"
+        "#% increased damage with bow skills"
       ],
       [
         "# to level of all projectile skills",
+        "#% increased damage with bow skills"
+      ],
+      [
+        "#% increased critical damage bonus for attack damage",
         "adds # to # fire damage to attacks"
+      ],
+      [
+        "#% increased critical damage bonus for attack damage",
+        "adds # to # physical damage to attacks"
+      ]
+    ],
+    "Boots": [
+      [
+        "#% increased armour",
+        "#% of armour also applies to elemental damage"
+      ]
+    ],
+    "Talismans": [
+      [
+        "# to accuracy rating",
+        "#% increased physical damage"
+      ],
+      [
+        "# to accuracy rating",
+        "adds # to # physical damage"
+      ],
+      [
+        "#% increased attack speed",
+        "adds # to # fire damage"
+      ],
+      [
+        "# to level of all melee skills",
+        "adds # to # fire damage"
       ]
     ]
   }
