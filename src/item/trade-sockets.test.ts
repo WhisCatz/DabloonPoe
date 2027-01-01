@@ -42,9 +42,11 @@ describe("the item's sockets in the price check", () => {
     expect(equipment(picks)).toEqual({ total_augment_sockets: { min: 1, max: 2 } });
   });
   it("the same value is offered in Advanced Trading, and a ticked one goes there", () => {
+    const ordinaryStart = startFromItem(parseItem(rareBoots)!, data);
+    expect(JSON.stringify(ordinaryStart.search)).not.toContain("_sockets");
     const start = startFromItem(boots, data);
     expect([start.hints["equipment_filters.total_augment_sockets"], start.hints["equipment_filters.rune_sockets"]]).toEqual([2, 2]);
-    expect(JSON.stringify(start.search)).not.toContain("_sockets");
+    expect(JSON.stringify(start.search)).toContain("rune_sockets");
     const picks = presetPicks(found, "base", DEFAULT_TRADE_OPTIONS);
     picks["s-rune_sockets"] = { checked: true, min: 2 };
     expect(JSON.stringify(startFromPriceCheck(boots, found, picks, tradeQuery(found, picks, DEFAULT_TRADE_OPTIONS, boots)).search)).toContain("rune_sockets");
