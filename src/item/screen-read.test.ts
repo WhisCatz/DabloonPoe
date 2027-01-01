@@ -47,7 +47,7 @@ describe("screen read", () => {
   it("ignores lines that are no modifier", () => {
     const item = parseItem(rareCrossbow)!;
     const families = desecratedMods(item, data)!;
-    expect(matchScreen([line("Support LazyPoe2", 0), line("Inventory", 30)], [...families.prefixes, ...families.suffixes])).toEqual([]);
+    expect(matchScreen([line("Support DabloonPoe", 0), line("Inventory", 30)], [...families.prefixes, ...families.suffixes])).toEqual([]);
   });
 
   it("reads the Well of Souls' three options, a lord modifier above the item level included", () => {

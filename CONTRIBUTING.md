@@ -1,15 +1,15 @@
 # Contributing to DabloonPoe
 
-Thanks for your interest in DabloonPoe!
+Thanks for your interest in helping out with DabloonPoe!
 
 ## Before Opening a PR
 
-Please **open an issue first** before sending a pull request so we can confirm the change fits the project's scope.
+Please **open an issue first** before sending a pull request so we can make sure the change fits where the project is headed.
 
-DabloonPoe is intentionally kept small, fast, and focused on **English-only Path of Exile 2 price checking**:
-- No game-memory reading, automation, or account login (`POESESSID`).
-- No unrelated bloat (crafting simulators, floating notes, chat commands, wealth tabs, bulk exchange, or extra locales).
-- Keep the UI compact and follow existing theme variables (see `src/theme.css` / `src/slate.css` — no hardcoded colors in `.vue` styles).
+DabloonPoe is intentionally kept lightweight, fast, and focused on English-only Path of Exile 2 tools:
+- **In scope:** In-game price checking (with optional local `POESESSID` for authenticated GGG trade searches), gear comparison and upgrade search, zero-login local Stash Value scanning, read-only Currency Flips, Regex presets, and Expedition / Well of Souls helpers.
+- **Out of scope:** Game-memory reading, gameplay automation, crafting overlays, floating notes, chat commands, bulk exchange, remote mod-data pulls, or non-English locales.
+- **Styling:** Keep the UI compact and use CSS variables from `src/theme.css`, `src/ashen.css`, or `src/vellum.css`. Never put hardcoded colors inside `.vue` `<style>` blocks (enforced by `src/theme.test.ts`).
 
 ## Local Checks
 
@@ -22,13 +22,13 @@ npm run build
 For Rust/Tauri changes:
 
 ```bash
-cargo test --manifest-path src-tauri/Cargo.toml
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
 ## Item Parsing Fixes
 
-When reporting or fixing a PoE2 item parsing bug, include the **raw `Ctrl + C` (or `Ctrl + Alt + C`) item text** and add a unit test covering that format.
+When reporting or fixing a PoE2 item parsing bug, please include the **raw `Ctrl + C` (or `Ctrl + Alt + C`) item text** and add a unit test covering that format.
 
 ## License
 

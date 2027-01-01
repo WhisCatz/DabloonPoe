@@ -18,7 +18,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        DabloonPoe stays intentionally lightweight and focused on English-only price checking for Path of Exile 2. It never reads game memory, never asks for `POESESSID`, and keeps one key press = one action. Ideas outside these boundaries won't be added.
+        DabloonPoe stays lightweight and focused on English-only Path of Exile 2 tools (price checking, gear comparison, local Stash Value, read-only Currency Flips, and Regex presets). It never reads game memory, never automates gameplay, and keeps one key press equal to one action. Ideas outside those boundaries won't be added.
   - type: textarea
     id: extra
     attributes:
