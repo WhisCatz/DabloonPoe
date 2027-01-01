@@ -11,5 +11,5 @@ export function gemQuery(item:ParsedItem,status:string="securable",corrupted:"an
  }},sort:{price:"asc"}};
 }
 export function canPriceCheck(item:ParsedItem):boolean{
- return !item.unidentified && (!!item.gem || ["Normal","Magic","Rare","Unique"].includes(item.rarity));
+ return (!item.unidentified || item.rarity==="Unique") && (!!item.gem || ["Normal","Magic","Rare","Unique"].includes(item.rarity));
 }
