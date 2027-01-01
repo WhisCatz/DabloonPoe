@@ -12,6 +12,7 @@ import {
   tradeRows,
   tradeSearch,
   tradeUrl,
+  uniqueRollMinimum,
   upgradeMinimum,
   upgradeSearch,
   type AlwaysTick,
@@ -1194,7 +1195,51 @@ describe("upgradeSearch", () => {
     const query = tradeQuery(spFound, { ...spPicks, "d-spirit": { checked: true, min: 145 } }, OPTIONS, sceptre) as Query;
     expect(query.query.filters.equipment_filters.filters.spirit).toEqual({ min: 145 });
   });
+
+  it("scales rolled Unique stats by their [min, max] span and locks perfect rolls to exact", () => {
+    // Non-perfect positive roll: 12 in [10, 15] at 80% -> 12 - 5 * 0.2 = 11 (clamped >= 10, never below roll min).
+    expect(uniqueRollMinimum(12, [10, 15], 80)).toBe(11);
+    expect(uniqueRollMinimum(10, [10, 15], 80)).toBe(10);
+    // Perfect max roll locks to exact even when minPercent < 100.
+    expect(uniqueRollMinimum(15, [10, 15], 80)).toBe(15);
+    // Literal negative roll: -10 in [-20, -10] is perfect -> locked to -10; -14 at 80% -> -16.
+    expect(uniqueRollMinimum(-10, [-20, -10], 80, true)).toBe(-10);
+    expect(uniqueRollMinimum(-14, [-20, -10], 80, true)).toBe(-16);
+    // "reduced" line searched as negative "increased": -20 in [10, 20] is perfect -> -20; -15 at 80% -> -13.
+    expect(uniqueRollMinimum(-20, [10, 20], 80, false)).toBe(-20);
+    expect(uniqueRollMinimum(-15, [10, 20], 80, false)).toBe(-13);
+
+    // End-to-end through presetPicks on uniqueHelmet fixture:
+    // 295(200-300)% -> 285 at 90%; 30(30-40)% -> clamped to 30; +15(10-20) -> 14 at 90%.
+    const found = tradeRows(parseItem(uniqueHelmet)!, data);
+    const picks = presetPicks(found, "similar", { ...OPTIONS, totals: "mods", minPercent: 90 });
+    const minByLabel = (prefix: string) => picks[found.rows.find((r) => r.label.startsWith(prefix))!.key]?.min;
+    expect(minByLabel("295(200-300)%")).toBe(285);
+    expect(minByLabel("30(30-40)%")).toBe(30);
+    expect(minByLabel("+15(10-20)")).toBe(14);
+  });
+
+  it("filters unidentified Uniques by base type, unique rarity, and identified=false", () => {
+    const unid = parseItem([
+      "Item Class: Belts",
+      "Rarity: Unique",
+      "Heavy Belt",
+      "--------",
+      "Item Level: 80",
+      "--------",
+      "Unidentified",
+    ].join("\n"))!;
+    expect(unid.rarity).toBe("Unique");
+    expect(unid.unidentified).toBe(true);
+    const { query } = tradeSearch(unid, data);
+    const q = (query as Query).query;
+    expect(q.type).toBe("Heavy Belt");
+    expect(q.name).toBeUndefined();
+    expect(q.filters.type_filters.filters.rarity).toEqual({ option: "unique" });
+    expect(q.filters.misc_filters.filters.identified).toEqual({ option: "false" });
+  });
 });
+
 
 
 

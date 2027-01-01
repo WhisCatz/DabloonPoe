@@ -61,6 +61,7 @@ interface Overview {
 }
 interface UniqueOverviewLine {
   name?: string;
+  baseType?: string;
   detailsId?: string;
   variant?: string;
   corrupted?: boolean;
@@ -75,6 +76,8 @@ interface UniqueOverview {
 export interface UniqueQuote {
   /** Estimated value in the league's primary currency (uncorrupted preferred). */
   value: number;
+  /** Base item type (e.g. "Heavy Belt"), used to resolve unidentified uniques. */
+  baseType?: string;
   /** Number of listings backing the poe.ninja estimate. */
   listings?: number;
   /** 7-day price trend. */
@@ -411,13 +414,14 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
 
 /** Parses poe.ninja PoE2 unique item overviews into a name -> UniqueQuote map (prefers uncorrupted). */
 export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string })[]): Record<string, UniqueQuote> {
-  const uncorrupted = new Map<string, { value: number; listings: number; trend?: Trend; page?: string; count: number }>();
-  const corrupted = new Map<string, { value: number; listings: number; trend?: Trend; page?: string }>();
+  const uncorrupted = new Map<string, { value: number; baseType?: string; listings: number; trend?: Trend; page?: string; count: number }>();
+  const corrupted = new Map<string, { value: number; baseType?: string; listings: number; trend?: Trend; page?: string }>();
   for (const o of overviews) {
     for (const line of o.lines ?? []) {
       const name = line.name?.trim();
       const value = line.primaryValue;
       if (!name || typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+      const baseType = line.baseType?.trim() || undefined;
       const listings = typeof line.listingCount === "number" && Number.isFinite(line.listingCount) ? line.listingCount : 0;
       const rawSpark = line.sparkLine ?? line.sparkline;
       const trend: Trend | undefined = rawSpark
@@ -427,16 +431,17 @@ export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string
       if (line.corrupted) {
         const cur = corrupted.get(name);
         if (!cur || listings > cur.listings || (listings === cur.listings && value < cur.value)) {
-          corrupted.set(name, { value, listings, trend, page });
+          corrupted.set(name, { value, baseType: baseType ?? cur?.baseType, listings, trend, page });
         }
       } else {
         const cur = uncorrupted.get(name);
         if (!cur) {
-          uncorrupted.set(name, { value, listings, trend, page, count: 1 });
+          uncorrupted.set(name, { value, baseType, listings, trend, page, count: 1 });
         } else {
           const better = listings > cur.listings || (listings === cur.listings && value < cur.value);
           uncorrupted.set(name, {
             value: better ? value : cur.value,
+            baseType: better ? (baseType ?? cur.baseType) : (cur.baseType ?? baseType),
             listings: better ? listings : cur.listings,
             trend: better ? trend : cur.trend,
             page: better ? (page ?? cur.page) : (cur.page ?? page),
@@ -451,9 +456,11 @@ export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string
   for (const name of allNames) {
     const clean = uncorrupted.get(name);
     const corr = corrupted.get(name);
+    const baseType = clean?.baseType ?? corr?.baseType;
     if (clean) {
       out[name] = {
         value: clean.value,
+        ...(baseType ? { baseType } : {}),
         ...(clean.listings > 0 ? { listings: clean.listings } : {}),
         ...(clean.trend ? { trend: clean.trend } : {}),
         ...(clean.page ? { page: clean.page } : {}),
@@ -463,6 +470,7 @@ export function readUniqueOverviews(overviews: (UniqueOverview & { page?: string
     } else if (corr) {
       out[name] = {
         value: corr.value,
+        ...(baseType ? { baseType } : {}),
         ...(corr.listings > 0 ? { listings: corr.listings } : {}),
         ...(corr.trend ? { trend: corr.trend } : {}),
         ...(corr.page ? { page: corr.page } : {}),
@@ -526,6 +534,19 @@ export function uniqueQuote(name: string | undefined, league?: string): UniqueQu
   const s = prices.snapshot;
   if (!s?.uniques || (league && s.league !== league)) return undefined;
   return s.uniques[name];
+}
+
+/** All tracked uniques matching a base type (e.g. "Heavy Belt"), sorted highest value first. */
+export function uniquesByBase(baseType: string | undefined, league?: string): Array<{ name: string; quote: UniqueQuote }> {
+  const needle = baseType?.trim().toLowerCase();
+  if (!needle) return [];
+  const s = prices.snapshot;
+  if (!s?.uniques || (league && s.league !== league)) return [];
+  const matches: Array<{ name: string; quote: UniqueQuote }> = [];
+  for (const [name, quote] of Object.entries(s.uniques)) {
+    if (quote.baseType?.trim().toLowerCase() === needle) matches.push({ name, quote });
+  }
+  return matches.sort((a, b) => b.quote.value - a.quote.value || a.name.localeCompare(b.name));
 }
 
 /** The unique item's page on poe.ninja, in the prices' league (undefined: no known page). */

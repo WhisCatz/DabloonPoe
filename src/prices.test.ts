@@ -299,4 +299,32 @@ describe("economy snapshot refresh", () => {
     expect(Object.keys(prices.snapshot?.uniques ?? {})).toHaveLength(8);
   });
 
+  it("preserves baseType in unique overviews and resolves unidentified unique candidates sorted by value", async () => {
+    const { prices, readUniqueOverviews, uniquesByBase } = await import("./prices");
+    const uniques = readUniqueOverviews([
+      {
+        page: "unique-accessories",
+        lines: [
+          { name: "Cheap Belt", baseType: "Heavy Belt", primaryValue: 2, listingCount: 50, detailsId: "cheap-belt" },
+          { name: "Headhunter", baseType: "Heavy Belt", primaryValue: 4000, listingCount: 25, detailsId: "headhunter" },
+          { name: "Other Amulet", baseType: "Stellar Amulet", primaryValue: 500, listingCount: 10, detailsId: "other-amulet" },
+        ],
+      },
+    ]);
+    expect(uniques["Headhunter"]?.baseType).toBe("Heavy Belt");
+    prices.snapshot = {
+      league: "New",
+      fetchedAt: Date.now(),
+      values: {},
+      units: { exalted: 1, divine: 100 },
+      pages: {},
+      trends: {},
+      categories: 1,
+      uniques,
+    };
+    expect(uniquesByBase("heavy belt", "New").map((x) => x.name)).toEqual(["Headhunter", "Cheap Belt"]);
+    expect(uniquesByBase("Heavy Belt", "OtherLeague")).toEqual([]);
+  });
+
 });
+

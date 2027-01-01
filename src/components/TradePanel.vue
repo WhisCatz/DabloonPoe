@@ -9,7 +9,7 @@ import { readable } from "../readable-color";
 import { latestSearch } from "../item/latest-search";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
-import { isOwnAccount, toListing, type Listing } from "../item/trade-listing";
+import { collapseSameSellerListings, isOwnAccount, toListing, trimToCollapsedLimit, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
 import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
 import { rankInfo, rankMeetsCutoff, rankOfRule, synergyAdjust, type AutoTickRank, type StatRank } from "../item/stat-ranking";
@@ -55,7 +55,7 @@ import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
 import { estimateBallpark, formatUniqueNinjaEstimate, primaryItemMetric, primaryListingMetric, relaxPicks, tradeSearchCache } from "../item/ballpark";
 import { compareExchangePairs, formatExchangeRate } from "../item/exchange-pairs";
-import { prices, uniqueNinjaUrl, uniqueQuote } from "../prices";
+import { prices, uniqueNinjaUrl, uniqueQuote, uniquesByBase } from "../prices";
 import { poe2WikiUrl } from "../item/wiki";
 import CoreModeSwitch, { type CoreMode } from "./CoreModeSwitch.vue";
 
@@ -620,6 +620,16 @@ const uniqueNinja = computed(() => {
   return formatUniqueNinjaEstimate(q, prices.snapshot, !!props.item.corrupted);
 });
 const uniqueNinjaLink = computed(() => (found.value.unique && props.item.name ? uniqueNinjaUrl(props.item.name) : undefined));
+/** Candidate unique outcomes for an unidentified Unique, priced via cached poe.ninja overviews. */
+const unidentifiedCandidates = computed(() => {
+  if (!found.value.unique || !props.item.unidentified || !found.value.base) return [];
+  return uniquesByBase(found.value.base, props.league)
+    .map(({ name, quote }) => {
+      const est = formatUniqueNinjaEstimate(quote, prices.snapshot, !!props.item.corrupted);
+      return est ? { name, value: est.value, trendChange: est.trendChange, link: uniqueNinjaUrl(name) } : null;
+    })
+    .filter((x): x is { name: string; value: string; trendChange: number | undefined; link: string | undefined } => !!x);
+});
 
 /** Configurable relax step in percent (default 5 = -5%). */
 const relaxStep = computed(() => Math.min(50, Math.max(1, opts.value.relaxStep ?? 10)));
@@ -729,9 +739,18 @@ async function searchPrices(force = false) {
       results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: queryJson, currency, exclusions, currencyHidden: 0, unpriced: 0 };
       const res = results.value;
       const wanted = opts.value.listings === 20 ? 20 : 10;
-      await fetchBoundedBatches(() => results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value, fetchMore);
+      const minDistinct = Math.min(wanted, 7);
+      await fetchBoundedBatches(
+        () =>
+          results.value === res &&
+          (res.listings.length < wanted || collapseSameSellerListings(res.listings).length < minDistinct) &&
+          res.fetched < res.ids.length &&
+          !priceError.value,
+        fetchMore,
+      );
       if (results.value === res) {
-        res.listings.splice(wanted);
+        const trimmed = trimToCollapsedLimit(res.listings, wanted);
+        res.listings.splice(0, res.listings.length, ...trimmed);
         if (!priceError.value) tradeSearchCache.set(cacheKey, { ...res, listings: [...res.listings] });
       }
     },
@@ -1386,6 +1405,27 @@ const chaosToExText = computed(() => {
             </div>
           </div>
 
+          <div v-if="unidentifiedCandidates.length" class="unid-box">
+            <div class="unid-head">
+              <span class="unid-title">{{ unidentifiedCandidates.length === 1 ? t("Identified outcome") : t("Possible uniques ({n})", { n: unidentifiedCandidates.length }) }}</span>
+              <span class="unid-sub">{{ t("poe.ninja · Search checks unidentified copies") }}</span>
+            </div>
+            <div class="unid-list">
+              <div v-for="c in unidentifiedCandidates" :key="c.name" class="unid-row">
+                <span class="unid-name">{{ c.name }}</span>
+                <span class="unid-price">
+                  <strong>{{ c.value }}</strong>
+                  <span v-if="c.trendChange !== undefined" class="est-trend" :class="{ up: c.trendChange > 0, down: c.trendChange < 0 }">
+                    <strong>{{ c.trendChange > 0 ? `+${c.trendChange}%` : `${c.trendChange}%` }}</strong>
+                  </span>
+                  <button v-if="c.link" type="button" class="ninja-link" :title="t('Open on poe.ninja')" @click="openUrl(c.link)">
+                    <AppIcon name="external-link" />
+                  </button>
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div v-if="priceError" class="error-box">
             <p class="error note-bad">{{ priceError }}</p>
             <p v-if="isSessionError" class="error-hint">
@@ -1754,4 +1794,14 @@ p { margin: 0; }
 .exchange-row .ex-tag.buy { background: color-mix(in srgb, var(--info) 20%, var(--field)); color: var(--info); }
 .exchange-row .ex-tag.sell { background: color-mix(in srgb, var(--good) 22%, var(--field)); color: var(--good); }
 .exchange-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding-top: 0.16em; border-top: 1px solid var(--line); font-size: calc(var(--u) * 0.72); color: var(--muted); }
+
+.unid-box { flex: none; display: flex; flex-direction: column; gap: 0.24em; padding: 0.36em 0.52em; border-radius: 6px; background: var(--pane); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.unid-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5em; }
+.unid-title { font-size: calc(var(--u) * 0.76); font-weight: 600; color: var(--warn); }
+.unid-sub { font-size: calc(var(--u) * 0.72); color: var(--muted); }
+.unid-list { display: flex; flex-direction: column; gap: 0.14em; }
+.unid-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding: 0.12em 0.24em; border-radius: 4px; background: var(--field); font-size: calc(var(--u) * 0.82); }
+.unid-name { color: var(--text); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unid-price { display: inline-flex; align-items: center; gap: 0.36em; color: var(--text); white-space: nowrap; flex: none; }
+.unid-price strong { font-weight: 700; }
 </style>
