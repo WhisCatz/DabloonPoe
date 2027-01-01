@@ -210,6 +210,30 @@ describe("synergyAdjust", () => {
         "#% increased physical damage / # to accuracy rating",
       ]).rank,
     ).toBe("A");
+
+    // Flat Physical Damage on an elemental weapon without % increased Physical Damage -> demoted 1 tier.
+    const flatPhysOnEle = synergyAdjust("adds # to # physical damage", "Daggers", "S+", [
+      "adds # to # physical damage",
+      "adds # to # lightning damage",
+      "#% increased elemental damage with attacks",
+    ]);
+    expect(flatPhysOnEle.rank).toBe("S");
+    expect(flatPhysOnEle.reason).toContain("elemental weapon");
+
+    // Paired with % increased Physical Damage (or on a non-elemental weapon) -> keeps S+.
+    expect(
+      synergyAdjust("adds # to # physical damage", "Daggers", "S+", [
+        "adds # to # physical damage",
+        "#% increased physical damage",
+        "adds # to # lightning damage",
+      ]).rank,
+    ).toBe("S+");
+    expect(
+      synergyAdjust("adds # to # physical damage", "Daggers", "S+", [
+        "adds # to # physical damage",
+        "#% increased attack speed",
+      ]).rank,
+    ).toBe("S+");
   });
 
   it("applies synergy adjustment inside Gear Score (listingScore) and keeps saved market presets live", async () => {

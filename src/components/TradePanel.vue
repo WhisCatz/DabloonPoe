@@ -53,7 +53,7 @@ import {
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { currencyIcon, currencyName, errorText } from "../item/listing";
-import { estimateBallpark, formatUniqueNinjaEstimate, relaxPicks, tradeSearchCache } from "../item/ballpark";
+import { estimateBallpark, formatUniqueNinjaEstimate, primaryItemMetric, primaryListingMetric, relaxPicks, tradeSearchCache } from "../item/ballpark";
 import { compareExchangePairs, formatExchangeRate } from "../item/exchange-pairs";
 import { prices, uniqueNinjaUrl, uniqueQuote } from "../prices";
 import { poe2WikiUrl } from "../item/wiki";
@@ -634,16 +634,22 @@ const ballpark = computed(() => {
     const key = ruleKey(mod.lines.join("\n"));
     if (ownModTiers[key] === undefined || mod.tier < ownModTiers[key]!) ownModTiers[key] = mod.tier;
   }
+  const ownMetric = primaryItemMetric(props.item);
+  const listingMetrics = ownMetric !== undefined ? res.listings.map((l) => primaryListingMetric(l.item)) : undefined;
   const scoreCtx =
     ownScore.value && rules
       ? {
           ownScore: ownScore.value.total,
           listingScores: res.listings.map((l) => (l.item ? listingScore(l.item.sections, props.item.itemClass, rules) : undefined)),
+          ...(ownMetric !== undefined ? { ownMetric, listingMetrics } : {}),
           ownModTiers,
           ownAccount: opts.value.account,
         }
-      : opts.value.account
-        ? { ownAccount: opts.value.account }
+      : ownMetric !== undefined || opts.value.account
+        ? {
+            ...(ownMetric !== undefined ? { ownMetric, listingMetrics } : {}),
+            ...(opts.value.account ? { ownAccount: opts.value.account } : {}),
+          }
         : undefined;
   return estimateBallpark(res.listings, prices.snapshot, res.total, scoreCtx);
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { convertPrice, createSearchCache, estimateBallpark, relaxPicks, type RateSnapshot } from "./ballpark";
+import { convertPrice, createSearchCache, estimateBallpark, primaryItemMetric, primaryListingMetric, relaxPicks, type RateSnapshot } from "./ballpark";
 import type { Listing } from "./trade-listing";
+import type { ListingItem } from "./listing-item";
+import type { ParsedItem } from "./parser";
 import type { Picks, TradeRows } from "./trade";
 
 const listing = (amount: number, currency: string): Listing => ({
@@ -235,6 +237,110 @@ describe("estimateBallpark", () => {
 
   it("returns null for empty or unpriced listings", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
+  });
+
+  it("caps inflated estimates when cheaper listings beat the item on primary weapon DPS despite lower affix score", () => {
+    const listings = [
+      listing(1, "divine"),
+      listing(1, "divine"),
+      listing(2, "divine"),
+      listing(6, "divine"),
+      listing(10, "divine"),
+      listing(15, "divine"),
+      listing(15, "divine"),
+    ];
+    const scores = [803, 669, 695, 590, 775, 720, 783];
+    const dps = [360, 395, 410, 437.4, 420, 430, 445];
+
+    const scoreOnly = estimateBallpark(listings, snapshot, 30, {
+      ownScore: 780,
+      listingScores: scores,
+    })!;
+    const withMetric = estimateBallpark(listings, snapshot, 30, {
+      ownScore: 780,
+      listingScores: scores,
+      ownMetric: 333.1,
+      listingMetrics: dps,
+    })!;
+
+    expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(10);
+    expect(withMetric.note).toBe("upper-bound");
+    expect(Number(withMetric.medianAmount)).toBeLessThanOrEqual(2);
+  });
+
+  it("flags higher-tier skew and weights down higher-defence/higher-DPS listings even without Gear Score", () => {
+    const listings = [
+      listing(2, "divine"),
+      listing(3, "divine"),
+      listing(8, "divine"),
+      listing(10, "divine"),
+      listing(12, "divine"),
+    ];
+    const est = estimateBallpark(listings, snapshot, 20, {
+      ownMetric: 500,
+      listingMetrics: [510, 520, 720, 760, 810],
+    })!;
+    expect(est.scoreWeighted).toBe(true);
+    expect(Number(est.medianAmount)).toBeLessThanOrEqual(3);
+
+    const mostlyHigher = estimateBallpark(listings, snapshot, 20, {
+      ownMetric: 500,
+      listingMetrics: [620, 650, 720, 760, 810],
+    })!;
+    expect(mostlyHigher.note).toBe("higher-tier");
+  });
+});
+
+describe("primaryItemMetric / primaryListingMetric", () => {
+  const baseParsed: ParsedItem = {
+    itemClass: "Daggers",
+    rarity: "Rare",
+    name: "Demon Slicer",
+    baseType: "Spectral Kris",
+    corrupted: false,
+    unidentified: false,
+    isAdvancedCopy: true,
+    mods: [],
+    enchants: [],
+    runes: [],
+  };
+
+  it("extracts Total DPS for attack weapons in parity between ParsedItem and ListingItem", () => {
+    const parsed: ParsedItem = {
+      ...baseParsed,
+      weapon: {
+        physical: [29, 60],
+        elemental: [[30, 43], [8, 15], [7, 294]],
+        elements: [undefined, undefined, undefined],
+        attacksPerSecond: 1.8,
+      },
+    };
+    const listed: ListingItem = {
+      name: "Brood Scalpel",
+      base: "Plate Piercer",
+      corrupted: false,
+      properties: ["Physical Damage: 29-60", "Elemental Damage: 30-43, 8-15, 7-294", "Attacks per Second: 1.80"],
+      sections: [],
+    };
+    expect(primaryItemMetric(parsed)).toBe(437.4);
+    expect(primaryListingMetric(listed)).toBe(437.4);
+  });
+
+  it("extracts weighted defences for armour/foci, Spirit for sceptres, and undefined for jewellery/wands", () => {
+    const focus: ParsedItem = { ...baseParsed, itemClass: "Foci", defences: { energyShield: 300 } };
+    const focusListing: ListingItem = { name: "", base: "Tasalio Focus", corrupted: false, properties: ["Energy Shield: 300"], sections: [] };
+    expect(primaryItemMetric(focus)).toBe(750);
+    expect(primaryListingMetric(focusListing)).toBe(750);
+
+    const sceptre: ParsedItem = { ...baseParsed, itemClass: "Sceptres", spirit: 168 };
+    const sceptreListing: ListingItem = { name: "", base: "Rattling Sceptre", corrupted: false, properties: ["Spirit: 168"], sections: [] };
+    expect(primaryItemMetric(sceptre)).toBe(168);
+    expect(primaryListingMetric(sceptreListing)).toBe(168);
+
+    const ring: ParsedItem = { ...baseParsed, itemClass: "Rings" };
+    const ringListing: ListingItem = { name: "", base: "Gold Ring", corrupted: false, properties: [], sections: [] };
+    expect(primaryItemMetric(ring)).toBeUndefined();
+    expect(primaryListingMetric(ringListing)).toBeUndefined();
   });
 });
 
