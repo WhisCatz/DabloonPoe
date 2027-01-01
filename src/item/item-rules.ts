@@ -176,6 +176,11 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
   const pool = base ? data.mods.filter((d) => canSpawn(d, base)) : data.mods;
   return item.mods.map((mod) => {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
+    if (!mod.name) {
+      const key = ruleKey(mod.lines.join("\n"));
+      const byText = pool.find((d) => d.kind === mod.kind && ruleKey(d.text) === key);
+      return byText ? ruleKey(byText.text) : (key || undefined);
+    }
     const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name) ?? data.desecrated.find((d) => d.kind === mod.kind && d.name === mod.name);
     return def ? ruleKey(def.text) : undefined;
   });
@@ -326,14 +331,16 @@ export interface RuleFamily {
 
 let familiesCache: { data: ModData; list: RuleFamily[] } | undefined;
 
-/** Every equipment modifier family, with the item types it rolls on (for the options' list). */
+const RULE_DOMAINS = new Set(["item", "tablet"]);
+
+/** Every equipment & tablet modifier family, with the item types it rolls on (for the options' list). */
 export function ruleFamilies(data: ModData): RuleFamily[] {
   if (familiesCache?.data === data) return familiesCache.list;
-  const bases = Object.values(data.bases).filter((b) => b.domain === "item");
+  const bases = Object.values(data.bases).filter((b) => RULE_DOMAINS.has(b.domain));
   // One entry per text: same-text families (local and global accuracy…) are one rule.
   const byKey = new Map<string, { defs: ModDef[]; classes: Set<string> }>();
   for (const mod of data.mods) {
-    if (mod.domain !== "item" || (mod.kind !== "prefix" && mod.kind !== "suffix")) continue;
+    if (!RULE_DOMAINS.has(mod.domain) || (mod.kind !== "prefix" && mod.kind !== "suffix")) continue;
     const classes = new Set(bases.filter((b) => canSpawn(mod, b)).map((b) => classLabel(b.itemClass)));
     if (!classes.size) continue;
     const key = ruleKey(mod.text);
@@ -362,7 +369,7 @@ export function ruleFamilies(data: ModData): RuleFamily[] {
   return list;
 }
 
-/** Every equipment item type ("Body Armours", "Helmets"…). */
+/** Every equipment & tablet item type ("Body Armours", "Helmets", "Tablet"…). */
 export function ruleClasses(data: ModData): string[] {
-  return [...new Set(Object.values(data.bases).filter((b) => b.domain === "item").map((b) => classLabel(b.itemClass)))].sort();
+  return [...new Set(Object.values(data.bases).filter((b) => RULE_DOMAINS.has(b.domain)).map((b) => classLabel(b.itemClass)))].sort();
 }

@@ -105,9 +105,9 @@ export const itemRarity = (item: ParsedItem): SearchRarity =>
 /** Categories whose modifier pools depend on item level (jewels, waystones, tablets roll all mods from ilvl 1). */
 const LEVELLED_CATEGORY = /^(?:weapon|armour|accessory|flask)\.|^sanctum\.relic$/;
 
-/** Whether Same Base starts enabled: user setting, waystones, or resolved Normal/Magic crafting bases. */
+/** Whether Same Base starts enabled: user setting, waystones, tablets, or resolved Normal/Magic crafting bases. */
 export const startSameBase = (found: TradeRows, sameBase: boolean): boolean =>
-  sameBase || found.category === "map.waystone" || (found.craftable && found.resolved && !found.unique && !!found.category);
+  sameBase || found.category === "map.waystone" || found.category === "map.tablet" || (found.craftable && found.resolved && !found.unique && !!found.category);
 
 /** Minimum item level enabled at start: the item's own for craftable levelled bases. */
 export function startItemLevel(item: ParsedItem, startTicks?: StartTicks): number | undefined {
