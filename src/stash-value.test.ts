@@ -17,6 +17,7 @@ import {
   stashState,
   tryLearnSlotFromCopy,
   type PriceSnapshotLike,
+  type StashHistoryPoint,
 } from "./stash-value";
 import type { StashScanResult } from "./events";
 
@@ -240,7 +241,7 @@ describe("stash value history and trend series", () => {
     const now = 1_700_500_000_000;
     const hour = 60 * 60 * 1000;
     const day = 24 * hour;
-    const history = [
+    const history: StashHistoryPoint[] = [
       { ts: now - 10 * day, totalPrimary: 20, byTab: { currency: 20 } },
       { ts: now - 3 * day, totalPrimary: 30, byTab: { currency: 25, fragments: 5 } },
       { ts: now - 6 * hour, totalPrimary: 42, byTab: { currency: 38, fragments: 4 } },
@@ -262,7 +263,7 @@ describe("stash value history and trend series", () => {
     expect(fragAll.deltaPct).toBeCloseTo(-60, 5);
 
     // 24h range with only 1 point inside window pulls in the preceding point as an anchor.
-    const sparse = [
+    const sparse: StashHistoryPoint[] = [
       { ts: now - 30 * hour, totalPrimary: 50, byTab: { currency: 50 } },
       { ts: now - 2 * hour, totalPrimary: 62, byTab: { currency: 62 } },
     ];
