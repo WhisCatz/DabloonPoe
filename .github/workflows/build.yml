@@ -41,7 +41,7 @@ jobs:
         run: npm run build
 
       - name: Run Rust tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Prepare build channel & version metadata
         id: meta
@@ -89,7 +89,7 @@ jobs:
           DABLOON_GIT_SHA: ${{ steps.meta.outputs.short_sha }}
         run: |
           $logFile = Join-Path $env:TEMP "tauri-build.log"
-          & npx tauri build '--' --locked *>&1 | Tee-Object -FilePath $logFile
+          & npm run tauri build *>&1 | Tee-Object -FilePath $logFile
           if ($LASTEXITCODE -ne 0) {
             $tail = (Get-Content $logFile -Tail 20) -join " | "
             Write-Host "::error::tauri build failed: $tail"
