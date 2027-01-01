@@ -239,7 +239,7 @@ describe("estimateBallpark", () => {
     expect(estimateBallpark([], snapshot)).toBeNull();
   });
 
-  it("caps inflated estimates when cheaper listings beat the item on primary weapon DPS despite lower affix score", () => {
+  it("weights down inflated estimates when cheaper listings beat the item on primary weapon DPS despite lower affix score", () => {
     const listings = [
       listing(1, "divine"),
       listing(1, "divine"),
@@ -264,8 +264,28 @@ describe("estimateBallpark", () => {
     })!;
 
     expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(10);
-    expect(withMetric.note).toBe("upper-bound");
     expect(Number(withMetric.medianAmount)).toBeLessThanOrEqual(2);
+    expect(withMetric.note).toBe("higher-tier");
+  });
+
+  it("caps estimate at upper-bound when 2+ cheaper listings beat primary weapon DPS against a large expensive cluster", () => {
+    const listings = [
+      listing(2, "divine"),
+      listing(2, "divine"),
+      ...Array.from({ length: 8 }, () => listing(15, "divine")),
+    ];
+    const scores = [590, 610, ...Array.from({ length: 8 }, () => 780)];
+    const dps = [437.4, 420, ...Array.from({ length: 8 }, () => 340)];
+
+    const est = estimateBallpark(listings, snapshot, 25, {
+      ownScore: 780,
+      listingScores: scores,
+      ownMetric: 333.1,
+      listingMetrics: dps,
+    })!;
+
+    expect(est.note).toBe("upper-bound");
+    expect(Number(est.medianAmount)).toBeLessThanOrEqual(2);
   });
 
   it("flags higher-tier skew and weights down higher-defence/higher-DPS listings even without Gear Score", () => {
