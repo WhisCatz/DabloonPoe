@@ -319,12 +319,12 @@ tr > td:last-child { border-radius: 0 5px 5px 0; }
 .instant { margin-right: 0.15em; }
 .go { width: 2.3em; text-align: right; white-space: nowrap; }
 .go button { padding: 0.24em 0.45em; line-height: 1; vertical-align: middle; }
-/* The verdict's colour fills the score; a dimmed listing keeps a hollow one and readable greys. */
-tr > td.score { width: 2.7em; border-radius: 9px 3px 3px 9px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-weight: 700; text-align: center; }
+/* Mellow tinted verdict badge; a dimmed listing keeps a quieter hairline outline and muted text. */
+tr > td.score { width: 2.7em; border-radius: 9px 3px 3px 9px; background: color-mix(in srgb, var(--verdict, var(--muted)) 16%, var(--field)); color: var(--verdict, var(--text)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verdict, var(--muted)) 42%, var(--line)); font-weight: 700; text-align: center; }
 tr.lowball > td { opacity: 0.65; }
 tr.dim > td { background: color-mix(in srgb, var(--page) var(--glass), transparent); color: var(--muted); }
 tr.dim > td.amount { font-weight: 500; }
-tr.dim > td.score { background: var(--field); color: var(--verdict); box-shadow: inset 0 0 0 2px var(--verdict); }
+tr.dim > td.score { background: var(--field); color: color-mix(in srgb, var(--verdict, var(--muted)) 80%, var(--muted)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verdict, var(--muted)) 35%, var(--line)); }
 tr.mine > td { background: var(--info-pane); color: var(--text); }
 tr.mine > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 tr.item > td { padding: 0; background: none; }

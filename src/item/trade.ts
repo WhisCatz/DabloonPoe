@@ -1106,8 +1106,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       if (options.startTicks === "all") checked = true;
       if (options.startTicks === "none") checked = false;
     }
-    // Sockets: up to the user, except for exceptional augmentable sockets on a craftable base.
-    if (r.group === "socket") checked = found.craftable && r.usual !== undefined && preset !== "base" && options.startTicks !== "none";
+    // Sockets: up to the user, except for exceptional (> usual cap) augmentable sockets.
+    if (r.group === "socket") checked = r.usual !== undefined && preset !== "base" && options.startTicks !== "none";
     const originPick = r.origin ? { useOrigin: r.origin === "corrupted" } : {};
     if (r.flag) {
       picks[r.key] = { checked, ...originPick };

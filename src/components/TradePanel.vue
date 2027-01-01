@@ -1542,7 +1542,7 @@ h2 { font-size: calc(var(--u) * 1.18); font-weight: 600; line-height: 1.15; lett
 .affix-pill.open { border-color: color-mix(in srgb, var(--good) 55%, var(--line)); background: color-mix(in srgb, var(--good) 12%, var(--field)); color: var(--good); }
 .corrupted-tag { padding: 0.08em 0.45em; border-radius: 3px; border: 1px solid var(--bad-line); background: var(--bad-pane); color: var(--bad-text); font-size: calc(var(--u) * 0.74); font-weight: 600; white-space: nowrap; }
 p { margin: 0; }
-.score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.14em 0.65em; border-radius: 99px; background: var(--verdict, var(--muted)); color: var(--sel-ink); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.score-pill { display: inline-flex; align-items: center; gap: 0.25em; padding: 0.12em 0.6em; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--verdict, var(--muted)) 46%, var(--line)); background: color-mix(in srgb, var(--verdict, var(--muted)) 16%, var(--field)); color: var(--verdict, var(--text)); font-size: calc(var(--u) * 0.82); font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .score-pill strong { font-weight: 700; }
 .top-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; padding: 0.12em 0.4em; }
 .top-bar button { padding: 0.24em 0.45em; font-size: calc(var(--u) * 0.84); font-weight: 500; }
