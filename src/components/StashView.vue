@@ -285,19 +285,25 @@ onMounted(() => {
         </div>
         <span v-if="latestScannedAt" class="freshness">{{ timeAgo(latestScannedAt) }}</span>
         <button
-          v-if="hasSparkline"
+          v-if="overview.tabs.length > 0"
           type="button"
           class="trend-pill"
-          :class="[sparklineGeometry.direction, { active: showTrend }]"
+          :class="[hasSparkline ? sparklineGeometry.direction : 'idle', { active: showTrend }]"
           :title="showTrend ? t('Back to stash items') : t('View stash value trend over time')"
           :aria-pressed="showTrend"
           @click="showTrend = !showTrend"
         >
-          <svg class="sparkline-svg" viewBox="0 0 60 16" width="60" height="16" aria-hidden="true">
-            <path :d="sparklineGeometry.d" fill="none" class="sparkline-path" />
-            <circle :cx="sparklineGeometry.lastX" :cy="sparklineGeometry.lastY" r="2" class="sparkline-dot" />
-          </svg>
-          <span class="trend-pill-delta">{{ sparklineGeometry.deltaLabel }}</span>
+          <template v-if="hasSparkline">
+            <svg class="sparkline-svg" viewBox="0 0 60 16" width="60" height="16" aria-hidden="true">
+              <path :d="sparklineGeometry.d" fill="none" class="sparkline-path" />
+              <circle :cx="sparklineGeometry.lastX" :cy="sparklineGeometry.lastY" r="2" class="sparkline-dot" />
+            </svg>
+            <span class="trend-pill-delta">{{ sparklineGeometry.deltaLabel }}</span>
+          </template>
+          <template v-else>
+            <AppIcon name="bar-chart" class="trend-pill-icon" />
+            <span class="trend-pill-idle">{{ t("Trend") }}</span>
+          </template>
         </button>
       </div>
 
@@ -591,6 +597,14 @@ onMounted(() => {
 }
 .trend-pill-delta {
   font-weight: 600;
+  color: var(--text2);
+}
+.trend-pill-icon {
+  width: 0.95em;
+  height: 0.95em;
+  color: var(--muted);
+}
+.trend-pill-idle {
   color: var(--text2);
 }
 .controls-row {
