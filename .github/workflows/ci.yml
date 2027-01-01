@@ -17,11 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      npm_lock: ${{ steps.filter.outputs.npm_lock }}
+      cargo_lock: ${{ steps.filter.outputs.cargo_lock }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - name: Detect Rust-affecting changes
+      - name: Detect Rust and lockfile changes
         id: filter
         shell: bash
         env:
@@ -29,12 +31,16 @@ jobs:
         run: |
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "npm_lock=true" >> "$GITHUB_OUTPUT"
+            echo "cargo_lock=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if ! CHANGED=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1...HEAD^2); then
-            echo "Diff failed; defaulting to running Rust checks."
+            echo "Diff failed; defaulting to running all checks."
             echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "npm_lock=true" >> "$GITHUB_OUTPUT"
+            echo "cargo_lock=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -42,23 +48,36 @@ jobs:
           echo "$CHANGED"
 
           RUST=false
+          NPM_LOCK=false
+          CARGO_LOCK=false
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
               src-tauri/*|src/item/fixtures/*|package.json|package-lock.json|.github/workflows/ci.yml)
                 RUST=true
-                break
+                ;;
+            esac
+            case "$file" in
+              package-lock.json|.github/workflows/ci.yml)
+                NPM_LOCK=true
+                ;;
+            esac
+            case "$file" in
+              src-tauri/Cargo.lock|.github/workflows/ci.yml)
+                CARGO_LOCK=true
                 ;;
             esac
           done <<< "$CHANGED"
 
           echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+          echo "npm_lock=$NPM_LOCK" >> "$GITHUB_OUTPUT"
+          echo "cargo_lock=$CARGO_LOCK" >> "$GITHUB_OUTPUT"
 
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -66,12 +85,25 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  audit:
+    needs: [changes]
+    if: needs.changes.outputs.npm_lock == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Setup Node.js for npm audit
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
   rust:
     needs: [changes, frontend]
     if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Ensure frontendDist directory exists for tauri::generate_context!
         shell: pwsh
         run: |
@@ -84,7 +116,7 @@ jobs:
           rustc --version
           cargo --version
           rustup component add clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "src-tauri -> target"
       - run: cargo test --manifest-path src-tauri/Cargo.toml

@@ -1,0 +1,30 @@
+# Manually refreshes src-tauri/Cargo.lock and pushes branch chore/refresh-cargo-lock for PR review.
+name: Refresh Cargo.lock
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Update Cargo.lock
+        run: cargo update --manifest-path src-tauri/Cargo.toml
+
+      - name: Push chore/refresh-cargo-lock branch
+        run: |
+          if git diff --quiet src-tauri/Cargo.lock; then
+            echo "Cargo.lock is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/refresh-cargo-lock
+          git add src-tauri/Cargo.lock
+          git commit -m "chore(rust): refresh Cargo.lock"
+          git push -f origin chore/refresh-cargo-lock
