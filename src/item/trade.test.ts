@@ -714,6 +714,43 @@ Item Level: 82
     expect(siteQ.query.stats.find((s) => s.type === "weight")!.filters).toHaveLength(7);
   });
 
+  it("sums 2+ flat elemental attack rolls (including Desecrated) into a weighted-sum t-added_elem_attacks query", () => {
+    const ring = parseItem(`Item Class: Rings
+Rarity: Rare
+Chimeric Knot
+Topaz Ring
+--------
+Item Level: 82
+--------
+{ Prefix Modifier "Flaming" (Tier: 1) }
+Adds 20(20-24) to 35(33-36) Fire damage to Attacks (desecrated)
+{ Prefix Modifier "Glaciated" (Tier: 2) }
+Adds 20(16-20) to 25(25-31) Cold damage to Attacks`)!;
+
+    const found = tradeRows(ring, data);
+    const totalEle = found.rows.find((r) => r.key === "t-added_elem_attacks");
+    expect(totalEle).toBeDefined();
+    expect(totalEle!.value).toBe(50);
+    expect(totalEle!.parts).toHaveLength(2);
+
+    const q = tradeQuery(found, { "t-added_elem_attacks": { checked: true, min: 45 } }, DEFAULT_TRADE_OPTIONS, ring) as {
+      query: { stats: { type: string; value?: { min?: number }; filters: { id: string; value?: { weight?: number } }[] }[] };
+    };
+    const weightGroup = q.query.stats.find((s) => s.type === "weight");
+    expect(weightGroup).toBeDefined();
+    expect(weightGroup!.value?.min).toBe(45);
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_1573130764");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_4067062424");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_1754445556");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("desecrated.stat_1573130764");
+    expect(weightGroup!.filters.length).toBeLessThanOrEqual(4);
+
+    const siteQ = tradeQuery(found, { "t-added_elem_attacks": { checked: true, min: 45 } }, DEFAULT_TRADE_OPTIONS, ring, true) as {
+      query: { stats: { type: string; filters: { id: string }[] }[] };
+    };
+    expect(siteQ.query.stats.find((s) => s.type === "weight")!.filters).toHaveLength(9);
+  });
+
   it("sums Implicit + Explicit Spirit, % max ES, and 2+ Attributes on a Solar Amulet", () => {
     const amulet = parseItem(`Item Class: Amulets
 Rarity: Rare

@@ -324,6 +324,7 @@ function apply(p: Preset) {
     const AUTO_TOTAL_KEYS = new Set([
       "t-total_rarity",
       "t-total_spirit",
+      "t-added_elem_attacks",
       "t-pseudo.pseudo_increased_movement_speed",
       "t-pseudo.pseudo_increased_energy_shield",
     ]);

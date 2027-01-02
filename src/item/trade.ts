@@ -981,11 +981,19 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   }
 
   // Non-weapons (rings, gloves, quivers…) with 2+ flat elemental attack damage rolls:
-  // combined Pseudo Filter (count group in-overlay, weighted sum on the trade site).
+  // combined weighted-sum Pseudo Filter (explicit + item's own origins in-overlay, all buckets on trade site).
   if (!isWeapon && !relic) {
     const elemAttacks = lines.filter((x) => x.id && /^adds # to # (?:fire|cold|lightning) damage to attacks$/i.test(x.english));
     if (elemAttacks.length >= 2) {
       const value = round(elemAttacks.reduce((a, x) => a + x.value, 0));
+      const baseIds = ["stat_1573130764", "stat_4067062424", "stat_1754445556"];
+      const allElemAttacks = ["explicit", "fractured", "desecrated"].flatMap((g) => baseIds.map((id) => `${g}.${id}`));
+      const overlayElemAttacks = [
+        ...new Set([
+          ...baseIds.map((id) => `explicit.${id}`),
+          ...elemAttacks.map((x) => (x.origin && x.id!.startsWith("explicit.") ? `${x.origin}.${x.id!.slice("explicit.".length)}` : x.id!)),
+        ]),
+      ];
       const row: TradeRow = {
         key: "t-added_elem_attacks",
         group: "total",
@@ -993,7 +1001,9 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         target: {
           kind: "stat",
           id: "custom.added_elem_attacks",
-          weighted: ["explicit.stat_1573130764", "explicit.stat_4067062424", "explicit.stat_1754445556"],
+          alwaysWeight: true,
+          weighted: allElemAttacks,
+          weightedOverlay: overlayElemAttacks,
         },
         value,
       };
@@ -1330,6 +1340,7 @@ export function upgradeMinimum(value: number, percent: number, negative = false)
 const UPGRADE_AUTO_TOTAL_KEYS = new Set([
   "t-total_rarity",
   "t-total_spirit",
+  "t-added_elem_attacks",
   "t-pseudo.pseudo_increased_movement_speed",
   "t-pseudo.pseudo_increased_energy_shield",
 ]);
