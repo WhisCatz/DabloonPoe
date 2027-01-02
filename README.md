@@ -20,7 +20,7 @@ DabloonPoe is a fast, compact Path of Exile 2 price-checking overlay for Windows
 - **Expedition cheatsheet and Well of Souls OCR:** Pull up a quick-reference overlay (`Ctrl + G`) for remnants and Island Rumours, or use on-screen OCR (`Ctrl + B`) to read tiers and ranks.
 - **Clean themes and settings:** Comes with Ashen Reliquary (dark) and Vellum (light) themes plus a compact 2-column Settings window.
 - **Signed in-app updates:** Optional automatic update checks on launch (toggleable in **Options → About**) with release summaries and Ed25519 signature verification.
-- **Local and unbloated:** English-only, rate-limit aware, and zero-login by default. You can optionally enter a local `POESESSID` in Settings if you want authenticated PoE2 trade searches.
+- **Local and unbloated:** English-only, rate-limit aware, and zero-login by default. Adding a local `POESESSID` in Settings → Price check is optional, but recommended for accurate multi-element and weighted PoE2 trade searches.
 
 ## Default Hotkeys
 

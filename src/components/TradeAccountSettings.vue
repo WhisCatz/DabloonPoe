@@ -108,7 +108,7 @@ onUnmounted(() => unlisten?.());
     <div class="setting-row stack own-session">
       <div class="setting-info">
         <span class="setting-name">{{ t("POESESSID") }}</span>
-        <span class="setting-desc">{{ t("Optional session cookie required by GGG for detailed PoE2 trade searches. Stored locally and never included in backups.") }}</span>
+        <span class="setting-desc">{{ t("Recommended for accurate multi-element & weighted PoE2 trade searches (GGG requires a session for weighted sums). Stored locally and never included in backups.") }}</span>
       </div>
       <div class="setting-control account-controls">
         <template v-if="trade().poesessid && !editingSession">
@@ -130,7 +130,7 @@ onUnmounted(() => unlisten?.());
           <button v-if="editingSession" type="button" @click="editingSession = false">{{ t("Cancel") }}</button>
         </template>
       </div>
-      <span class="setting-desc session-note">{{ t("Log in on pathofexile.com → F12 → Application → Cookies → copy POESESSID. Never share it or show it in screenshots.") }}</span>
+      <span class="setting-desc session-note">{{ t("Log in on pathofexile.com → F12 → Application (Edge: + → Application; Firefox: Storage) → Cookies → copy POESESSID. Never share it or show it in screenshots.") }}</span>
     </div>
   </template>
 </template>

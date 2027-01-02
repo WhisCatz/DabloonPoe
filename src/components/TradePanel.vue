@@ -449,10 +449,13 @@ const countedIn = (r: TradeRow) =>
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
+const needsSession = (r: TradeRow) =>
+  !hasSession.value && r.target.kind === "stat" && Boolean(r.target.alwaysWeight);
+
 function untickedReason(r: TradeRow): string {
   if (picks.value[r.key]?.checked) return "";
-  if (r.target.kind === "stat" && r.target.alwaysWeight && !hasSession.value) {
-    return t("Not auto-ticked: weighted sum requires POESESSID to avoid Trade2 complexity limits (tick manually or add POESESSID in Settings → Trade).");
+  if (needsSession(r)) {
+    return t("Not auto-ticked: weighted sum requires POESESSID for accurate combined elemental searches (add POESESSID in Settings → Price check).");
   }
   if (isComputed(r)) return "";
   if (r.group === "skill") return t("Not auto-ticked: granted skill (tick to filter by this skill and minimum level).");
@@ -1155,7 +1158,7 @@ const chaosToExText = computed(() => {
                       :title="t('Above the usual {usual} sockets for this item', { usual: r.usual })"
                     >{{ t("exceptional") }}</span>
                   </span>
-                  <span v-if="r.origin || isHybridRow(r)" class="tag-stack">
+                  <span v-if="r.origin || isHybridRow(r) || needsSession(r)" class="tag-stack">
                     <button
                       v-if="r.origin"
                       type="button"
@@ -1171,6 +1174,13 @@ const chaosToExText = computed(() => {
                       class="hybrid-tag"
                       :title="t('Part of a single hybrid modifier (counted once in Gear Score; split here so each line can be filtered separately on Trade2)')"
                     >HYBRID</span>
+                    <button
+                      v-if="needsSession(r)"
+                      type="button"
+                      class="session-tag"
+                      :title="t('Recommended: add POESESSID in Settings → Price check so combined elemental/weighted totals auto-tick (click to open Settings)')"
+                      @click.stop.prevent="emit('openOption', 'POESESSID')"
+                    >{{ t("POESESSID") }}</button>
                   </span>
                   <span v-if="!r.flag" class="bounds">
                     <input
@@ -1678,6 +1688,8 @@ p { margin: 0; }
 .row.hybrid-bot { margin-top: -0.14em; border-top-left-radius: 2px; border-top-right-radius: 2px; border-left: 1px dotted var(--accent); }
 .tag-stack { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.14em; }
 .hybrid-tag { flex: none; padding: 0.04em 0.34em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--info) 45%, var(--line)); background: color-mix(in srgb, var(--info) 12%, var(--field)); color: var(--info); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
+.session-tag { flex: none; padding: 0.04em 0.36em; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, var(--field)); color: var(--accent); font-size: calc(var(--u) * 0.62); font-weight: 600; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; cursor: pointer; }
+.session-tag:hover, .session-tag:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--field)); color: var(--text); }
 .note.exceptional { margin-left: 0.25em; padding: 0.02em 0.35em; border-radius: 0.35em; background: var(--field); color: var(--accent); font-size: calc(var(--u) * 0.74); font-weight: 600; cursor: help; white-space: nowrap; }
 .origin-tag { flex: none; padding: 0.06em 0.42em; border-radius: 4px; border: 1px solid var(--line); background: var(--field); color: var(--text2); font-size: calc(var(--u) * 0.66); font-weight: 600; letter-spacing: 0.03em; line-height: 1.2; white-space: nowrap; opacity: 0.75; }
 .origin-tag.on { opacity: 1; }
