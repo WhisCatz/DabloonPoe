@@ -595,8 +595,8 @@ Corrupted`)!;
     expect(totalLife).toBeDefined();
     expect(totalLife!.value).toBe(78);
 
-    // Default options tick defences, life/resistance totals, enchantments, and weapon Total/Elemental DPS,
-    // while leaving implicit, prefix, and suffix rows unchecked on Similar.
+    // Default options tick defences, life/resistance totals, enchantments, and weapon Total DPS,
+    // while leaving Elemental DPS, implicit, prefix, and suffix rows unchecked on Similar.
     const tiaraPicks = presetPicks(tiaraFound, "similar", DEFAULT_TRADE_OPTIONS);
     expect(tiaraPicks[powerCharge!.key]?.checked).toBe(true);
     const mantlePicks = presetPicks(mantleFound, "similar", DEFAULT_TRADE_OPTIONS);
@@ -609,7 +609,7 @@ Corrupted`)!;
     const bowFound = tradeRows(parseItem(rareCrossbow)!, data);
     const bowPicks = presetPicks(bowFound, "similar", DEFAULT_TRADE_OPTIONS);
     expect(bowPicks["w-dps"]?.checked).toBe(true);
-    if (bowPicks["w-edps"]) expect(bowPicks["w-edps"].checked).toBe(true);
+    if (bowPicks["w-edps"]) expect(bowPicks["w-edps"].checked).toBe(false);
   });
 
   it("parses Tablet 2-line implicits and exposes # uses remaining (Tablets) pseudo stat", () => {

@@ -277,6 +277,25 @@ pub fn on_expedition_cheatsheet(app: &AppHandle) {
     let _ = app.emit("expedition-cheatsheet", ExpeditionCheatsheetEvent { window });
 }
 
+#[derive(Clone, Serialize)]
+struct PricingGuideEvent {
+    window: String,
+}
+
+/// Toggles the Pricing Quick Guide reminder overlay in front of the game.
+pub fn on_pricing_guide(app: &AppHandle) {
+    debug::line("[overlay] pricing guide pressed");
+    if !win::is_game_focused() && !overlay::is_focused(app) {
+        debug::line("[overlay] pricing guide ignored: the game isn't in front");
+        return;
+    }
+    if let Some(game) = win::game_client_rect() {
+        overlay::set_anchor(app, overlay::Anchor { cursor: win::cursor_pos(), game, sticky: true, trade: false });
+    }
+    let window = overlay::target_for_new_item(app);
+    let _ = app.emit("pricing-guide", PricingGuideEvent { window });
+}
+
 fn screen_read(app: &AppHandle) {
     let auto = false;
     if !may_read(

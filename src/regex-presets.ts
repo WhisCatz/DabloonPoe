@@ -32,6 +32,7 @@ export const BUILTIN_SHORTCUT_NAMES: Record<ShortcutId, string> = {
   compare: "Compare with my gear",
   screenRead: "Screen read",
   expeditionCheatsheet: "Expedition cheatsheet",
+  pricingGuide: "Pricing quick guide",
   stashScan: "Scan stash tab",
   keepOpen: "Keep overlay open",
   closeOverlay: "Close overlay",

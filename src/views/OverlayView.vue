@@ -15,6 +15,7 @@ import TradePanel from "../components/TradePanel.vue";
 import type { CoreMode } from "../components/CoreModeSwitch.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import ExpeditionCheatsheet from "../components/ExpeditionCheatsheet.vue";
+import PricingGuide from "../components/PricingGuide.vue";
 import StashView from "../components/StashView.vue";
 import FlipsView from "../components/FlipsView.vue";
 import { profileRules, saveProfileRules } from "../profiles";
@@ -129,6 +130,9 @@ let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
 /** Expedition cheatsheet popup shown (its optional shortcut). */
 const expeditionOpen = ref(false);
+/** Pricing quick guide reminder popup shown (its optional shortcut). */
+const pricingGuideOpen = ref(false);
+const guidePopupOpen = computed(() => expeditionOpen.value || pricingGuideOpen.value);
 /** The league searched (the one chosen at the top of the options, or the current one); "" while unknown. */
 const leagues = followLeague(
   () => (settings.value ? (settings.value.prices?.league ?? "") : undefined),
@@ -151,19 +155,19 @@ watch(league, (name) => {
 });
 
 /** Trade, Comparison, Gear, Stash, and Flips share one fixed workspace size so tab switching never resizes or flickers. */
-const isCoreWorkspace = computed(() => stashMode.value || flipsMode.value || (!!item.value && !market.value && !screenRead.value && !expeditionOpen.value));
+const isCoreWorkspace = computed(() => stashMode.value || flipsMode.value || (!!item.value && !market.value && !screenRead.value && !guidePopupOpen.value));
 const TRADE_WIDTH = 780;
 const EXPEDITION_WIDTH = 580;
 
 /** Unscaled width of the content. */
 const contentWidth = () =>
-  expeditionOpen.value ? EXPEDITION_WIDTH : isCoreWorkspace.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value;
+  guidePopupOpen.value ? EXPEDITION_WIDTH : isCoreWorkspace.value ? TRADE_WIDTH : COLUMN_WIDTH * columns.value;
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
 const panelStyle = computed(() => ({
   width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
-  height: detached.value || isCoreWorkspace.value || expeditionOpen.value ? "100vh" : undefined,
+  height: detached.value || isCoreWorkspace.value || guidePopupOpen.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
   ...(frameAt("title") ? { "--head-tint": frameAt("title") } : {}),
   ...(frameAt("border") ? { "--frame": frameAt("border") } : {}),
@@ -233,13 +237,13 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     await fitWindow(contentWidth() * zoom.value, tradeHeight, how, ticket, ocrSession);
     return;
   }
-  if (expeditionOpen.value) {
+  if (guidePopupOpen.value) {
     const expeditionHeight = Math.min(maxHeight, Math.max(540, Math.round(maxHeight * 0.64)));
     await fitWindow(contentWidth() * zoom.value, expeditionHeight, how, ticket, ocrSession);
     return;
   }
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !expeditionOpen.value) {
+  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !guidePopupOpen.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
     await nextTick();
@@ -343,7 +347,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !expeditionOpen.value && !stashMode.value && !flipsMode.value)) return;
+  if (!shown.value || (!item.value && !guidePopupOpen.value && !stashMode.value && !flipsMode.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: false });
@@ -412,7 +416,7 @@ onMounted(async () => {
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
-  listen("reopen-overlay", () => (item.value || expeditionOpen.value || stashMode.value || flipsMode.value) && show(true)).then((u) => (unlistenReopen = u));
+  listen("reopen-overlay", () => (item.value || guidePopupOpen.value || stashMode.value || flipsMode.value) && show(true)).then((u) => (unlistenReopen = u));
   window.addEventListener("pointerdown", onPointerDownType, true);
   window.addEventListener("focusout", onFocusOut);
   window.addEventListener("change", onListChange);
@@ -446,6 +450,12 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
+    await listen<{ window: string }>("pricing-guide", ({ payload }) => {
+      if (!forMe(payload.window)) return;
+      togglePricingGuide();
+    }),
+  );
+  unlisteners.push(
     await listen<StashScanEvent>("stash-scan", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       await loadStashStore();
@@ -476,6 +486,7 @@ onMounted(async () => {
       const openPanel = sv?.openAndPin !== false;
       if (openPanel || (shown.value && stashMode.value)) {
         expeditionOpen.value = false;
+        pricingGuideOpen.value = false;
         screenRead.value = null;
         tradeMode.value = false;
         flipsMode.value = false;
@@ -514,6 +525,7 @@ onMounted(async () => {
       if (await showExpeditionLabels(payload.lines, payload.session, false)) return;
       if (revision !== ocrRevision) return;
       expeditionOpen.value = false;
+      pricingGuideOpen.value = false;
       stashMode.value = false;
       flipsMode.value = false;
       screenRead.value = { lines: payload.lines, error: payload.error };
@@ -526,6 +538,7 @@ onMounted(async () => {
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       expeditionOpen.value = false;
+      pricingGuideOpen.value = false;
       stashMode.value = false;
       flipsMode.value = false;
       screenRead.value = null;
@@ -708,6 +721,23 @@ function toggleExpedition() {
     return hide();
   }
   expeditionOpen.value = true;
+  pricingGuideOpen.value = false;
+  stashMode.value = false;
+  flipsMode.value = false;
+  screenRead.value = null;
+  tradeMode.value = false;
+  error.value = null;
+  show();
+}
+
+/** Toggles the Pricing Quick Guide reminder overlay from its optional shortcut. */
+function togglePricingGuide() {
+  if (shown.value && pricingGuideOpen.value) {
+    pricingGuideOpen.value = false;
+    return hide();
+  }
+  pricingGuideOpen.value = true;
+  expeditionOpen.value = false;
   stashMode.value = false;
   flipsMode.value = false;
   screenRead.value = null;
@@ -755,6 +785,7 @@ function onSwitchMode(mode: CoreMode) {
 
 function selectRecent(entry: RecentItemEntry) {
   expeditionOpen.value = false;
+  pricingGuideOpen.value = false;
   stashMode.value = false;
   flipsMode.value = false;
   screenRead.value = null;
@@ -807,7 +838,7 @@ async function findGearUpgrade(text: string) {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging, trade: isCoreWorkspace || expeditionOpen }"
+    :class="{ pinned, detached, dragging, trade: isCoreWorkspace || guidePopupOpen }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -827,6 +858,13 @@ async function findGearUpgrade(text: string) {
     />
     <p v-if="error" class="error">{{ error }}</p>
     <ExpeditionCheatsheet v-if="expeditionOpen" @layout="onLayout" />
+    <PricingGuide
+      v-else-if="pricingGuideOpen"
+      standalone
+      :has-session="!!settings?.trade?.poesessid?.trim()"
+      @open-option="openOptions"
+      @layout="onLayout"
+    />
     <StashView
       v-else-if="stashMode"
       overlay
@@ -910,7 +948,7 @@ async function findGearUpgrade(text: string) {
       @layout="onLayout"
     />
     <RecentStrip
-      v-if="item && !market && !expeditionOpen && !screenRead && !stashMode && !flipsMode"
+      v-if="item && !market && !guidePopupOpen && !screenRead && !stashMode && !flipsMode"
       :entries="recentItems"
       :active-key="activeRecentKey"
       @select="selectRecent"

@@ -81,6 +81,8 @@ pub struct Shortcuts {
     pub compare: Binding,
     /// Toggles the Expedition cheatsheet overlay.
     pub expedition_cheatsheet: Binding,
+    /// Toggles the Pricing Quick Guide reminder overlay. Not set by default.
+    pub pricing_guide: Binding,
     /// Scans the currently open specialty stash tab (Currency, Essence, Abyss, …) for Stash Value.
     #[serde(default = "default_stash_scan")]
     pub stash_scan: Binding,
@@ -99,6 +101,7 @@ impl Default for Shortcuts {
             screen_read: default_screen_read(),
             compare: Binding::none(),
             expedition_cheatsheet: default_expedition_cheatsheet(),
+            pricing_guide: Binding::none(),
             stash_scan: default_stash_scan(),
         }
     }
@@ -106,13 +109,13 @@ impl Default for Shortcuts {
 
 impl Shortcuts {
     /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
-    fn pressed(&mut self) -> [(&'static str, &mut Binding); 10] {
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 11] {
         // Every field named: a new shortcut doesn't compile until it is listed here.
-        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, expedition_cheatsheet, stash_scan } = self;
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, screen_read, compare, expedition_cheatsheet, pricing_guide, stash_scan } = self;
         [
             ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
             ("price check", trade_search), ("trade site", trade_site), ("screen read", screen_read), ("compare", compare),
-            ("expedition cheatsheet", expedition_cheatsheet), ("scan stash tab", stash_scan),
+            ("expedition cheatsheet", expedition_cheatsheet), ("pricing quick guide", pricing_guide), ("scan stash tab", stash_scan),
         ]
     }
 
@@ -129,6 +132,7 @@ impl Shortcuts {
             screen_read: Binding::none(),
             compare: Binding::none(),
             expedition_cheatsheet: Binding::none(),
+            pricing_guide: Binding::none(),
             stash_scan: Binding::none(),
         }
     }
@@ -623,7 +627,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 90, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into(), granted_skill_ticks: "all".into() }
+        Self { same_base: false, min_percent: 90, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into(), granted_skill_ticks: "all".into() }
     }
 }
 
@@ -700,6 +704,9 @@ pub struct Settings {
     /// Resistances and life totals joined the default always-ticked stats in 0.3.47: applied once, after which any choice stays.
     #[serde(default)]
     pub always_tick_v2_migrated: bool,
+    /// Elemental DPS removed from default always-ticked stats once (Total DPS covers weapons without penalizing hybrid/stray rolls); future manual choices stay.
+    #[serde(default)]
+    pub always_tick_v3_migrated: bool,
     /// Shift + Space to open DabloonPoe and Ctrl + E for Mod check (stays open) became defaults in 0.3.49: applied once.
     #[serde(default)]
     pub shortcuts_v2_migrated: bool,
@@ -785,6 +792,7 @@ impl Default for Settings {
             ashen_migrated: true,
             always_tick_migrated: true,
             always_tick_v2_migrated: true,
+            always_tick_v3_migrated: true,
             shortcuts_v2_migrated: true,
             stat_ranking_v1_migrated: true,
             auto_search_v1_migrated: true,
@@ -946,23 +954,30 @@ impl Settings {
         self.ashen_migrated = true;
         before != (self.theme.clone(), true, true, true, true, true)
     }
-    /// True when something changed. Important stats (defences, resistances, life, Total DPS, Elemental DPS) become ticked by default once; afterwards any choice stays.
+    /// True when something changed. Important stats (defences, resistances, life, Total DPS) become ticked by default once,
+    /// and v3 removes Elemental DPS once; afterwards any choice stays.
     fn migrate_always_tick(&mut self) -> bool {
-        if self.always_tick_migrated && self.always_tick_v2_migrated {
+        if self.always_tick_migrated && self.always_tick_v2_migrated && self.always_tick_v3_migrated {
             return false;
         }
-        let defaults: &[&str] = if !self.always_tick_migrated {
-            &["defences", "resistances", "life", "dps", "edps"]
-        } else {
-            &["resistances", "life"]
-        };
-        for kind in defaults {
-            if !self.trade.always_tick.iter().any(|k| k == kind) {
-                self.trade.always_tick.push((*kind).into());
+        if !self.always_tick_migrated || !self.always_tick_v2_migrated {
+            let defaults: &[&str] = if !self.always_tick_migrated {
+                &["defences", "resistances", "life", "dps"]
+            } else {
+                &["resistances", "life"]
+            };
+            for kind in defaults {
+                if !self.trade.always_tick.iter().any(|k| k == kind) {
+                    self.trade.always_tick.push((*kind).into());
+                }
             }
+        }
+        if !self.always_tick_v3_migrated {
+            self.trade.always_tick.retain(|k| k != "edps");
         }
         self.always_tick_migrated = true;
         self.always_tick_v2_migrated = true;
+        self.always_tick_v3_migrated = true;
         true
     }
 
@@ -1893,5 +1908,22 @@ mod shortcut_tests {
         assert_eq!(parsed.regex_presets[0].name, "Vendor");
         assert_eq!(parsed.regex_presets[0].pattern, "movement speed|spirit");
         assert_eq!(parsed.regex_presets[0].shortcut.label, "Alt + 1");
+    }
+
+    #[test]
+    fn always_tick_v3_removes_edps_once_then_preserves_manual_choice() {
+        let mut legacy: Settings = serde_json::from_str(
+            r#"{"alwaysTickMigrated":true,"alwaysTickV2Migrated":true,"trade":{"alwaysTick":["defences","resistances","life","dps","edps"]}}"#,
+        )
+        .unwrap();
+        assert!(!legacy.always_tick_v3_migrated);
+        assert!(legacy.migrate_always_tick());
+        assert_eq!(legacy.trade.always_tick, vec!["defences", "resistances", "life", "dps"]);
+        assert!(legacy.always_tick_v3_migrated);
+
+        // Manually re-enabling edps later is preserved.
+        legacy.trade.always_tick.push("edps".into());
+        assert!(!legacy.migrate_always_tick());
+        assert!(legacy.trade.always_tick.iter().any(|k| k == "edps"));
     }
 }

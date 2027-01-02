@@ -41,6 +41,8 @@ pub enum Action {
     Compare,
     /// Toggles the Expedition cheatsheet overlay.
     ExpeditionCheatsheet,
+    /// Toggles the Pricing Quick Guide reminder overlay.
+    PricingGuide,
     /// Captures and prices the currently open specialty stash tab; sends nothing to the game.
     StashScan,
     /// Pastes the user's Nth regex preset into PoE2's vendor/stash search box.
@@ -82,6 +84,7 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.trade_site, Action::TradeSite));
             active.push((shortcuts.compare, Action::Compare));
             active.push((shortcuts.expedition_cheatsheet, Action::ExpeditionCheatsheet));
+            active.push((shortcuts.pricing_guide, Action::PricingGuide));
             if current.screen_read {
                 active.push((shortcuts.screen_read, Action::ScreenRead));
             }
@@ -115,6 +118,7 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::TradeSite => crate::on_mod_check(app, false, crate::Trade::Site),
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
         Action::ExpeditionCheatsheet => crate::on_expedition_cheatsheet(app),
+        Action::PricingGuide => crate::on_pricing_guide(app),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::StashScan => crate::on_stash_scan(app),
         Action::Regex(index) => crate::on_regex_paste(app, index),
