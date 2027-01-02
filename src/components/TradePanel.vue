@@ -894,10 +894,43 @@ function applyUpgradeSearch() {
 }
 const wikiUrl = computed(() => poe2WikiUrl(props.item));
 const reliabilityHint = computed(() => {
-  const rel = ballpark.value?.reliability;
-  if (rel === "high") return t("High reliability — tight listing cluster across multiple distinct sellers.");
-  if (rel === "medium") return t("Medium reliability — moderate price spread or smaller listing sample.");
-  return t("Low reliability — wide price spread or very few matching sellers.");
+  const bp = ballpark.value;
+  if (!bp) return "";
+  if (bp.reliability === "high") {
+    return t("High confidence — tight listing cluster. List near Estimated Value (or low end of Range to sell fast).");
+  }
+  if (bp.reliability === "medium") {
+    if (bp.reliabilityReason === "anchored") {
+      return t("Medium confidence — capped by cheaper equal or better listings. Treat Range as an upper bound.");
+    }
+    return t("Medium confidence — moderate spread. Start near the low end of Range to sell fast.");
+  }
+  if (bp.reliabilityReason === "wide-spread") {
+    return t("Low confidence — wide price spread. Tick 1 more mod or compare listings with a similar Gear Score.");
+  }
+  return t("Low confidence — very few comparable listings. Try -{n}% or untick a weaker mod.", { n: relaxStep.value });
+});
+/** True when the current search returned too few matches and relaxing minimums is recommended. */
+const relaxSuggested = computed(() => {
+  if (loading.value || !checkedCount.value || !results.value) return false;
+  return results.value.total < 5 || ballpark.value?.reliabilityReason === "low-sample";
+});
+/** True when the current search already has plenty of matches and relaxing would likely add noise. */
+const relaxMuted = computed(() => {
+  if (loading.value || !checkedCount.value || !results.value) return false;
+  return !relaxSuggested.value && results.value.total >= 10;
+});
+const relaxTitle = computed(() => {
+  if (relaxSuggested.value) {
+    return t("Few matches — lower ticked min values by {n}% to find more comparable items", { n: relaxStep.value });
+  }
+  if (relaxMuted.value) {
+    return t("Already {total} matches — lowering minimums by {n}% may broaden into weaker comps", {
+      total: results.value!.total,
+      n: relaxStep.value,
+    });
+  }
+  return t("Lower ticked min values by {n}% and search again for comparable items", { n: relaxStep.value });
 });
 const exchangeOpen = ref(false);
 const divineExchange = computed(() =>
@@ -1174,7 +1207,13 @@ const chaosToExText = computed(() => {
           <button class="primary" :disabled="loading" @click="searchPrices(false)">
             {{ loading ? t("Searching…") : t("Search") }} ({{ checkedCount }})
           </button>
-          <button type="button" :disabled="loading || !checkedCount" :title="t('Lower ticked min values by {n}% and search again for comparable items', { n: relaxStep })" @click="relax">
+          <button
+            type="button"
+            :class="{ 'relax-suggested': relaxSuggested, 'relax-muted': relaxMuted }"
+            :disabled="loading || !checkedCount"
+            :title="relaxTitle"
+            @click="relax"
+          >
             -{{ relaxStep }}%
           </button>
           <button :title="t('Search on the trade site (opens your browser)')" @click="search">
@@ -1673,6 +1712,10 @@ p { margin: 0; }
 .actions { flex: none; display: flex; gap: 0.3em; }
 .actions button { padding: 0.38em 0.65em; font-weight: 500; }
 .actions .primary { flex: 1; font-size: calc(var(--u) * 0.94); font-weight: 600; }
+.actions .relax-suggested { border-color: color-mix(in srgb, var(--accent) 68%, var(--line)); background: color-mix(in srgb, var(--accent) 16%, var(--raised)); color: var(--accent); font-weight: 600; }
+.actions .relax-suggested:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--raised)); color: var(--text); }
+.actions .relax-muted { opacity: 0.68; }
+.actions .relax-muted:hover:not(:disabled) { opacity: 1; }
 
 /* Right pane: underline tabs + top 3-zone estimate strip + scrollable listings */
 .trade-right { display: flex; flex-direction: column; gap: 0.35em; min-height: 0; padding: 0.35em 0.55em; }

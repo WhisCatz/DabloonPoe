@@ -17,6 +17,8 @@ export interface RateSnapshot {
 
 export type Reliability = "high" | "medium" | "low";
 
+export type ReliabilityReason = "tight" | "anchored" | "moderate" | "low-sample" | "wide-spread";
+
 export interface BallparkConversion {
   currency: "divine" | "exalted" | "chaos" | "annul";
   amount: string;
@@ -63,6 +65,8 @@ export interface Ballpark {
   lowSample: boolean;
   /** Confidence derived from sample size + price tightness around the median. */
   reliability: Reliability;
+  /** Specific reason behind `reliability` so the UI can explain whether to loosen or tighten filters. */
+  reliabilityReason: ReliabilityReason;
 }
 
 const CURRENCY_FULL_NAME: Record<string, string> = {
@@ -105,18 +109,33 @@ function quantile(sorted: number[], p: number): number {
   return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
 }
 
-/** Weighted quantile on ascending (value, weight) pairs (p in [0, 1]). */
+/** Linearly-interpolated weighted quantile on ascending (value, weight) pairs (p in [0, 1]). */
 function weightedQuantile(pairs: { v: number; w: number }[], p: number): number {
   if (pairs.length === 1) return pairs[0]!.v;
-  const total = pairs.reduce((s, x) => s + x.w, 0);
-  if (total <= 0) return quantile(pairs.map((x) => x.v), p);
-  const target = total * p;
+  const active = pairs.filter((x) => x.w > 0);
+  if (!active.length) return quantile(pairs.map((x) => x.v), p);
+  if (active.length === 1) return active[0]!.v;
+  const total = active.reduce((s, x) => s + x.w, 0);
+  if (total <= 0) return quantile(active.map((x) => x.v), p);
+  // Midpoint cumulative weight positions so estimates transition smoothly instead of jumping on small samples.
   let acc = 0;
-  for (let i = 0; i < pairs.length; i++) {
-    acc += pairs[i]!.w;
-    if (acc >= target) return pairs[i]!.v;
+  const qs = active.map((x) => {
+    const mid = (acc + x.w / 2) / total;
+    acc += x.w;
+    return mid;
+  });
+  if (p <= qs[0]!) return active[0]!.v;
+  if (p >= qs[qs.length - 1]!) return active[active.length - 1]!.v;
+  for (let i = 0; i < qs.length - 1; i++) {
+    const q0 = qs[i]!;
+    const q1 = qs[i + 1]!;
+    if (p >= q0 && p <= q1) {
+      const span = q1 - q0;
+      const frac = span > 0 ? (p - q0) / span : 0;
+      return active[i]!.v + (active[i + 1]!.v - active[i]!.v) * frac;
+    }
   }
-  return pairs[pairs.length - 1]!.v;
+  return active[active.length - 1]!.v;
 }
 
 /** Clean display number: whole numbers at >= 10, at most 1 decimal below 10. */
@@ -546,12 +565,23 @@ export function estimateBallpark(
 
   const spread = med > 0 ? (high - low) / med : Infinity;
   const n = items.length;
+  const anchoredFloor = note === "upper-bound" && (totalMatches ?? 0) >= 10 && n >= 2 && spread <= 1.25;
   const reliability: Reliability =
     (n >= 6 || (n >= 5 && (totalMatches ?? 0) >= 10)) && spread <= 0.6
       ? "high"
-      : n >= 4 && spread <= 1.25
+      : (n >= 4 && spread <= 1.25) || anchoredFloor
         ? "medium"
         : "low";
+  const reliabilityReason: ReliabilityReason =
+    reliability === "high"
+      ? "tight"
+      : reliability === "medium"
+        ? anchoredFloor && n < 4
+          ? "anchored"
+          : "moderate"
+        : n < 4
+          ? "low-sample"
+          : "wide-spread";
 
   return {
     range: lowStr === highStr ? `${medStr} ${unitLabel}` : `${lowStr}–${highStr} ${unitLabel}`,
@@ -565,6 +595,7 @@ export function estimateBallpark(
     count: n,
     lowSample: n < 4,
     reliability,
+    reliabilityReason,
   };
 }
 
