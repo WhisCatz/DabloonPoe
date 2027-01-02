@@ -988,7 +988,12 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       const value = round(elemAttacks.reduce((a, x) => a + x.value, 0));
       const baseIds = ["stat_1573130764", "stat_4067062424", "stat_1754445556"];
       const allElemAttacks = ["explicit", "fractured", "desecrated"].flatMap((g) => baseIds.map((id) => `${g}.${id}`));
-      const overlayElemAttacks = [...new Set([...baseIds.map((id) => `explicit.${id}`), ...elemAttacks.map((x) => x.id!)])];
+      const overlayElemAttacks = [
+        ...new Set([
+          ...baseIds.map((id) => `explicit.${id}`),
+          ...elemAttacks.map((x) => (x.origin && x.id!.startsWith("explicit.") ? `${x.origin}.${x.id!.slice("explicit.".length)}` : x.id!)),
+        ]),
+      ];
       const row: TradeRow = {
         key: "t-added_elem_attacks",
         group: "total",
