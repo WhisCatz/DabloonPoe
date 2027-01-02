@@ -623,7 +623,7 @@ pub struct TradeSettings {
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into(), granted_skill_ticks: "all".into() }
+        Self { same_base: false, min_percent: 90, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: vec!["defences".into(), "resistances".into(), "life".into(), "dps".into(), "edps".into()], start_ticks: "settings".into(), account: String::new(), poesessid: String::new(), account_prompt_dismissed: false, rarity_filter: "item".into(), relax_step: 10, show_estimate: true, auto_search: false, auto_open_complex: false, auto_tick_premium: true, auto_tick_rank: "A".into(), highlight_conversion: "chaos".into(), granted_skill_ticks: "all".into() }
     }
 }
 
@@ -730,6 +730,9 @@ pub struct Settings {
     /// Relax button step default moved from 5% to 10% once; future manual choices stay.
     #[serde(default)]
     pub relax_step_v1_migrated: bool,
+    /// Similar minimum bound default moved from 100% to 90% once; future manual choices stay.
+    #[serde(default)]
+    pub min_percent_v1_migrated: bool,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
@@ -792,6 +795,7 @@ impl Default for Settings {
             rarity_migrated: true,
             rarity_v2_migrated: true,
             relax_step_v1_migrated: true,
+            min_percent_v1_migrated: true,
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             regex_presets: default_regex_presets(),
@@ -1071,6 +1075,19 @@ impl Settings {
         true
     }
 
+    /// True when something changed. Moves the former default Similar minimum bound (100%) to 90%
+    /// once for existing users; preserves explicit custom bounds and future edits.
+    fn migrate_min_percent_v1(&mut self) -> bool {
+        if self.min_percent_v1_migrated {
+            return false;
+        }
+        if self.trade.min_percent == 100 || self.trade.min_percent == 0 {
+            self.trade.min_percent = 90;
+        }
+        self.min_percent_v1_migrated = true;
+        true
+    }
+
     /// True when something changed. Sets default Scan stash tab shortcut once if unset;
     /// future manual changes (including clearing it) stay.
     fn migrate_stash_value_v1(&mut self) -> bool {
@@ -1144,11 +1161,12 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
                 let rarity_changed = settings.migrate_rarity();
                 let rarity_v2_changed = settings.migrate_rarity_v2();
                 let relax_step_changed = settings.migrate_relax_step_v1();
+                let min_percent_changed = settings.migrate_min_percent_v1();
                 settings.item_check.migrate();
                 let gear_changed = migrate_gear(&mut settings.my_gear);
                 let keys_changed = settings.migrate_keys();
                 // Read correctly: used even if the converted copy can't be written (done again at the next start).
-                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || stash_value_changed || stash_value_shortcut_v2_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                if (theme_changed || always_tick_changed || shortcuts_v2_changed || stat_ranking_changed || auto_search_changed || expedition_shortcut_changed || stash_value_changed || stash_value_shortcut_v2_changed || overhaul_changed || rarity_changed || rarity_v2_changed || relax_step_changed || min_percent_changed || gear_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
                     log::line(format!("Settings: converted settings not saved yet ({e})."));
                 }
                 return Ok(settings);
@@ -1799,6 +1817,26 @@ mod shortcut_tests {
         assert!(custom.migrate_relax_step_v1());
         assert_eq!(custom.trade.relax_step, 15);
         assert!(custom.relax_step_v1_migrated);
+    }
+
+    #[test]
+    fn min_percent_v1_migrated_once_then_preserves_manual_choice() {
+        // Legacy user on old default (100%) moves once to 90%.
+        let mut legacy: Settings = serde_json::from_str(r#"{"trade":{"minPercent":100}}"#).unwrap();
+        assert!(!legacy.min_percent_v1_migrated);
+        assert!(legacy.migrate_min_percent_v1());
+        assert_eq!(legacy.trade.min_percent, 90);
+        assert!(legacy.min_percent_v1_migrated);
+        // If user manually switches back to 100% later, migration must not overwrite it.
+        legacy.trade.min_percent = 100;
+        assert!(!legacy.migrate_min_percent_v1());
+        assert_eq!(legacy.trade.min_percent, 100);
+
+        // Legacy user who explicitly chose 85% keeps 85%.
+        let mut custom: Settings = serde_json::from_str(r#"{"trade":{"minPercent":85}}"#).unwrap();
+        assert!(custom.migrate_min_percent_v1());
+        assert_eq!(custom.trade.min_percent, 85);
+        assert!(custom.min_percent_v1_migrated);
     }
 
     #[test]

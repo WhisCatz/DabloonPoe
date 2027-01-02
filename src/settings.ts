@@ -109,6 +109,8 @@ export interface Settings {
   rarityMigrated?: boolean;
   /** The former default rarity filter ("normal-magic") was moved to "item", once (settings.rs). */
   rarityV2Migrated?: boolean;
+  /** The former default minPercent (100%) was moved to 90%, once (settings.rs). */
+  minPercentV1Migrated?: boolean;
   shortcuts: {
     modCheck: Binding;
     modCheckSticky: Binding;
