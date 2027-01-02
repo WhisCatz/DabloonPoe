@@ -325,6 +325,12 @@ function apply(p: Preset) {
       "t-total_rarity",
       "t-total_spirit",
       "t-added_elem_attacks",
+      "t-gain_extra_elem",
+      "t-pseudo.pseudo_total_mana",
+      "t-pseudo.pseudo_total_energy_shield",
+      "t-pseudo.pseudo_total_strength",
+      "t-pseudo.pseudo_total_dexterity",
+      "t-pseudo.pseudo_total_intelligence",
       "t-pseudo.pseudo_increased_movement_speed",
       "t-pseudo.pseudo_increased_energy_shield",
     ]);
