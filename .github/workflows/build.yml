@@ -170,10 +170,10 @@ jobs:
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = $prevEap
           if ($exists) {
-            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" "dist-exe/SHA256SUMS.txt" --clobber
+            gh release upload dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" --clobber
             gh release edit dev --prerelease --latest=false --title "DabloonPoe Dev Build ($shortSha)" --notes "$notes"
           } else {
-            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" "dist-exe/SHA256SUMS.txt" `
+            gh release create dev "dist-exe/DabloonPoe.exe" "dist-exe/DabloonPoe-dev-setup.exe" "dist-exe/dev-latest.json" `
               --prerelease `
               --latest=false `
               --title "DabloonPoe Dev Build ($shortSha)" `
@@ -191,7 +191,7 @@ jobs:
           $setup = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1)
           $sigFile = "$($setup.FullName).sig"
 
-          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName "dist-exe/SHA256SUMS.txt" `
+          gh release create $tag "dist-exe/DabloonPoe.exe" $setup.FullName `
             --title "DabloonPoe $tag" `
             --generate-notes
 
