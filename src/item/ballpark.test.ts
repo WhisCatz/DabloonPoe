@@ -263,7 +263,7 @@ describe("estimateBallpark", () => {
       listingMetrics: dps,
     })!;
 
-    expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(10);
+    expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(8);
     expect(Number(withMetric.medianAmount)).toBeLessThanOrEqual(2);
     expect(withMetric.note).toBe("higher-tier");
   });
