@@ -166,7 +166,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   totals: "both",
   uniqueTicks: "rolled",
   grantedSkillTicks: "all",
-  alwaysTick: ["defences", "resistances", "life", "dps", "edps"],
+  alwaysTick: ["defences", "resistances", "life", "dps"],
   startTicks: "settings",
   account: "",
   bestTiers: 2,

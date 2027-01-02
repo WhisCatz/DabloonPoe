@@ -124,6 +124,8 @@ export interface Settings {
     compare: Binding;
     /** Toggles the Expedition cheatsheet overlay; code "" = not set. */
     expeditionCheatsheet: Binding;
+    /** Toggles the Pricing Quick Guide reminder overlay; code "" = not set. */
+    pricingGuide: Binding;
     /** Scans the open specialty stash tab for Stash Value; code "" = not set. */
     stashScan: Binding;
     keepOpen: Binding;
@@ -237,6 +239,7 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Ctrl"], label: "Ctrl + T" },
   compare: NO_BINDING,
   expeditionCheatsheet: { code: "KeyG", vk: 0x47, modifiers: ["Ctrl"], label: "Ctrl + G" },
+  pricingGuide: NO_BINDING,
   stashScan: { code: "KeyQ", vk: 0x51, modifiers: ["Ctrl", "Shift"], label: "Ctrl + Shift + Q" },
   keepOpen: NO_BINDING,
   closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },

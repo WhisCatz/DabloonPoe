@@ -11,6 +11,7 @@ import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { withPriceCurrency, filterListingCurrencies, SEARCH_PRICE_CURRENCIES, fetchBoundedBatches, hasListingPrice } from "../item/listing-currency-filter";
 import { collapseSameSellerListings, isOwnAccount, toListing, trimToCollapsedLimit, type Listing } from "../item/trade-listing";
 import TradeListings from "./TradeListings.vue";
+import PricingGuide from "./PricingGuide.vue";
 import { gradeColourOf, isPremiumMod, itemGrades, itemVerdict, listingScore, modTypes, ruleFor, ruleKey, type ItemRules } from "../item/item-rules";
 import { rankInfo, rankMeetsCutoff, rankOfRule, synergyAdjust, type AutoTickRank, type StatRank } from "../item/stat-ranking";
 import { statKey } from "../item/stat-key";
@@ -792,7 +793,7 @@ watch([found, () => props.league], () => {
   }
 }, { immediate: true });
 
-const rightTab = ref<"info" | "trade" | "upgrade" | "wiki">("trade");
+const rightTab = ref<"info" | "trade" | "upgrade" | "wiki" | "guide">("trade");
 const UPGRADE_BUMPS = [105, 110, 115, 120] as const;
 const upgradeMinPercent = ref<number>(DEFAULT_UPGRADE_MIN_PERCENT);
 const canUpgrade = computed(() => found.value.searchable && !props.item.gem && found.value.category !== "map.waystone");
@@ -1247,10 +1248,28 @@ const chaosToExText = computed(() => {
               {{ t("Wiki") }}
             </button>
           </div>
+          <button
+            type="button"
+            class="guide-icon-btn"
+            :class="{ active: rightTab === 'guide' }"
+            :aria-pressed="rightTab === 'guide'"
+            :title="t('Pricing Quick Guide')"
+            :aria-label="t('Pricing Quick Guide')"
+            @click="rightTab = rightTab === 'guide' ? 'trade' : 'guide'"
+          >
+            <AppIcon name="circle-question-mark" />
+          </button>
         </div>
 
+        <PricingGuide
+          v-if="rightTab === 'guide'"
+          :has-session="hasSession"
+          @open-option="emit('openOption', $event)"
+          @close="rightTab = 'trade'"
+        />
+
         <!-- TAB 1: ITEM INFO -->
-        <div v-if="rightTab === 'info'" class="info-tab">
+        <div v-else-if="rightTab === 'info'" class="info-tab">
           <div class="info-meta">
             <span>{{ item.itemClass }}</span>
             <span>{{ t(item.rarity) }}</span>
@@ -1735,6 +1754,9 @@ p { margin: 0; }
 .sub-tabs button { padding: 0.22em 0.1em; background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); font-size: calc(var(--u) * 0.84); font-weight: 500; }
 .sub-tabs button:hover:not(.active) { color: var(--text); background: transparent; }
 .sub-tabs button.active { color: var(--text); border-bottom-color: var(--silver); background: transparent; }
+.guide-icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.16em; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font-size: calc(var(--u) * 0.86); line-height: 1; cursor: pointer; flex: none; }
+.guide-icon-btn:hover, .guide-icon-btn:focus-visible { color: var(--text); background: var(--raised); border-color: var(--line); }
+.guide-icon-btn.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--raised)); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 
 .info-tab, .wiki-tab, .upgrade-tab { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5em; padding: 0.2em 0.1em; }
 .info-meta { display: flex; flex-wrap: wrap; gap: 0.45em; font-size: calc(var(--u) * 0.82); color: var(--muted); padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }

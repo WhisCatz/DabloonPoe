@@ -35,6 +35,7 @@ const ROWS: ShortcutRow[] = [
   { id: "compare", name: "Compare with my gear", help: "Compare the hovered item against your saved gear.", hold: false, optional: true },
   { id: "screenRead", name: "Screen read", help: "Read Rumours, Runeshape runes, or Well of Souls tiers.", hold: false, optional: true },
   { id: "expeditionCheatsheet", name: "Expedition cheatsheet", help: "Toggle the Expedition cheatsheet overlay.", hold: false, optional: true },
+  { id: "pricingGuide", name: "Pricing quick guide", help: "Toggle the Pricing Quick Guide reminder overlay.", hold: false, optional: true },
   { id: "stashScan", name: "Scan stash tab", help: "Scan the open specialty stash tab for Stash Value.", hold: false, optional: true },
   { id: "closeOverlay", name: "Close overlay", help: "Close the active overlay.", hold: false },
   { id: "showWindow", name: "Open DabloonPoe window", help: "Show or focus the main window from anywhere.", hold: false, optional: true },
