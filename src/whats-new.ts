@@ -17,6 +17,28 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: "0.6.1",
+    kind: "features",
+    title: {
+      en: "Pricing Quick Guide, Smarter Weighted Trade Searches & Ballpark Polish",
+    },
+    sections: [
+      {
+        items: [
+          {
+            en: "Pricing Quick Guide: added a built-in Quick Guide toggle and customizable shortcut in the Trade overlay for fast reference on filters, shortcuts, and estimation cues.",
+          },
+          {
+            en: "Weighted Trade Filters & POESESSID: total Added Elemental Damage to Attacks and Gain % of Damage as Extra Elemental Damage now use weighted sums; weighted auto-tick filters are gated cleanly when POESESSID is unset with clearer setup hints, default min roll threshold is now 90%, and eDPS is no longer auto-ticked by default.",
+          },
+          {
+            en: "Ballpark Estimation Polish: improved confidence hints, smoothed weighted quantile interpolation, and clearer -10% emphasis on Estimated Value.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.6.0",
     kind: "features",
     title: {
