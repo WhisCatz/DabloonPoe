@@ -4,6 +4,7 @@ import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
 import {
   DEFAULT_TRADE_OPTIONS,
+  canAutoTickTotal,
   clampUpgradeMinPercent,
   presetPicks,
   startSameBase,
@@ -1335,6 +1336,54 @@ describe("upgradeSearch", () => {
     expect(q.name).toBeUndefined();
     expect(q.filters.type_filters.filters.rarity).toEqual({ option: "unique" });
     expect(q.filters.misc_filters.filters.identified).toEqual({ option: "false" });
+  });
+
+  it("gates custom weighted totals on POESESSID while keeping official pseudo totals auto-tickable", () => {
+    const ring = parseItem([
+      "Item Class: Rings",
+      "Rarity: Rare",
+      "Chimeric Knot",
+      "Topaz Ring",
+      "--------",
+      "Item Level: 79",
+      "--------",
+      "{ Implicit Modifier }",
+      "+27% to Lightning Resistance (implicit)",
+      "--------",
+      "{ Prefix Modifier }",
+      "Adds 15 to 26 Fire Damage to Attacks",
+      "{ Prefix Modifier }",
+      "Adds 14 to 23 Cold Damage to Attacks",
+      "{ Prefix Modifier }",
+      "+90 to maximum Mana",
+      "{ Suffix Modifier }",
+      "+25 to Strength",
+      "{ Suffix Modifier }",
+      "+20 to Dexterity",
+    ].join("\n"))!;
+    const found = tradeRows(ring, data);
+    const addedElem = found.rows.find((r) => r.key === "t-added_elem_attacks");
+    const totalMana = found.rows.find((r) => r.key === "t-pseudo.pseudo_total_mana");
+    const totalStr = found.rows.find((r) => r.key === "t-pseudo.pseudo_total_strength");
+    const totalAttr = found.rows.find((r) => r.key === "t-pseudo.pseudo_total_attributes");
+    expect(addedElem).toBeDefined();
+    expect(totalMana).toBeDefined();
+    expect(totalStr).toBeDefined();
+    expect(totalAttr).toBeDefined();
+
+    // Custom weight total requires POESESSID to auto-tick on Similar; official 1-filter pseudos do not.
+    expect(canAutoTickTotal(addedElem!, false)).toBe(false);
+    expect(canAutoTickTotal(addedElem!, true)).toBe(true);
+    expect(canAutoTickTotal(totalMana!, false)).toBe(true);
+    expect(canAutoTickTotal(totalStr!, false)).toBe(true);
+    expect(canAutoTickTotal(totalAttr!, true)).toBe(false);
+
+    // Default Similar minPercent is 90% (Exact remains 100%).
+    expect(DEFAULT_TRADE_OPTIONS.minPercent).toBe(90);
+    const sim = presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS);
+    const exact = presetPicks(found, "exact", DEFAULT_TRADE_OPTIONS);
+    expect(sim["t-pseudo.pseudo_total_mana"]?.min).toBe(81);
+    expect(exact["t-pseudo.pseudo_total_mana"]?.min).toBe(90);
   });
 });
 

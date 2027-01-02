@@ -158,7 +158,7 @@ export function alwaysTicked(r: TradeRow, kinds: readonly AlwaysTick[]): boolean
 
 export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   sameBase: false,
-  minPercent: 100,
+  minPercent: 90,
   saleType: "securable",
   tickTierMin: 1,
   tickTier: 2,
@@ -1357,7 +1357,7 @@ export function upgradeMinimum(value: number, percent: number, negative = false)
   return Math.ceil(value * (pct / 100));
 }
 
-const UPGRADE_AUTO_TOTAL_KEYS = new Set([
+export const AUTO_TOTAL_KEYS = new Set([
   "t-total_rarity",
   "t-total_spirit",
   "t-added_elem_attacks",
@@ -1370,6 +1370,13 @@ const UPGRADE_AUTO_TOTAL_KEYS = new Set([
   "t-pseudo.pseudo_increased_movement_speed",
   "t-pseudo.pseudo_increased_energy_shield",
 ]);
+
+/** Whether a total row should be auto-ticked on in-overlay Similar searches (custom weighted sums require POESESSID). */
+export function canAutoTickTotal(row: TradeRow, hasSession: boolean): boolean {
+  if (!AUTO_TOTAL_KEYS.has(row.key) || !row.parts?.length) return false;
+  if (!hasSession && row.target.kind === "stat" && row.target.alwaysWeight) return false;
+  return true;
+}
 
 function isDiscreteUpgradeRow(r: TradeRow, byKey: Map<string, TradeRow>): boolean {
   if (
@@ -1461,7 +1468,7 @@ export function upgradeSearch(
         if (matched) rowRanks.set(r.key, matched);
       }
       for (const r of found.rows) {
-        if (!UPGRADE_AUTO_TOTAL_KEYS.has(r.key) || !r.parts?.length) continue;
+        if (!AUTO_TOTAL_KEYS.has(r.key) || !r.parts?.length) continue;
         if (r.parts.some((pk) => rankMeetsCutoff(rowRanks.get(pk), cutoff)) && picks[r.key]) {
           picks[r.key] = { ...picks[r.key], checked: true };
         }

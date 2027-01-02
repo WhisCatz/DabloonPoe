@@ -31,6 +31,7 @@ import {
   presetPicks,
   SALE_TYPES,
   UNKNOWN_BASE,
+  canAutoTickTotal,
   flexibleModRows,
   scaleUpgradePicks,
   tradeQuery,
@@ -97,6 +98,7 @@ watch(
 onUnmounted(() => emit("frame", null));
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
+const hasSession = computed(() => Boolean(opts.value.poesessid?.trim()));
 const found = computed(() => tradeRows(props.item, modData));
 const sameBase = ref(opts.value.sameBase);
 /** Only items needing at most this item's character level (levelling gear). */
@@ -320,23 +322,10 @@ function apply(p: Preset) {
   const next = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
   const cutoff: AutoTickRank = opts.value.autoTickPremium === false ? "off" : (opts.value.autoTickRank ?? "A");
   if (p === "similar" && cutoff !== "off" && opts.value.startTicks !== "none" && found.value.category !== "map.waystone") {
-    // Prefer ticking combined total rows (e.g. Total Rarity, Total Spirit, Total Movement Speed) when their mods meet the rank cutoff.
-    const AUTO_TOTAL_KEYS = new Set([
-      "t-total_rarity",
-      "t-total_spirit",
-      "t-added_elem_attacks",
-      "t-gain_extra_elem",
-      "t-pseudo.pseudo_total_mana",
-      "t-pseudo.pseudo_total_energy_shield",
-      "t-pseudo.pseudo_total_strength",
-      "t-pseudo.pseudo_total_dexterity",
-      "t-pseudo.pseudo_total_intelligence",
-      "t-pseudo.pseudo_increased_movement_speed",
-      "t-pseudo.pseudo_increased_energy_shield",
-    ]);
+    // Prefer ticking combined total rows when their mods meet the rank cutoff (custom weighted totals require POESESSID).
     for (const r of found.value.rows) {
-      if (!AUTO_TOTAL_KEYS.has(r.key) || !r.parts?.length) continue;
-      if (r.parts.some((pk) => rankMeetsCutoff(rowRanks.value.get(pk), cutoff)) && next[r.key]) {
+      if (!canAutoTickTotal(r, hasSession.value)) continue;
+      if (r.parts!.some((pk) => rankMeetsCutoff(rowRanks.value.get(pk), cutoff)) && next[r.key]) {
         next[r.key] = { ...next[r.key], checked: true };
       }
     }
@@ -461,7 +450,11 @@ const countedIn = (r: TradeRow) =>
 const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
 function untickedReason(r: TradeRow): string {
-  if (picks.value[r.key]?.checked || isComputed(r)) return "";
+  if (picks.value[r.key]?.checked) return "";
+  if (r.target.kind === "stat" && r.target.alwaysWeight && !hasSession.value) {
+    return t("Not auto-ticked: weighted sum requires POESESSID to avoid Trade2 complexity limits (tick manually or add POESESSID in Settings → Trade).");
+  }
+  if (isComputed(r)) return "";
   if (r.group === "skill") return t("Not auto-ticked: granted skill (tick to filter by this skill and minimum level).");
   if (coveredByLabels(r).length > 0) return "";
   const synergy = rowRankMeta.value.reasons.get(r.key);
@@ -776,7 +769,6 @@ async function searchPrices(force = false) {
   nextTick(() => emit("layout"));
 }
 const isComplexError = computed(() => /query is too complex/i.test(priceError.value));
-const hasSession = computed(() => Boolean(opts.value.poesessid?.trim()));
 const isSessionError = computed(() => isComplexError.value || /\b(401|403)\b|unauthorized|forbidden/i.test(priceError.value));
 // Each new item: restore from cache if present; auto-search only if explicitly enabled AND not already priced via poe.ninja.
 onUnmounted(() => { runSearch.invalidate(); results.value = null; });
