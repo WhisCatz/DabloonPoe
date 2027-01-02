@@ -932,12 +932,14 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   // combined into one weighted-sum total row when 2+ lines roll on the item.
   // In-overlay queries use `weightedOverlay` (only the buckets present on the item + explicit) to stay under
   // GGG's unauthenticated query-complexity cap; opening on the trade site uses all buckets.
+  const originStatId = (x: StatLine) =>
+    x.origin && x.id!.startsWith("explicit.") ? `${x.origin}.${x.id!.slice("explicit.".length)}` : x.id!;
   if (!relic) {
     const rarityLines = lines.filter((x) => x.id && /^#% increased rarity of items found$/i.test(x.english));
     if (rarityLines.length >= 2) {
       const value = round(rarityLines.reduce((a, x) => a + x.value, 0));
       const allRarity = ["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3917489142`);
-      const overlayRarity = [...new Set(["explicit.stat_3917489142", ...rarityLines.map((x) => x.id!)])];
+      const overlayRarity = [...new Set(["explicit.stat_3917489142", ...rarityLines.map(originStatId)])];
       const row: TradeRow = {
         key: "t-total_rarity",
         group: "total",
@@ -961,7 +963,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
         ...["explicit", "implicit", "fractured", "crafted", "enchant", "rune", "desecrated"].map((g) => `${g}.stat_3981240776`),
         ...["explicit", "fractured", "rune", "desecrated"].map((g) => `${g}.stat_2704225257`),
       ];
-      const overlaySpirit = [...new Set(["explicit.stat_3981240776", ...spiritLines.map((x) => x.id!)])];
+      const overlaySpirit = [...new Set(["explicit.stat_3981240776", ...spiritLines.map(originStatId)])];
       const row: TradeRow = {
         key: "t-total_spirit",
         group: "total",
@@ -978,6 +980,29 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       linkTo(row, spiritLines);
       rows.push(row);
     }
+    // 2+ "Gain #% of Damage as Extra Fire/Cold/Lightning Damage" rolls (Wands, Staves, Foci, Bows…):
+    const extraElem = lines.filter((x) => x.id && /^gain #% of damage as extra (?:fire|cold|lightning) damage$/i.test(x.english));
+    if (extraElem.length >= 2) {
+      const value = round(extraElem.reduce((a, x) => a + x.value, 0));
+      const baseIds = ["stat_3015669065", "stat_2505884597", "stat_3278136794"];
+      const allExtraElem = ["explicit", "fractured", "crafted", "rune", "desecrated"].flatMap((g) => baseIds.map((id) => `${g}.${id}`));
+      const overlayExtraElem = [...new Set([...baseIds.map((id) => `explicit.${id}`), ...extraElem.map(originStatId)])];
+      const row: TradeRow = {
+        key: "t-gain_extra_elem",
+        group: "total",
+        label: "total Gain as Extra Elemental Damage",
+        target: {
+          kind: "stat",
+          id: "custom.gain_extra_elem",
+          alwaysWeight: true,
+          weighted: allExtraElem,
+          weightedOverlay: overlayExtraElem,
+        },
+        value,
+      };
+      linkTo(row, extraElem);
+      rows.push(row);
+    }
   }
 
   // Non-weapons (rings, gloves, quivers…) with 2+ flat elemental attack damage rolls:
@@ -988,12 +1013,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       const value = round(elemAttacks.reduce((a, x) => a + x.value, 0));
       const baseIds = ["stat_1573130764", "stat_4067062424", "stat_1754445556"];
       const allElemAttacks = ["explicit", "fractured", "desecrated"].flatMap((g) => baseIds.map((id) => `${g}.${id}`));
-      const overlayElemAttacks = [
-        ...new Set([
-          ...baseIds.map((id) => `explicit.${id}`),
-          ...elemAttacks.map((x) => (x.origin && x.id!.startsWith("explicit.") ? `${x.origin}.${x.id!.slice("explicit.".length)}` : x.id!)),
-        ]),
-      ];
+      const overlayElemAttacks = [...new Set([...baseIds.map((id) => `explicit.${id}`), ...elemAttacks.map(originStatId)])];
       const row: TradeRow = {
         key: "t-added_elem_attacks",
         group: "total",
@@ -1341,6 +1361,12 @@ const UPGRADE_AUTO_TOTAL_KEYS = new Set([
   "t-total_rarity",
   "t-total_spirit",
   "t-added_elem_attacks",
+  "t-gain_extra_elem",
+  "t-pseudo.pseudo_total_mana",
+  "t-pseudo.pseudo_total_energy_shield",
+  "t-pseudo.pseudo_total_strength",
+  "t-pseudo.pseudo_total_dexterity",
+  "t-pseudo.pseudo_total_intelligence",
   "t-pseudo.pseudo_increased_movement_speed",
   "t-pseudo.pseudo_increased_energy_shield",
 ]);

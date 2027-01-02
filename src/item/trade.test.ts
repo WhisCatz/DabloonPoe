@@ -751,6 +751,67 @@ Adds 20(16-20) to 25(25-31) Cold damage to Attacks`)!;
     expect(siteQ.query.stats.find((s) => s.type === "weight")!.filters).toHaveLength(9);
   });
 
+  it("sums 2+ Gain as Extra Elemental Damage rolls (including Desecrated) into t-gain_extra_elem", () => {
+    const wand = parseItem(`Item Class: Wands
+Rarity: Rare
+Storm Branch
+Siphoning Wand
+--------
+Item Level: 82
+--------
+{ Desecrated Prefix Modifier "of Embers" (Tier: 1) }
+Gain 26(25-30)% of Damage as Extra Fire Damage
+{ Prefix Modifier "of Frost" (Tier: 1) }
+Gain 24(21-25)% of Damage as Extra Cold Damage`)!;
+
+    const found = tradeRows(wand, data);
+    const extra = found.rows.find((r) => r.key === "t-gain_extra_elem");
+    expect(extra).toBeDefined();
+    expect(extra!.value).toBe(50);
+    expect(extra!.parts).toHaveLength(2);
+
+    const q = tradeQuery(found, { "t-gain_extra_elem": { checked: true, min: 45 } }, DEFAULT_TRADE_OPTIONS, wand) as {
+      query: { stats: { type: string; value?: { min?: number }; filters: { id: string }[] }[] };
+    };
+    const weightGroup = q.query.stats.find((s) => s.type === "weight");
+    expect(weightGroup).toBeDefined();
+    expect(weightGroup!.value?.min).toBe(45);
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_3015669065");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_2505884597");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("explicit.stat_3278136794");
+    expect(weightGroup!.filters.map((f) => f.id)).toContain("desecrated.stat_3015669065");
+    expect(weightGroup!.filters.length).toBeLessThanOrEqual(4);
+
+    const siteQ = tradeQuery(found, { "t-gain_extra_elem": { checked: true, min: 45 } }, DEFAULT_TRADE_OPTIONS, wand, true) as {
+      query: { stats: { type: string; filters: { id: string }[] }[] };
+    };
+    expect(siteQ.query.stats.find((s) => s.type === "weight")!.filters).toHaveLength(15);
+  });
+
+  it("includes origin-prefixed Crafted/Desecrated IDs in weightedOverlay for t-total_rarity", () => {
+    const ring = parseItem(`Item Class: Rings
+Rarity: Rare
+Gilded Band
+Gold Ring
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+15(6-15)% increased Rarity of Items found (implicit)
+--------
+{ Suffix Modifier "of Excavation" (Tier: 2) }
+19(15-18)% increased Rarity of Items found (crafted)`)!;
+
+    const found = tradeRows(ring, data);
+    const q = tradeQuery(found, { "t-total_rarity": { checked: true, min: 30 } }, DEFAULT_TRADE_OPTIONS, ring) as {
+      query: { stats: { type: string; filters: { id: string }[] }[] };
+    };
+    const ids = q.query.stats.find((s) => s.type === "weight")!.filters.map((f) => f.id);
+    expect(ids).toContain("implicit.stat_3917489142");
+    expect(ids).toContain("crafted.stat_3917489142");
+    expect(ids).toContain("explicit.stat_3917489142");
+  });
+
   it("sums Implicit + Explicit Spirit, % max ES, and 2+ Attributes on a Solar Amulet", () => {
     const amulet = parseItem(`Item Class: Amulets
 Rarity: Rare
