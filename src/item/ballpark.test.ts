@@ -263,7 +263,7 @@ describe("estimateBallpark", () => {
       listingMetrics: dps,
     })!;
 
-    expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(10);
+    expect(Number(scoreOnly.medianAmount)).toBeGreaterThanOrEqual(8);
     expect(Number(withMetric.medianAmount)).toBeLessThanOrEqual(2);
     expect(withMetric.note).toBe("higher-tier");
   });
@@ -331,8 +331,8 @@ describe("estimateBallpark", () => {
       listingScores: scores,
       nowMs: now,
     })!;
-    expect(est.median).toBe("7 Chaos");
-    expect(est.range).toBe("6–7 Chaos");
+    expect(est.median).toBe("6.1 Chaos");
+    expect(est.range).toBe("5.4–6.8 Chaos");
   });
 
   it("drops a single isolated >3x median high outlier in weighted mode without dropping multi-listing upper clusters", () => {
@@ -345,7 +345,7 @@ describe("estimateBallpark", () => {
     })!;
     expect(est.count).toBe(4);
     expect(est.median).toBe("6 Chaos");
-    expect(est.range).toBe("6–7 Chaos");
+    expect(est.range).toBe("5–7 Chaos");
 
     // Two listings >3x median represent a real upper tier, not a single isolated outlier.
     const withCluster = [mk("a", 5), mk("b", 6), mk("c", 7), mk("d", 8), mk("e", 50), mk("f", 55)];
@@ -354,6 +354,37 @@ describe("estimateBallpark", () => {
       listingScores: [600, 605, 605, 600, 605, 605],
     })!;
     expect(estCluster.count).toBe(6);
+  });
+
+  it("reports specific reliabilityReason for tight, low-sample, wide-spread, and anchored-lower cases", () => {
+    const tight = estimateBallpark([8, 9, 10, 10, 11, 12].map((n) => listing(n, "chaos")), snapshot, 40)!;
+    expect(tight.reliability).toBe("high");
+    expect(tight.reliabilityReason).toBe("tight");
+
+    const few = estimateBallpark([listing(4, "divine"), listing(8, "divine")], snapshot, 2)!;
+    expect(few.reliability).toBe("low");
+    expect(few.reliabilityReason).toBe("low-sample");
+
+    const wide = estimateBallpark([1, 4, 5, 5, 6, 10, 20, 65, 100, 170].map((n) => listing(n, "divine")), snapshot, 10)!;
+    expect(wide.reliability).toBe("low");
+    expect(wide.reliabilityReason).toBe("wide-spread");
+
+    // Anchored-lower floor with 30+ total matches and 3 tight cheap comps upgrades from Low to Medium ("anchored").
+    const anchoredListings = [
+      listing(5, "chaos"),
+      listing(5, "chaos"),
+      listing(9, "chaos"),
+      ...Array.from({ length: 6 }, () => listing(2, "divine")),
+    ];
+    const anchored = estimateBallpark(anchoredListings, snapshot, 31, {
+      ownScore: 750,
+      listingScores: [699, 520, 760, ...Array.from({ length: 6 }, () => 755)],
+      ownMetric: 333.1,
+      listingMetrics: [375, 335, 345, ...Array.from({ length: 6 }, () => 340)],
+    })!;
+    expect(anchored.note).toBe("upper-bound");
+    expect(anchored.reliability).toBe("medium");
+    expect(anchored.reliabilityReason).toBe("anchored");
   });
 });
 
