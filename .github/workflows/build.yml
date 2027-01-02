@@ -195,15 +195,29 @@ jobs:
             --title "DabloonPoe $tag" `
             --generate-notes
 
-          $generatedNotes = ([string](gh release view $tag --json body -q ".body")).Trim()
+          $generatedLines = @(gh release view $tag --json body -q ".body")
+          $generatedNotes = ($generatedLines -join "`n").Trim()
+          $changelogLine = ($generatedLines | Where-Object { $_ -match '^\*\*Full Changelog\*\*:' } | Select-Object -First 1)
+
+          $curatedScript = 'const fs = require("fs"); const ver = process.env.BUILD_VERSION || ""; const src = fs.readFileSync("src/whats-new.ts", "utf8"); const re = new RegExp(`version:\\s*"${ver.replace(/\./g, "\\.")}"[\\s\\S]*?sections:\\s*(\\[[\\s\\S]*?\\n\\s*\\]),`); const m = src.match(re); if (m) { const items = [...m[1].matchAll(/en:\s*"((?:[^"\\]|\\.)*)"/g)].map((x) => "- " + JSON.parse(`"${x[1]}"`)); if (items.length) process.stdout.write("### What''s New\n" + items.join("\n")); }'
+          $env:BUILD_VERSION = $buildVersion
+          $curatedNotes = ((node -e $curatedScript) -join "`n").Trim()
+          $releaseSection = if ($curatedNotes) {
+            if ($changelogLine) { "$curatedNotes`n`n$changelogLine" } else { $curatedNotes }
+          } else {
+            $generatedNotes
+          }
+
           $header = "### Download`n- **Installer (recommended):** ``$($setup.Name)`` — includes automatic signed updates and standard Windows uninstall.`n- **Portable:** ``DabloonPoe.exe`` — run directly without installing.`n- *First-time Windows SmartScreen prompt:* click **More info → Run anyway**."
-          $fullBody = if ($generatedNotes) { "$header`n`n$generatedNotes" } else { $header }
-          gh release edit $tag --notes "$fullBody"
+          $fullBody = if ($releaseSection) { "$header`n`n$releaseSection" } else { $header }
+          $notesFile = Join-Path (Resolve-Path "dist-exe") "release-notes.md"
+          [IO.File]::WriteAllText($notesFile, $fullBody, (New-Object Text.UTF8Encoding $false))
+          gh release edit $tag --notes-file $notesFile
 
           $sig = [string](Get-Content $sigFile -Raw)
           $manifest = @{
             version = $buildVersion
-            notes = $generatedNotes
+            notes = if ($curatedNotes) { $curatedNotes } else { $generatedNotes }
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{
               "windows-x86_64" = @{
