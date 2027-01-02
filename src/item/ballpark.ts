@@ -117,22 +117,20 @@ function weightedQuantile(pairs: { v: number; w: number }[], p: number): number 
   if (active.length === 1) return active[0]!.v;
   const total = active.reduce((s, x) => s + x.w, 0);
   if (total <= 0) return quantile(active.map((x) => x.v), p);
-  // Midpoint cumulative weight positions so estimates transition smoothly instead of jumping on small samples.
+  // Linear CDF interpolation: smoothly blends consecutive listings without letting heavily down-weighted outliers pull the median.
   let acc = 0;
-  const qs = active.map((x) => {
-    const mid = (acc + x.w / 2) / total;
+  const cum = active.map((x) => {
     acc += x.w;
-    return mid;
+    return acc / total;
   });
-  if (p <= qs[0]!) return active[0]!.v;
-  if (p >= qs[qs.length - 1]!) return active[active.length - 1]!.v;
-  for (let i = 0; i < qs.length - 1; i++) {
-    const q0 = qs[i]!;
-    const q1 = qs[i + 1]!;
-    if (p >= q0 && p <= q1) {
-      const span = q1 - q0;
-      const frac = span > 0 ? (p - q0) / span : 0;
-      return active[i]!.v + (active[i + 1]!.v - active[i]!.v) * frac;
+  if (p <= cum[0]!) return active[0]!.v;
+  if (p >= 1) return active[active.length - 1]!.v;
+  for (let i = 1; i < cum.length; i++) {
+    if (p <= cum[i]!) {
+      const prev = cum[i - 1]!;
+      const span = cum[i]! - prev;
+      const frac = span > 0 ? (p - prev) / span : 1;
+      return active[i - 1]!.v + (active[i]!.v - active[i - 1]!.v) * frac;
     }
   }
   return active[active.length - 1]!.v;

@@ -331,8 +331,8 @@ describe("estimateBallpark", () => {
       listingScores: scores,
       nowMs: now,
     })!;
-    expect(est.median).toBe("6.6 Chaos");
-    expect(est.range).toBe("5.9–7.5 Chaos");
+    expect(est.median).toBe("6.1 Chaos");
+    expect(est.range).toBe("5.4–6.8 Chaos");
   });
 
   it("drops a single isolated >3x median high outlier in weighted mode without dropping multi-listing upper clusters", () => {
@@ -344,8 +344,8 @@ describe("estimateBallpark", () => {
       listingScores: scores,
     })!;
     expect(est.count).toBe(4);
-    expect(est.median).toBe("6.5 Chaos");
-    expect(est.range).toBe("5.5–7.5 Chaos");
+    expect(est.median).toBe("6 Chaos");
+    expect(est.range).toBe("5–7 Chaos");
 
     // Two listings >3x median represent a real upper tier, not a single isolated outlier.
     const withCluster = [mk("a", 5), mk("b", 6), mk("c", 7), mk("d", 8), mk("e", 50), mk("f", 55)];
@@ -374,16 +374,13 @@ describe("estimateBallpark", () => {
       listing(5, "chaos"),
       listing(5, "chaos"),
       listing(9, "chaos"),
-      listing(1, "divine"),
-      listing(2, "divine"),
-      listing(8, "divine"),
-      listing(15, "divine"),
+      ...Array.from({ length: 6 }, () => listing(2, "divine")),
     ];
     const anchored = estimateBallpark(anchoredListings, snapshot, 31, {
       ownScore: 750,
-      listingScores: [699, 520, 760, 803, 695, 740, 783],
+      listingScores: [699, 520, 760, ...Array.from({ length: 6 }, () => 755)],
       ownMetric: 333.1,
-      listingMetrics: [340, 335, 345, 380, 390, 410, 440],
+      listingMetrics: [375, 335, 345, ...Array.from({ length: 6 }, () => 340)],
     })!;
     expect(anchored.note).toBe("upper-bound");
     expect(anchored.reliability).toBe("medium");
