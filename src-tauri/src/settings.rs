@@ -82,7 +82,6 @@ pub struct Shortcuts {
     /// Toggles the Expedition cheatsheet overlay.
     pub expedition_cheatsheet: Binding,
     /// Toggles the Pricing Quick Guide reminder overlay. Not set by default.
-    #[serde(default)]
     pub pricing_guide: Binding,
     /// Scans the currently open specialty stash tab (Currency, Essence, Abyss, …) for Stash Value.
     #[serde(default = "default_stash_scan")]
