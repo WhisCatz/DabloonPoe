@@ -114,9 +114,10 @@ describe("enchantments in the price check", () => {
   it("Exact ticks all enchantments; Similar skips ones covered by a ticked Total; Base leaves them unticked", () => {
     const found = tradeRows(enchanted(["+12(10-15)% to Fire Resistance"]), data);
     expect(presetPicks(found, "exact", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(true);
-    // Covered by ticked total to Fire Resistance: not double-ticked on Similar.
+    expect(presetPicks(found, "exact", DEFAULT_TRADE_OPTIONS).ench0!.min).toBe(12);
+    // Covered by ticked total to Fire Resistance: not double-ticked on Similar (90% default minPercent: floor(12 * 0.9) = 10).
     expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
-    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.min).toBe(12);
+    expect(presetPicks(found, "similar", DEFAULT_TRADE_OPTIONS).ench0!.min).toBe(10);
     expect(presetPicks(found, "base", DEFAULT_TRADE_OPTIONS).ench0!.checked).toBe(false);
     // Non-total enchantments (e.g. +1 Power Charge) stay ticked on Similar.
     const uniqueEnch = tradeRows(enchanted(["+1 to Maximum Power Charges"]), data);
